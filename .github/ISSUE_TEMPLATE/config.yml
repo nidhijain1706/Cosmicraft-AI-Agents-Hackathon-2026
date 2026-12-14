@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Team Architecture & Contracts
+    url: https://github.com/nidhijain1706/Cosmicraft-AI-Agents-Hackathon-2026/blob/main/docs/API_CONTRACTS.md
+    about: Check shared API contracts before filing cross-track issues.

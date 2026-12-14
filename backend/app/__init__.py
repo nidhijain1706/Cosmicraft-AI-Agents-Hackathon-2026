@@ -1,0 +1,1 @@
+"""Cosmicraft backend FastAPI package."""
