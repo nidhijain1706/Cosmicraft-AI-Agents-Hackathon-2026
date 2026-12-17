@@ -1,20 +1,19 @@
 # Code Owners for the 4-person Cosmicraft AI Agents Hackathon 2026 team.
-# Replace @teammate-2, @teammate-3, and @teammate-4 with real GitHub usernames.
 
 # Default fallback owner for root files
 *                   @nidhijain1706
 
 # Track 1: AI Agents & Prompts
-/agents/            @nidhijain1706
+/agents/            @anukriti24-code
 
 # Track 2: Backend & API
-/backend/           @teammate-2
+/backend/           @SamitiBohra @jainpavni
 
 # Track 3: Frontend & UI
-/frontend/          @teammate-3
+/frontend/          @nidhijain1706
 
 # Track 4: Infra, Evals, Docs & CI
-/infra/             @teammate-4
-/evals/             @teammate-4
-/docs/              @teammate-4
-/.github/           @nidhijain1706 @teammate-4
+/infra/             @nidhijain1706
+/evals/             @nidhijain1706
+/docs/              @nidhijain1706
+/.github/           @nidhijain1706
