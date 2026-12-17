@@ -5,7 +5,10 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+# Shared with docs/API_CONTRACTS.md (PR-01): keep names, types, and value ranges in sync.
+AgentName = Literal["memory", "personality", "author", "tester", "orchestrator"]
 
 
 class EyePreset(StrEnum):
@@ -50,12 +53,20 @@ class TriggerType(StrEnum):
 class TriggerSpec(BaseModel):
     """Metadata describing why a behavior was triggered."""
 
+    model_config = ConfigDict(extra="forbid")
+
     type: TriggerType
     condition: str = Field(..., min_length=1)
 
 
 class Keyframe(BaseModel):
-    """Single hardware-portable animation frame for REVA."""
+    """Single hardware-portable animation frame for REVA.
+
+    Unknown fields are rejected so drafts cannot smuggle browser-specific
+    (CSS/DOM) instructions past the Tester (PRD Section 9, Hardware Portability).
+    """
+
+    model_config = ConfigDict(extra="forbid")
 
     eyes: EyePreset
     tilt_deg: float
@@ -66,6 +77,8 @@ class Keyframe(BaseModel):
 
 class BehaviorJSON(BaseModel):
     """Hardware-portable behavior script executed by REVA's simulator."""
+
+    model_config = ConfigDict(extra="forbid")
 
     behavior_id: str = Field(..., min_length=1)
     name: str = Field(..., min_length=1)
@@ -80,6 +93,7 @@ class MemoryFact(BaseModel):
     """Structured user fact persisted across sessions by the Memory Agent."""
 
     id: str | None = None
+    session_id: str | None = None
     category: str = Field(..., min_length=1)
     key: str = Field(..., min_length=1)
     value: str = Field(..., min_length=1)
@@ -89,20 +103,26 @@ class MemoryFact(BaseModel):
 
 
 class PersonalityState(BaseModel):
-    """REVA's current mood, energy, and persona directives."""
+    """REVA's current mood, energy, and persona directives.
 
+    Trait meters are integers in [0, 100] per docs/API_CONTRACTS.md.
+    """
+
+    session_id: str | None = None
     mood: str = Field(default="curious", min_length=1)
-    energy: float = Field(default=0.7, ge=0.0, le=1.0)
-    warmth: float = Field(default=0.9, ge=0.0, le=1.0)
-    playfulness: float = Field(default=0.7, ge=0.0, le=1.0)
+    energy: int = Field(default=70, ge=0, le=100)
+    playfulness: int = Field(default=70, ge=0, le=100)
+    warmth: int = Field(default=90, ge=0, le=100)
     tone_directives: list[str] = Field(default_factory=list)
+    updated_at: str | None = None
 
 
 class AgentTraceStep(BaseModel):
     """Single step recorded for the REVA Studio trace inspector."""
 
-    agent: str = Field(..., min_length=1)
-    status: Literal["started", "passed", "failed", "completed", "fallback"]
+    step_index: int = Field(default=0, ge=0)
+    agent: AgentName
+    status: Literal["running", "passed", "failed", "completed", "fallback"]
     attempt: int = Field(default=1, ge=1)
     duration_ms: int = Field(default=0, ge=0)
     summary: str = ""
@@ -121,7 +141,7 @@ class OrchestratorResponse(BaseModel):
 
     behavior: BehaviorJSON
     validation_status: Literal["passed", "fallback"]
-    retries_used: int = Field(default=0, ge=0)
+    retry_count: int = Field(default=0, ge=0)
     personality_state: PersonalityState
     trace: list[AgentTraceStep] = Field(default_factory=list)
     memory_updates: list[MemoryFact] = Field(default_factory=list)

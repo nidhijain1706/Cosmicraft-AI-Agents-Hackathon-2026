@@ -271,6 +271,68 @@ def test_empty_and_overlong_keyframes_rejected() -> None:
     assert any("Keyframe count 13" in err for err in res_many.errors)
 
 
+def test_exact_safety_boundaries_pass() -> None:
+    """Values exactly on every FR-08 boundary are accepted (inclusive limits)."""
+    # (tilt_deg, sound, duration_ms): tilt hits +25/-25 with 30-degree steps,
+    # exactly 3 sounds, 250ms minimum frames, one 5000ms maximum frame, 12 frames.
+    frames = [
+        (25, "chirp", 250),
+        (-5, "boop", 250),
+        (25, "chime", 250),
+        (-5, "none", 250),
+        (25, "none", 250),
+        (-5, "none", 250),
+        (25, "none", 250),
+        (-5, "none", 250),
+        (25, "none", 250),
+        (-5, "none", 250),
+        (-25, "none", 250),
+        (5, "none", 5000),
+    ]
+    payload = {
+        **SAFE_FALLBACK_BEHAVIOR.model_dump(mode="json"),
+        "keyframes": [
+            {
+                "eyes": "happy",
+                "tilt_deg": tilt,
+                "color": "#60a5fa",
+                "sound": sound,
+                "duration_ms": duration,
+            }
+            for tilt, sound, duration in frames
+        ],
+    }
+    result = validate_behavior(payload)
+    assert result.passed is True, result.errors
+
+
+def test_keyframe_duration_above_max_rejected() -> None:
+    """A single keyframe longer than 5000ms is rejected."""
+    behavior = _make_behavior(
+        [
+            Keyframe(
+                eyes=EyePreset.SLEEPY,
+                tilt_deg=0,
+                color="#60A5FA",
+                sound=SoundPreset.NONE,
+                duration_ms=5001,
+            )
+        ]
+    )
+    result = validate_behavior(behavior)
+    assert result.passed is False
+    assert any("duration_ms=5001" in err for err in result.errors)
+
+
+def test_unknown_fields_rejected_for_hardware_portability() -> None:
+    """Browser-specific extras (e.g. CSS) in a draft are rejected, not silently dropped."""
+    payload = SAFE_FALLBACK_BEHAVIOR.model_dump(mode="json")
+    payload["keyframes"][0]["css"] = "animation: spin 0.01s infinite"
+    result = validate_behavior(payload)
+    assert result.passed is False
+    assert any("keyframes.0.css" in err for err in result.errors)
+
+
 def test_invalid_raw_dict_schema_returns_validation_result() -> None:
     """Invalid enum or missing field in raw dict returns structured failure."""
     bad_payload = {
@@ -297,9 +359,18 @@ def test_invalid_raw_dict_schema_returns_validation_result() -> None:
 
 def test_agents_package_has_no_http_or_frontend_imports() -> None:
     """Ensure agents/ stays pure Python with zero FastAPI/HTTP/React imports."""
-    forbidden = {"fastapi", "starlette", "uvicorn", "flask", "django"}
+    forbidden = {
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "flask",
+        "django",
+        "httpx",
+        "requests",
+        "aiohttp",
+    }
     agents_src = REPO_ROOT / "agents" / "src"
-    for py_file in agents_src.glob("*.py"):
+    for py_file in agents_src.rglob("*.py"):
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -418,16 +489,18 @@ def test_e2e_author_retry_and_fallback_flow() -> None:
     passed_response = OrchestratorResponse(
         behavior=BehaviorJSON.model_validate(revised_draft),
         validation_status="passed",
-        retries_used=1,
-        personality_state=PersonalityState(mood="excited", energy=0.9),
+        retry_count=1,
+        personality_state=PersonalityState(mood="excited", energy=90),
         trace=[
             AgentTraceStep(
+                step_index=0,
                 agent="tester",
                 status="failed",
                 attempt=1,
                 errors=attempt_1.errors,
             ),
             AgentTraceStep(
+                step_index=1,
                 agent="tester",
                 status="passed",
                 attempt=2,
@@ -436,14 +509,14 @@ def test_e2e_author_retry_and_fallback_flow() -> None:
         ],
     )
     assert passed_response.validation_status == "passed"
-    assert passed_response.retries_used == 1
+    assert passed_response.retry_count == 1
 
     fallback_validation = tester.validate(SAFE_FALLBACK_BEHAVIOR)
     assert fallback_validation.passed is True
     fallback_response = OrchestratorResponse(
         behavior=SAFE_FALLBACK_BEHAVIOR,
         validation_status="fallback",
-        retries_used=3,
+        retry_count=3,
         personality_state=PersonalityState(mood="calm"),
         trace=[
             AgentTraceStep(
