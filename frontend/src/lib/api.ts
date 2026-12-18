@@ -1,0 +1,251 @@
+/**
+ * Typed client for the REVA backend.
+ *
+ * Every endpoint and payload here mirrors `docs/API_CONTRACTS.md`. The base
+ * URL comes from `NEXT_PUBLIC_API_BASE_URL` (inlined at build time) and
+ * defaults to the local backend.
+ */
+
+import { parseSseStream } from "@/lib/sse";
+import {
+  DEFAULT_SESSION_ID,
+  type ChatRequest,
+  type ChatStreamEvent,
+  type ChatStreamEventName,
+  type ChatTurnResponse,
+  type FocusCompleteRequest,
+  type FocusCompleteResponse,
+  type FocusStartRequest,
+  type FocusStartResponse,
+  type HealthResponse,
+  type MemoryDeleteResponse,
+  type MemoryListResponse,
+  type MemoryPatchRequest,
+  type MemoryResetResponse,
+  type MemoryResponse,
+  type MemoryUpsertRequest,
+  type ProactiveResponse,
+  type SimonResultRequest,
+  type SimonResultResponse,
+  type StudioGenerateRequest,
+  type StudioGenerateResponse,
+  type SurpriseRequest,
+  type SurpriseResponse,
+} from "@/types/reva";
+
+export const DEFAULT_API_BASE_URL = "http://localhost:8000";
+
+/** Trim whitespace and trailing slashes; fall back to the local backend. */
+export function resolveApiBaseUrl(raw: string | undefined): string {
+  const trimmed = (raw ?? "").trim().replace(/\/+$/, "");
+  return trimmed || DEFAULT_API_BASE_URL;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl(process.env.NEXT_PUBLIC_API_BASE_URL);
+
+/**
+ * Error thrown for network failures (`status === 0`), non-2xx responses and
+ * malformed payloads. `detail` carries FastAPI's `{"detail": ...}` when present.
+ */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly detail: unknown;
+
+  constructor(message: string, status: number, detail?: unknown, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+type QueryValue = string | number | boolean | null | undefined;
+
+export interface RequestOptions {
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  /** Serialized as JSON when present. */
+  body?: unknown;
+  /** `null` and `undefined` values are skipped. */
+  query?: Record<string, QueryValue>;
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+}
+
+/** Build an absolute backend URL for `path` (which must start with `/`). */
+export function buildUrl(path: string, query?: Record<string, QueryValue>): string {
+  const url = new URL(`${API_BASE_URL}${path}`);
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+  }
+  return url.toString();
+}
+
+async function send(path: string, options: RequestOptions, accept: string): Promise<Response> {
+  const { method = "GET", body, query, signal, headers } = options;
+  const init: RequestInit = {
+    method,
+    signal,
+    headers: {
+      Accept: accept,
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...headers,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path, query), init);
+  } catch (error) {
+    // Let callers tell a deliberate cancel apart from a real failure.
+    if (signal?.aborted) throw error;
+    throw new ApiError(
+      `Could not reach the REVA backend at ${API_BASE_URL}. Is it running?`,
+      0,
+      undefined,
+      { cause: error },
+    );
+  }
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    let detail: unknown = text || undefined;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      detail =
+        parsed !== null && typeof parsed === "object" && "detail" in parsed
+          ? (parsed as { detail: unknown }).detail
+          : parsed;
+    } catch {
+      // Not JSON: keep the raw text.
+    }
+    const summary = typeof detail === "string" ? detail : response.statusText || "Request failed";
+    throw new ApiError(`${method} ${path} failed (${response.status}): ${summary}`, response.status, detail);
+  }
+
+  return response;
+}
+
+/**
+ * Send a JSON request and parse the JSON response as `T`.
+ * Resolves to `undefined` when the response body is empty (e.g. `204`).
+ */
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(path, options, "application/json");
+  const text = await response.text();
+  if (!text) return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch (error) {
+    throw new ApiError(`${path} returned invalid JSON.`, response.status, text, { cause: error });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Chat streaming (SSE over POST)
+// ---------------------------------------------------------------------------
+
+const CHAT_STREAM_EVENTS: ReadonlySet<string> = new Set<ChatStreamEventName>([
+  "agent_step",
+  "behavior",
+  "memory_update",
+  "done",
+  "error",
+]);
+
+/**
+ * Stream one chat turn from `POST /v1/chat/stream`.
+ *
+ * Yields typed events in arrival order and finishes after `done` or `error`.
+ * Unknown event names are skipped. Throws `ApiError` if the request fails, an
+ * event payload is not valid JSON, or the stream ends without `done`/`error`.
+ * Stop early with `signal` or by breaking out of the `for await` loop; both
+ * close the connection.
+ *
+ * @example
+ * for await (const evt of streamChat({ session_id, message })) {
+ *   if (evt.event === "behavior") play(evt.data.behavior);
+ * }
+ */
+export async function* streamChat(
+  request: ChatRequest,
+  signal?: AbortSignal,
+): AsyncGenerator<ChatStreamEvent, void, undefined> {
+  const path = "/v1/chat/stream";
+  const response = await send(path, { method: "POST", body: request, signal }, "text/event-stream");
+  if (!response.body) {
+    throw new ApiError(`${path} returned no response body.`, response.status);
+  }
+
+  for await (const raw of parseSseStream(response.body)) {
+    if (!CHAT_STREAM_EVENTS.has(raw.event)) continue;
+
+    let data: unknown;
+    try {
+      data = JSON.parse(raw.data);
+    } catch (error) {
+      throw new ApiError(`Invalid JSON in "${raw.event}" stream event.`, response.status, raw.data, {
+        cause: error,
+      });
+    }
+
+    yield { event: raw.event, data } as ChatStreamEvent;
+    if (raw.event === "done" || raw.event === "error") return;
+  }
+
+  throw new ApiError(`${path} ended before a "done" event.`, response.status);
+}
+
+// ---------------------------------------------------------------------------
+// Endpoint helpers
+// ---------------------------------------------------------------------------
+
+export const getHealth = (signal?: AbortSignal) => apiFetch<HealthResponse>("/health", { signal });
+
+export const sendChat = (request: ChatRequest, signal?: AbortSignal) =>
+  apiFetch<ChatTurnResponse>("/v1/chat", { method: "POST", body: request, signal });
+
+export const generateStudioBehavior = (request: StudioGenerateRequest, signal?: AbortSignal) =>
+  apiFetch<StudioGenerateResponse>("/v1/studio/generate", { method: "POST", body: request, signal });
+
+export const getProactiveGreeting = (sessionId = DEFAULT_SESSION_ID, signal?: AbortSignal) =>
+  apiFetch<ProactiveResponse>("/v1/proactive", { query: { session_id: sessionId }, signal });
+
+export const triggerSurprise = (request: SurpriseRequest, signal?: AbortSignal) =>
+  apiFetch<SurpriseResponse>("/v1/surprise", { method: "POST", body: request, signal });
+
+export const listMemories = (sessionId = DEFAULT_SESSION_ID, signal?: AbortSignal) =>
+  apiFetch<MemoryListResponse>("/v1/memory", { query: { session_id: sessionId }, signal });
+
+export const upsertMemory = (request: MemoryUpsertRequest, signal?: AbortSignal) =>
+  apiFetch<MemoryResponse>("/v1/memory", { method: "POST", body: request, signal });
+
+export const updateMemory = (memoryId: string, patch: MemoryPatchRequest, signal?: AbortSignal) =>
+  apiFetch<MemoryResponse>(`/v1/memory/${encodeURIComponent(memoryId)}`, {
+    method: "PATCH",
+    body: patch,
+    signal,
+  });
+
+export const deleteMemory = (memoryId: string, signal?: AbortSignal) =>
+  apiFetch<MemoryDeleteResponse>(`/v1/memory/${encodeURIComponent(memoryId)}`, {
+    method: "DELETE",
+    signal,
+  });
+
+/** Clears every memory for one session ("Reset All"). `sessionId` is required on purpose. */
+export const resetMemories = (sessionId: string, signal?: AbortSignal) =>
+  apiFetch<MemoryResetResponse>("/v1/memory", {
+    method: "DELETE",
+    query: { session_id: sessionId },
+    signal,
+  });
+
+export const startFocus = (request: FocusStartRequest, signal?: AbortSignal) =>
+  apiFetch<FocusStartResponse>("/v1/focus/start", { method: "POST", body: request, signal });
+
+export const completeFocus = (request: FocusCompleteRequest, signal?: AbortSignal) =>
+  apiFetch<FocusCompleteResponse>("/v1/focus/complete", { method: "POST", body: request, signal });
+
+export const recordSimonResult = (request: SimonResultRequest, signal?: AbortSignal) =>
+  apiFetch<SimonResultResponse>("/v1/games/simon/result", { method: "POST", body: request, signal });
