@@ -22,6 +22,7 @@ from app.schemas.chat import (
     BehaviorJSON,
     ChatRequest,
     ChatResponse,
+    MemoryCategory,
     MemoryFact,
     PersonalityState,
     ProactiveResponse,
@@ -33,6 +34,8 @@ from app.schemas.chat import (
 )
 
 logger = logging.getLogger(__name__)
+
+_VALID_MEMORY_CATEGORIES = frozenset(category.value for category in MemoryCategory)
 
 _PROVIDER_KEY_ENV: dict[str, str] = {
     "google": "GOOGLE_API_KEY",
@@ -261,16 +264,43 @@ def _to_plain_dict(obj: Any) -> dict[str, Any]:
     raise TypeError(f"Unsupported object type for conversion: {type(obj)!r}")
 
 
+def _normalize_memory_category(raw_category: Any) -> str:
+    """Coerce an arbitrary category value into a valid MemoryCategory string."""
+    raw_value = getattr(raw_category, "value", raw_category)
+    candidate = str(raw_value or MemoryCategory.PREFERENCE.value).strip().lower()
+    if candidate in _VALID_MEMORY_CATEGORIES:
+        return candidate
+    return MemoryCategory.PREFERENCE.value
+
+
+def _clamp_int(value: Any, default: int, low: int = 0, high: int = 100) -> int:
+    """Parse an integer trait value and clamp it within [low, high]."""
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(low, min(high, parsed))
+
+
+def _clamp_confidence(value: Any, default: float = 1.0) -> float:
+    """Parse a memory confidence score and clamp it within [0.0, 1.0]."""
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return default
+    return max(0.0, min(1.0, parsed))
+
+
 def _to_memory_fact(item: Any, fallback_session_id: str) -> MemoryFact:
     """Normalize a memory object or dict into backend MemoryFact."""
     data = _to_plain_dict(item)
     return MemoryFact(
         id=str(data.get("id") or f"mem_{uuid4().hex[:12]}"),
         session_id=str(data.get("session_id") or fallback_session_id),
-        category=str(data.get("category") or "preference"),
+        category=_normalize_memory_category(data.get("category")),
         key=str(data["key"]),
         value=str(data["value"]),
-        confidence=float(data.get("confidence", 1.0)),
+        confidence=_clamp_confidence(data.get("confidence", 1.0)),
         updated_at=str(data.get("updated_at") or _utc_now_iso()),
     )
 
@@ -409,11 +439,18 @@ class RevaService:
         fallback_dialogue: str,
     ) -> _NormalizedOrchestratorResult:
         """Convert an OrchestratorResponse or dict into a normalized result."""
+        _ensure_repo_root_on_path()
+        from agents.src.tester_agent import validate_behavior  # type: ignore[import-not-found]
+
         data = _to_plain_dict(raw)
         behavior = BehaviorJSON.model_validate(_to_plain_dict(data["behavior"]))
         dialogue = str(data.get("dialogue") or behavior.dialogue or fallback_dialogue)
         if behavior.dialogue != dialogue:
             behavior = behavior.model_copy(update={"dialogue": dialogue})
+
+        check = validate_behavior(behavior)
+        if not check.passed:
+            raise ValueError(f"Behavior failed Tester: {check.errors}")
 
         raw_trace = data.get("trace") or []
         trace = [_to_trace_step(step, idx) for idx, step in enumerate(raw_trace)]
@@ -490,43 +527,59 @@ class RevaService:
             value = str(item.get("value", "")).strip()
             if not key or not value:
                 continue
-            category = str(item.get("category") or "preference")
-            confidence = float(item.get("confidence", 1.0))
-            persisted = self._repo.upsert_memory(
-                session_id=session_id,
-                category=category,
-                key=key,
-                value=value,
-                confidence=confidence,
-            )
-            persisted_memories.append(_to_memory_fact(persisted, session_id))
+            category = _normalize_memory_category(item.get("category"))
+            confidence = _clamp_confidence(item.get("confidence", 1.0))
+            try:
+                persisted = self._repo.upsert_memory(
+                    session_id=session_id,
+                    category=category,
+                    key=key,
+                    value=value,
+                    confidence=confidence,
+                )
+                persisted_memories.append(_to_memory_fact(persisted, session_id))
+            except Exception:
+                logger.warning("Skipping failed memory update %r", item, exc_info=True)
+                continue
 
         if result.personality_state is not None:
             p_data = result.personality_state
-            persisted_state = self._repo.upsert_personality_state(
-                session_id=session_id,
-                mood=str(p_data.get("mood") or current_personality.mood),
-                energy=int(p_data.get("energy", current_personality.energy)),
-                playfulness=int(p_data.get("playfulness", current_personality.playfulness)),
-                warmth=int(p_data.get("warmth", current_personality.warmth)),
-            )
-            final_personality = _to_personality_state(persisted_state, session_id)
+            try:
+                persisted_state = self._repo.upsert_personality_state(
+                    session_id=session_id,
+                    mood=str(p_data.get("mood") or current_personality.mood),
+                    energy=_clamp_int(p_data.get("energy"), current_personality.energy),
+                    playfulness=_clamp_int(
+                        p_data.get("playfulness"), current_personality.playfulness
+                    ),
+                    warmth=_clamp_int(p_data.get("warmth"), current_personality.warmth),
+                )
+                final_personality = _to_personality_state(persisted_state, session_id)
+            except Exception:
+                logger.warning(
+                    "Failed to persist personality state; keeping current state.",
+                    exc_info=True,
+                )
+                final_personality = current_personality
         else:
             final_personality = current_personality
 
         if user_message is not None:
-            self._repo.add_conversation_turn(
-                session_id=session_id,
-                role="user",
-                content=user_message,
-                mood=user_mood,
-            )
-            self._repo.add_conversation_turn(
-                session_id=session_id,
-                role="assistant",
-                content=result.dialogue,
-                mood=final_personality.mood,
-            )
+            try:
+                self._repo.add_conversation_turn(
+                    session_id=session_id,
+                    role="user",
+                    content=user_message,
+                    mood=user_mood,
+                )
+                self._repo.add_conversation_turn(
+                    session_id=session_id,
+                    role="assistant",
+                    content=result.dialogue,
+                    mood=final_personality.mood,
+                )
+            except Exception:
+                logger.warning("Failed to persist conversation turns.", exc_info=True)
 
         return persisted_memories, final_personality
 
@@ -535,18 +588,37 @@ class RevaService:
         session_id: str,
     ) -> tuple[list[MemoryFact], PersonalityState, list[dict[str, Any]]]:
         """Load top memories, personality state, and recent turns for a session."""
-        raw_memories = self._repo.get_top_memories(session_id=session_id, limit=10)
-        memories = [_to_memory_fact(m, session_id) for m in raw_memories]
-        raw_personality = self._repo.get_personality_state(session_id=session_id)
-        personality = _to_personality_state(raw_personality, session_id)
-        raw_turns = self._repo.get_recent_turns(session_id=session_id, limit=10)
-        turns = [_to_plain_dict(turn) for turn in raw_turns]
+        try:
+            raw_memories = self._repo.get_top_memories(session_id=session_id, limit=10)
+            memories = [_to_memory_fact(m, session_id) for m in raw_memories]
+        except Exception:
+            logger.warning("Failed to load memories for session %s.", session_id, exc_info=True)
+            memories = []
+
+        try:
+            raw_personality = self._repo.get_personality_state(session_id=session_id)
+            personality = _to_personality_state(raw_personality, session_id)
+        except Exception:
+            logger.warning(
+                "Failed to load personality state for session %s.", session_id, exc_info=True
+            )
+            personality = PersonalityState(session_id=session_id, updated_at=_utc_now_iso())
+
+        try:
+            raw_turns = self._repo.get_recent_turns(session_id=session_id, limit=10)
+            turns = [_to_plain_dict(turn) for turn in raw_turns]
+        except Exception:
+            logger.warning("Failed to load recent turns for session %s.", session_id, exc_info=True)
+            turns = []
+
         return memories, personality, turns
 
     async def run_chat(self, request: ChatRequest) -> ChatResponse:
         """Execute a synchronous chat turn with persistence and graceful fallback."""
         run_id = _new_run_id()
-        memories, personality, turns = self._load_session_context(request.session_id)
+        memories, personality, turns = await asyncio.to_thread(
+            self._load_session_context, request.session_id
+        )
         fallback_dialogue = (
             "I'm right here with you! My cloud brain is taking a breather, "
             "so let's keep going together."
@@ -568,7 +640,8 @@ class RevaService:
             personality_state=personality,
         )
 
-        persisted_memories, final_personality = self._persist_turn_outcomes(
+        persisted_memories, final_personality = await asyncio.to_thread(
+            self._persist_turn_outcomes,
             session_id=request.session_id,
             user_message=request.message,
             user_mood=request.mood,
@@ -579,7 +652,7 @@ class RevaService:
         return ChatResponse(
             run_id=run_id,
             session_id=request.session_id,
-            status="completed",
+            status="fallback" if normalized.validation_status == "fallback" else "completed",
             dialogue=normalized.dialogue,
             validation_status=normalized.validation_status,
             retry_count=normalized.retry_count,
@@ -592,7 +665,9 @@ class RevaService:
     async def stream_chat(self, request: ChatRequest) -> AsyncIterator[tuple[str, dict[str, Any]]]:
         """Yield SSE (event_name, payload) tuples for POST /v1/chat/stream."""
         run_id = _new_run_id()
-        memories, personality, turns = self._load_session_context(request.session_id)
+        memories, personality, turns = await asyncio.to_thread(
+            self._load_session_context, request.session_id
+        )
         fallback_dialogue = (
             "I'm right here with you! My cloud brain is taking a breather, "
             "so let's keep going together."
@@ -685,7 +760,8 @@ class RevaService:
                 )
                 yield ("agent_step", normalized.trace[-1].model_dump())
 
-        persisted_memories, final_personality = self._persist_turn_outcomes(
+        persisted_memories, final_personality = await asyncio.to_thread(
+            self._persist_turn_outcomes,
             session_id=request.session_id,
             user_message=request.message,
             user_mood=request.mood,
@@ -718,7 +794,9 @@ class RevaService:
     ) -> StudioGenerateResponse:
         """Run a plain-English Studio prompt through the Author <-> Tester loop."""
         run_id = _new_run_id()
-        memories, personality, _turns = self._load_session_context(request.session_id)
+        memories, personality, _turns = await asyncio.to_thread(
+            self._load_session_context, request.session_id
+        )
         fallback_dialogue = (
             "Studio preview fell back to a safe idle nod while offline—try again with an API key!"
         )
@@ -757,7 +835,9 @@ class RevaService:
         time_of_day: str | None = None,
     ) -> ProactiveResponse:
         """Generate a memory-driven proactive greeting or first-time onboarding prompt."""
-        memories, personality, _turns = self._load_session_context(session_id)
+        memories, personality, _turns = await asyncio.to_thread(
+            self._load_session_context, session_id
+        )
         is_returning = len(memories) > 0
         resolved_time = time_of_day or _infer_time_of_day()
         fallback_dialogue = _build_proactive_fallback_dialogue(memories, is_returning)
@@ -797,7 +877,9 @@ class RevaService:
     async def run_surprise(self, request: SurpriseRequest) -> SurpriseResponse:
         """Run the 'Surprise Me' workflow grounded in user memories."""
         run_id = _new_run_id()
-        memories, personality, _turns = self._load_session_context(request.session_id)
+        memories, personality, _turns = await asyncio.to_thread(
+            self._load_session_context, request.session_id
+        )
         fallback_dialogue = (
             "Quick brain-break riddle: What has keys but opens no locks? (A keyboard—or a piano!)"
         )
@@ -811,7 +893,8 @@ class RevaService:
             personality_state=personality,
         )
 
-        _, final_personality = self._persist_turn_outcomes(
+        _, final_personality = await asyncio.to_thread(
+            self._persist_turn_outcomes,
             session_id=request.session_id,
             user_message=None,
             user_mood=request.mood,
@@ -832,8 +915,8 @@ class RevaService:
 
 
 def _infer_time_of_day() -> str:
-    """Return a coarse time-of-day label based on current UTC hour."""
-    hour = datetime.now(UTC).hour
+    """Return a coarse time-of-day label based on local server hour."""
+    hour = datetime.now().astimezone().hour
     if 5 <= hour < 12:
         return "morning"
     if 12 <= hour < 17:

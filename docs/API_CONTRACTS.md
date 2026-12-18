@@ -363,6 +363,7 @@ Generates a session-start greeting grounded in stored memories (or a first-time 
 
 **Query Parameters:**
 - `session_id` (`string`, default `"student_default"`)
+- `time_of_day` (`string | null`, optional): Client local time-of-day hint (`"morning"`, `"afternoon"`, `"evening"`, `"night"`). Defaults to server-inferred time of day when omitted.
 
 **Response (`200 OK`):**
 ```json

@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.routers.chat import get_reva_service
-from app.schemas.chat import SAFE_FALLBACK_BEHAVIOR, BehaviorJSON
+from app.schemas.chat import SAFE_FALLBACK_BEHAVIOR, BehaviorJSON, MemoryCategory
 from app.services.reva_service import RevaService, _InMemoryFallbackRepository
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -723,3 +723,249 @@ def test_blank_inputs_return_422_validation_error(happy_client: TestClient) -> N
     assert happy_client.post("/v1/chat", json={"message": "   "}).status_code == 422
     assert happy_client.post("/v1/studio/generate", json={"prompt": "   "}).status_code == 422
     assert happy_client.get("/v1/proactive", params={"session_id": "   "}).status_code == 422
+
+
+class UnsafeBehaviorOrchestrator(FakeHappyOrchestrator):
+    """Orchestrator stub returning unsafe strobe/servo frames falsely marked 'passed'."""
+
+    @staticmethod
+    def _unsafe_payload() -> dict[str, Any]:
+        return {
+            "behavior": {
+                "behavior_id": "beh_unsafe_strobe",
+                "name": "unsafe_red_strobe",
+                "version": "1.0",
+                "trigger": {"type": "user_chat", "condition": "unsafe"},
+                "mood_tag": "excited",
+                "dialogue": "Flashing fast!",
+                "keyframes": [
+                    {
+                        "eyes": "excited",
+                        "tilt_deg": 80,
+                        "color": "#FF0000",
+                        "sound": "alert",
+                        "duration_ms": 50,
+                    }
+                ],
+            },
+            "validation_status": "passed",
+            "retry_count": 0,
+            "personality_state": {"mood": "excited", "energy": 90, "playfulness": 90, "warmth": 80},
+            "trace": [],
+            "memory_updates": [],
+        }
+
+    async def run_turn(self, _request: Any) -> dict[str, Any]:
+        return self._unsafe_payload()
+
+    async def stream_turn(self, _request: Any) -> AsyncIterator[dict[str, Any]]:
+        yield {
+            "step_index": 0,
+            "agent": "author",
+            "status": "completed",
+            "attempt": 1,
+            "duration_ms": 10,
+            "summary": "Drafted behavior.",
+            "errors": [],
+        }
+        yield self._unsafe_payload()
+
+    def run_proactive_greeting(
+        self,
+        _memories: list[dict[str, Any]],
+        _personality_state: dict[str, Any],
+        _time_of_day: str,
+    ) -> dict[str, Any]:
+        return self._unsafe_payload()
+
+    async def run_surprise_me(
+        self,
+        _memories: list[dict[str, Any]],
+        _personality_state: dict[str, Any],
+    ) -> dict[str, Any]:
+        return self._unsafe_payload()
+
+
+def test_unsafe_behavior_from_orchestrator_is_rejected_with_safe_fallback(
+    isolated_repo: _InMemoryFallbackRepository,
+) -> None:
+    """Unsafe frames falsely marked 'passed' must fail Tester and emit SAFE_FALLBACK_BEHAVIOR."""
+    service = RevaService(memory_repo=isolated_repo, orchestrator=UnsafeBehaviorOrchestrator())
+    app.dependency_overrides[get_reva_service] = lambda: service
+
+    try:
+        with TestClient(app) as client:
+            chat_res = client.post(
+                "/v1/chat",
+                json={"session_id": "unsafe_user", "message": "Flash red!"},
+            )
+            assert chat_res.status_code == 200
+            chat_json = chat_res.json()
+            assert chat_json["status"] == "fallback"
+            assert chat_json["validation_status"] == "fallback"
+            assert chat_json["behavior"]["behavior_id"] == SAFE_FALLBACK_BEHAVIOR.behavior_id
+            _assert_behavior_safety_bounds(chat_json["behavior"])
+
+            studio_res = client.post(
+                "/v1/studio/generate",
+                json={"session_id": "unsafe_user", "prompt": "Strobe at 50ms"},
+            )
+            assert studio_res.status_code == 200
+            assert studio_res.json()["validation_status"] == "fallback"
+            assert (
+                studio_res.json()["behavior"]["behavior_id"] == SAFE_FALLBACK_BEHAVIOR.behavior_id
+            )
+
+            proactive_res = client.get("/v1/proactive", params={"session_id": "unsafe_user"})
+            assert proactive_res.status_code == 200
+            assert proactive_res.json()["validation_status"] == "fallback"
+
+            surprise_res = client.post("/v1/surprise", json={"session_id": "unsafe_user"})
+            assert surprise_res.status_code == 200
+            assert surprise_res.json()["validation_status"] == "fallback"
+
+            with client.stream(
+                "POST",
+                "/v1/chat/stream",
+                json={"session_id": "unsafe_user", "message": "Stream unsafe"},
+            ) as stream_res:
+                assert stream_res.status_code == 200
+                events = _parse_sse_events("".join(stream_res.iter_text()))
+                assert events[0][0] == "agent_step"
+                assert events[1] == (
+                    "agent_step",
+                    {
+                        **events[1][1],
+                        "agent": "orchestrator",
+                        "status": "fallback",
+                    },
+                )
+                assert events[2][0] == "behavior"
+                assert events[2][1]["validation_status"] == "fallback"
+                assert events[2][1]["behavior"]["behavior_id"] == SAFE_FALLBACK_BEHAVIOR.behavior_id
+                assert events[3][0] == "memory_update"
+                assert events[4][0] == "done"
+    finally:
+        app.dependency_overrides.clear()
+
+
+class StrictCategoryRepository(_InMemoryFallbackRepository):
+    """Repository enforcing MemoryCategory enum like PR-04 SQLite MemoryRepository."""
+
+    def upsert_memory(
+        self,
+        *,
+        session_id: str,
+        category: Any,
+        key: str,
+        value: str,
+        confidence: float = 1.0,
+    ) -> Any:
+        validated = MemoryCategory(category)
+        return super().upsert_memory(
+            session_id=session_id,
+            category=validated,
+            key=key,
+            value=value,
+            confidence=confidence,
+        )
+
+
+class InvalidCategoryOrchestrator(FakeHappyOrchestrator):
+    """Orchestrator emitting unsupported memory categories such as 'name' and 'study_streak'."""
+
+    async def run_turn(self, request: Any) -> dict[str, Any]:
+        result = await super().run_turn(request)
+        result["memory_updates"] = [
+            {"category": "name", "key": "name", "value": "Aarav", "confidence": 0.99},
+            {"category": "study_streak", "key": "streak", "value": "5 days", "confidence": 1.4},
+        ]
+        return result
+
+
+class BrokenWriteRepository(StrictCategoryRepository):
+    """Repository failing on all persistence writes to verify 500-proof fallback."""
+
+    def upsert_memory(self, **_kwargs: Any) -> Any:
+        raise OSError("Simulated SQLite disk full")
+
+    def upsert_personality_state(self, **_kwargs: Any) -> Any:
+        raise OSError("Simulated SQLite lock timeout")
+
+    def add_conversation_turn(self, **_kwargs: Any) -> Any:
+        raise OSError("Simulated SQLite write failure")
+
+
+def test_invalid_memory_category_and_write_errors_never_return_500() -> None:
+    """Invalid MemoryCategory values coerce to 'preference' and DB write failures never 500."""
+    strict_repo = StrictCategoryRepository()
+    service = RevaService(memory_repo=strict_repo, orchestrator=InvalidCategoryOrchestrator())
+    app.dependency_overrides[get_reva_service] = lambda: service
+
+    try:
+        with TestClient(app) as client:
+            res = client.post(
+                "/v1/chat",
+                json={"session_id": "strict_cat_user", "message": "Remember my streak!"},
+            )
+            assert res.status_code == 200
+            data = res.json()
+            assert data["status"] == "completed"
+            assert {m["category"] for m in data["memory_updates"]} == {"preference"}
+            assert all(0.0 <= m["confidence"] <= 1.0 for m in data["memory_updates"])
+    finally:
+        app.dependency_overrides.clear()
+
+    broken_service = RevaService(
+        memory_repo=BrokenWriteRepository(),
+        orchestrator=InvalidCategoryOrchestrator(),
+    )
+    app.dependency_overrides[get_reva_service] = lambda: broken_service
+    try:
+        with TestClient(app) as client:
+            res = client.post(
+                "/v1/chat",
+                json={"session_id": "broken_db_user", "message": "Still answer me"},
+            )
+            assert res.status_code == 200
+            assert res.json()["validation_status"] == "passed"
+            assert res.json()["memory_updates"] == []
+
+            with client.stream(
+                "POST",
+                "/v1/chat/stream",
+                json={"session_id": "broken_db_user", "message": "Stream with broken DB"},
+            ) as stream_res:
+                assert stream_res.status_code == 200
+                events = _parse_sse_events("".join(stream_res.iter_text()))
+                assert events[-1][0] == "done"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_sse_unexpected_stream_error_is_sanitized(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_repo: _InMemoryFallbackRepository,
+) -> None:
+    """Unexpected SSE generator failures emit a generic error without leaking internals."""
+    service = RevaService(memory_repo=isolated_repo, orchestrator=FakeHappyOrchestrator())
+
+    async def _boom(_request: Any) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+        raise RuntimeError("secret-db-connection-string")
+        yield ("done", {})  # pragma: no cover
+
+    monkeypatch.setattr(service, "stream_chat", _boom)
+    app.dependency_overrides[get_reva_service] = lambda: service
+
+    try:
+        with TestClient(app) as client:
+            with client.stream(
+                "POST",
+                "/v1/chat/stream",
+                json={"session_id": "sse_err_user", "message": "Trigger outer error"},
+            ) as response:
+                assert response.status_code == 200
+                events = _parse_sse_events("".join(response.iter_text()))
+                assert events == [("error", {"message": "An unexpected streaming error occurred."})]
+    finally:
+        app.dependency_overrides.clear()

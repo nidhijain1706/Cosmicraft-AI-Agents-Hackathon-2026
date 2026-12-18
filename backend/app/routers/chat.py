@@ -56,7 +56,7 @@ async def chat_stream(payload: ChatRequest, service: RevaServiceDep) -> Streamin
                 yield _format_sse_event(event_name, event_data)
         except Exception as exc:
             logger.exception("Unexpected non-recoverable SSE stream error: %s", exc)
-            yield _format_sse_event("error", {"message": str(exc)})
+            yield _format_sse_event("error", {"message": "An unexpected streaming error occurred."})
 
     return StreamingResponse(
         event_generator(),
