@@ -58,9 +58,12 @@ def _row_to_turn(row: sqlite3.Row) -> ConversationTurn:
 class MemoryRepository:
     """Persistence repository backing Memory CRUD, personality state, and conversation history."""
 
-    def __init__(self, db_path: str | Path | None = None) -> None:
+    _SESSION_TABLES = ("conversation_turns", "personality_state", "game_scores", "focus_sessions")
+
+    def __init__(self, db_path: str | Path | None = None, *, initialize: bool = True) -> None:
         self._db_path = get_db_path(db_path)
-        init_db(self._db_path)
+        if initialize:
+            init_db(self._db_path)
 
     @property
     def db_path(self) -> str:
@@ -191,10 +194,13 @@ class MemoryRepository:
         return cursor.rowcount > 0
 
     def reset_memories(self, session_id: str) -> int:
-        """Delete all memories for a specific session and return the number deleted."""
+        """Delete all stored data for a session; return the number of memory facts deleted."""
         with db_session(self._db_path) as conn:
             cursor = conn.execute("DELETE FROM memories WHERE session_id = ?", (session_id,))
-        return cursor.rowcount
+            deleted_count = cursor.rowcount
+            for table in self._SESSION_TABLES:
+                conn.execute(f"DELETE FROM {table} WHERE session_id = ?", (session_id,))
+        return deleted_count
 
     def get_personality_state(self, session_id: str) -> PersonalityState:
         """Return persisted personality state for a session, or sensible defaults."""

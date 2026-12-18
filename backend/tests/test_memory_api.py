@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.db import init_db
+from app.db import db_session, init_db
 from app.main import app
 from app.repositories.memory_repo import MemoryRepository
 
@@ -22,7 +23,7 @@ def temp_db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture()
-def api_client(temp_db_path: Path) -> TestClient:
+def api_client(temp_db_path: Path) -> Iterator[TestClient]:
     """Provide a FastAPI TestClient wired to the temporary SQLite database."""
     with TestClient(app) as client:
         yield client
@@ -154,6 +155,15 @@ def test_patch_and_delete_single_memory_and_404_handling(api_client: TestClient)
     assert patched_value_only.json()["memory"]["value"] == "Multivariable Calculus"
     assert patched_value_only.json()["memory"]["category"] == "goal"
 
+    # Patch category only.
+    patched_category_only = api_client.patch(
+        f"/v1/memory/{memory_id}",
+        json={"category": "subject"},
+    )
+    assert patched_category_only.status_code == 200
+    assert patched_category_only.json()["memory"]["value"] == "Multivariable Calculus"
+    assert patched_category_only.json()["memory"]["category"] == "subject"
+
     # Delete single memory.
     deleted = api_client.delete(f"/v1/memory/{memory_id}")
     assert deleted.status_code == 200
@@ -168,8 +178,11 @@ def test_patch_and_delete_single_memory_and_404_handling(api_client: TestClient)
     assert "not found" in missing_del.json()["detail"].lower()
 
 
-def test_reset_session_memories_requires_session_id_and_is_scoped(api_client: TestClient) -> None:
-    """Verify DELETE /v1/memory?session_id=... resets only the targeted session."""
+def test_reset_session_memories_requires_session_id_and_is_scoped(
+    api_client: TestClient,
+    temp_db_path: Path,
+) -> None:
+    """Verify DELETE /v1/memory?session_id=... wipes all session tables for target session only."""
     assert api_client.delete("/v1/memory").status_code == 422
 
     for key, val in [("name", "Aarav"), ("favorite_music", "lo-fi beats")]:
@@ -195,16 +208,80 @@ def test_reset_session_memories_requires_session_id_and_is_scoped(api_client: Te
     )
     assert other.status_code == 201
 
+    repo = MemoryRepository(db_path=temp_db_path, initialize=False)
+    for sid, name in [("session_a", "Aarav"), ("session_b", "Maya")]:
+        repo.add_conversation_turn(
+            session_id=sid,
+            role="user",
+            content=f"Hi, I'm {name}!",
+            mood="happy",
+        )
+        repo.upsert_personality_state(
+            session_id=sid,
+            mood="playful",
+            energy=88,
+            playfulness=91,
+            warmth=84,
+        )
+    with db_session(temp_db_path) as conn:
+        for sid in ("session_a", "session_b"):
+            conn.execute(
+                """
+                INSERT INTO focus_sessions (id, session_id, duration_sec, topic, status, started_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (f"foc_{sid}", sid, 1500, "Math", "completed", "2026-12-18T00:00:00Z"),
+            )
+            conn.execute(
+                """
+                INSERT INTO game_scores (id, session_id, game_type, won, score, rounds, played_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (f"gam_{sid}", sid, "simon_says", 1, 5, 5, "2026-12-18T00:05:00Z"),
+            )
+
     reset_resp = api_client.delete("/v1/memory", params={"session_id": "session_a"})
     assert reset_resp.status_code == 200
     assert reset_resp.json() == {"session_id": "session_a", "deleted_count": 2}
 
-    assert api_client.get("/v1/memory", params={"session_id": "session_a"}).json()["memories"] == []
-    session_b_memories = api_client.get("/v1/memory", params={"session_id": "session_b"}).json()[
-        "memories"
-    ]
-    assert len(session_b_memories) == 1
-    assert session_b_memories[0]["value"] == "Maya"
+    session_a_payload = api_client.get("/v1/memory", params={"session_id": "session_a"}).json()
+    assert session_a_payload["memories"] == []
+    assert session_a_payload["personality_state"]["mood"] == "curious"
+    assert session_a_payload["personality_state"]["energy"] == 70
+    assert repo.get_recent_turns("session_a") == []
+
+    with db_session(temp_db_path) as conn:
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM focus_sessions WHERE session_id = ?", ("session_a",)
+            ).fetchone()[0]
+            == 0
+        )
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM game_scores WHERE session_id = ?", ("session_a",)
+            ).fetchone()[0]
+            == 0
+        )
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM focus_sessions WHERE session_id = ?", ("session_b",)
+            ).fetchone()[0]
+            == 1
+        )
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM game_scores WHERE session_id = ?", ("session_b",)
+            ).fetchone()[0]
+            == 1
+        )
+
+    session_b_payload = api_client.get("/v1/memory", params={"session_id": "session_b"}).json()
+    assert len(session_b_payload["memories"]) == 1
+    assert session_b_payload["memories"][0]["value"] == "Maya"
+    assert session_b_payload["personality_state"]["mood"] == "playful"
+    assert session_b_payload["personality_state"]["energy"] == 88
+    assert len(repo.get_recent_turns("session_b")) == 1
 
 
 def test_validation_rejects_invalid_categories_bounds_and_blank_fields(

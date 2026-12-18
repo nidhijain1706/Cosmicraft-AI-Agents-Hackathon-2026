@@ -22,7 +22,7 @@ router = APIRouter(prefix="/v1/memory", tags=["memory"])
 
 def get_memory_repo() -> MemoryRepository:
     """Provide a MemoryRepository bound to the configured SQLite database."""
-    return MemoryRepository()
+    return MemoryRepository(initialize=False)
 
 
 MemoryRepoDep = Annotated[MemoryRepository, Depends(get_memory_repo)]
