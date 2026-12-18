@@ -1,0 +1,157 @@
+"""Author Agent converting intent, personality, and memories into BehaviorJSON."""
+
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Any
+
+from agents.src.llm_client import LLMClient
+from agents.src.schemas import (
+    BehaviorJSON,
+    MemoryFact,
+    PersonalityState,
+    TriggerType,
+)
+from agents.src.tester_agent import validate_behavior
+from pydantic import ValidationError
+
+logger = logging.getLogger(__name__)
+PROMPTS_DIR = Path(__file__).resolve().parents[1] / "prompts"
+
+
+class AuthorDraftError(ValueError):
+    """The LLM draft is not a valid BehaviorJSON; `errors` are Tester-style retry feedback."""
+
+    def __init__(self, errors: list[str], raw: Any) -> None:
+        super().__init__("; ".join(errors) or "Author draft is not a valid BehaviorJSON.")
+        self.errors = errors
+        self.raw = raw
+
+
+class AuthorUnavailableError(RuntimeError):
+    """The LLM provider failed (timeout, rate limit, bad response); caller should fall back."""
+
+
+def _load_prompt(filename: str) -> str:
+    return (PROMPTS_DIR / filename).read_text(encoding="utf-8")
+
+
+def _normalize_feedback(tester_feedback: list[str] | str | None) -> list[str]:
+    if tester_feedback is None:
+        return []
+    if isinstance(tester_feedback, str):
+        stripped = tester_feedback.strip()
+        return [stripped] if stripped else []
+    return [item.strip() for item in tester_feedback if item and item.strip()]
+
+
+def _normalize_trigger_type(trigger_type: TriggerType | str) -> TriggerType:
+    if isinstance(trigger_type, TriggerType):
+        return trigger_type
+    try:
+        return TriggerType(str(trigger_type).strip().lower())
+    except ValueError:
+        return TriggerType.USER_CHAT
+
+
+def _build_system_prompt(trigger: TriggerType) -> str:
+    parts = [
+        _load_prompt("personality_system.md"),
+        _load_prompt("author_system.md"),
+    ]
+    if trigger == TriggerType.SURPRISE_ME:
+        parts.append(_load_prompt("surprise_me.md"))
+    return "\n\n---\n\n".join(parts)
+
+
+def draft_behavior(
+    intent: str,
+    personality: PersonalityState,
+    memories: list[MemoryFact],
+    tester_feedback: list[str] | str | None = None,
+    trigger_type: TriggerType | str = TriggerType.USER_CHAT,
+    llm_client: LLMClient | None = None,
+) -> BehaviorJSON:
+    """Generate a candidate BehaviorJSON from intent, personality, memories, and feedback."""
+    client = llm_client or LLMClient()
+    resolved_trigger = _normalize_trigger_type(trigger_type)
+    feedback_list = _normalize_feedback(tester_feedback)
+
+    memory_dicts = [{"category": m.category, "key": m.key, "value": m.value} for m in memories]
+    personality_dict = personality.model_dump(mode="json")
+
+    system_prompt = _build_system_prompt(resolved_trigger)
+    user_payload: dict[str, Any] = {
+        "intent": intent,
+        "trigger_type": resolved_trigger.value,
+        "personality": personality_dict,
+        "memories": memory_dicts,
+    }
+    if feedback_list:
+        user_payload["tester_feedback"] = feedback_list
+        user_payload["instruction"] = (
+            "Your previous draft failed Tester validation. Fix every listed violation "
+            "while preserving the student-friendly dialogue and intent."
+        )
+
+    try:
+        raw = client.generate_json(
+            system_prompt=system_prompt,
+            user_prompt=json.dumps(user_payload, ensure_ascii=False),
+            task="author",
+            context={
+                "intent": intent,
+                "trigger_type": resolved_trigger.value,
+                "personality": personality_dict,
+                "memories": memory_dicts,
+                "tester_feedback": feedback_list or None,
+            },
+            fallback_on_error=False,
+        )
+    except Exception as exc:
+        raise AuthorUnavailableError(client.last_error or repr(exc)) from exc
+
+    if isinstance(raw, dict):
+        raw.setdefault("version", "1.0")
+        raw.setdefault(
+            "trigger",
+            {"type": resolved_trigger.value, "condition": "author_generated"},
+        )
+        if isinstance(raw.get("trigger"), dict):
+            raw["trigger"].setdefault("type", resolved_trigger.value)
+            raw["trigger"].setdefault("condition", "author_generated")
+        raw.setdefault("mood_tag", personality.mood)
+
+    try:
+        return BehaviorJSON.model_validate(raw)
+    except ValidationError:
+        errors = validate_behavior(raw).errors
+        logger.warning("Author draft failed schema validation: %s", errors)
+        raise AuthorDraftError(errors, raw) from None
+
+
+class AuthorAgent:
+    """Stateless Author Agent wrapper for drafting and repairing BehaviorJSON."""
+
+    def __init__(self, llm_client: LLMClient | None = None) -> None:
+        self.llm_client = llm_client or LLMClient()
+
+    def draft(
+        self,
+        intent: str,
+        personality: PersonalityState,
+        memories: list[MemoryFact],
+        tester_feedback: list[str] | str | None = None,
+        trigger_type: TriggerType | str = TriggerType.USER_CHAT,
+    ) -> BehaviorJSON:
+        """Draft a BehaviorJSON payload for the given turn."""
+        return draft_behavior(
+            intent=intent,
+            personality=personality,
+            memories=memories,
+            tester_feedback=tester_feedback,
+            trigger_type=trigger_type,
+            llm_client=self.llm_client,
+        )
