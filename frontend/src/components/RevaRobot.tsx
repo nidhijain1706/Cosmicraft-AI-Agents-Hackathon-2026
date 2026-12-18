@@ -200,13 +200,23 @@ const EYE_CENTERS = [
 
 const BROW_Y = 170;
 
+/**
+ * The drawing spans x 0..400. The viewBox adds 28 units on each side so the
+ * outer cat ear and headphone cup stay inside it at the full ±25° tilt.
+ */
+const VIEW_BOX = "-28 0 456 460";
+
 /** Eye outline, in eye-local coordinates (center at 0,0). */
 const EYE_PATH =
   "M-25,0 C-25,-14 -13,-22 0,-22 C13,-22 25,-14 25,0 C25,13 13,21 0,21 C-13,21 -25,13 -25,0 Z";
 
-/** Upper lid mask: everything above the eye's top contour. */
+/**
+ * Upper lid mask: everything above the eye's top contour. It reaches far up
+ * because a lowered lid is also squashed (see `.lidTop`), and it must still
+ * cover the top of the eye then.
+ */
 const UPPER_LID_PATH =
-  "M-40,-90 H40 V0 H25 C25,-14 13,-22 0,-22 C-13,-22 -25,-14 -25,0 H-40 Z";
+  "M-40,-400 H40 V0 H25 C25,-14 13,-22 0,-22 C-13,-22 -25,-14 -25,0 H-40 Z";
 
 /** Lash line on the top contour, with a flick at the outer corner (viewer's left eye). */
 const LASH_PATH = "M22,-9 C17,-17 10,-22 0,-22 C-13,-22 -25,-14 -25,-1 L-30,-7";
@@ -378,7 +388,7 @@ export function RevaRobot({
   return (
     <svg
       ref={svgRef}
-      viewBox="0 0 400 460"
+      viewBox={VIEW_BOX}
       preserveAspectRatio="xMidYMax meet"
       role="img"
       aria-label={label ?? `REVA looks ${preset}`}
@@ -602,6 +612,7 @@ function Eye({
           {/* Lash line rides on the upper lid. */}
           <g className={styles.lidTop} style={lidStyle}>
             <path
+              className={styles.lash}
               d={side === "left" ? LASH_PATH : LASH_PATH_MIRRORED}
               fill="none"
               stroke={INK}
@@ -684,11 +695,11 @@ function Body() {
       />
 
       {/* Dark frame under the shell. */}
-      <path d="M66,480 C66,404 100,356 158,336 L242,336 C300,356 334,404 334,480 Z" fill={JOINT} />
+      <path d="M66,520 V480 C66,404 100,356 158,336 L242,336 C300,356 334,404 334,480 V520 Z" fill={JOINT} />
 
       {/* Chest shell. */}
       <path
-        d="M110,480 C108,410 124,366 162,340 Q200,360 238,340 C276,366 292,410 290,480 Z"
+        d="M110,520 V480 C108,410 124,366 162,340 Q200,360 238,340 C276,366 292,410 290,480 V520 Z"
         fill="#FFFFFF"
         stroke={SHELL_EDGE}
         strokeWidth="1.5"
@@ -696,7 +707,10 @@ function Body() {
       <path d="M162,342 L189,388 L211,388 L238,342" fill="none" stroke="#CBD5E1" strokeWidth="1.6" />
       <path d="M190,388 L210,388 L206,398 L194,398 Z" fill="currentColor" />
 
-      {/* Shoulder pads and joints. */}
+      {/*
+        Shoulder pads and joints. The torso shapes run past the bottom of the
+        viewBox (y 460) so a tilted body never shows their lower edge.
+      */}
       <ShoulderPad />
       <g transform="matrix(-1 0 0 1 400 0)">
         <ShoulderPad />
@@ -739,13 +753,13 @@ function ShoulderPad() {
   return (
     <g>
       <path
-        d="M40,480 C36,436 52,402 92,390 C116,383 134,394 138,414 L140,480 Z"
+        d="M40,520 V480 C36,436 52,402 92,390 C116,383 134,394 138,414 L141,520 Z"
         fill="#FFFFFF"
         stroke={SHELL_EDGE}
         strokeWidth="1.5"
       />
       <path d="M54,436 C58,416 70,404 90,398" fill="none" stroke="#E2E8F0" strokeWidth="3" strokeLinecap="round" />
-      <path d="M138,414 L140,480" fill="none" stroke="#CBD5E1" strokeWidth="1.5" />
+      <path d="M138,414 L141,520" fill="none" stroke="#CBD5E1" strokeWidth="1.5" />
       <circle cx="98" cy="447" r="13" fill="#1E293B" stroke="#3B4A61" strokeWidth="3" />
       <circle cx="98" cy="447" r="4.5" fill="#475569" />
     </g>

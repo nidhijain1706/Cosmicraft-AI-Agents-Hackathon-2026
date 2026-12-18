@@ -199,12 +199,12 @@ export class SoundSynth {
     try {
       pending = Promise.resolve(ctx.resume());
     } catch {
-      this.setStatus("blocked");
+      this.markBlocked();
       return;
     }
     pending.then(
       () => this.syncStatusFromContext(),
-      () => this.setStatus("blocked"),
+      () => this.markBlocked(),
     );
   };
 
@@ -341,6 +341,36 @@ export class SoundSynth {
     }
   }
 
+  /**
+   * Enter `blocked` and drop every queued voice. Sounds scheduled while
+   * `unlocking` sit in the suspended context's frozen clock; without this, a
+   * later successful gesture would play them late.
+   */
+  private markBlocked(): void {
+    this.discardVoices();
+    this.setStatus("blocked");
+  }
+
+  /** Stop and disconnect every voice at once, without a fade. */
+  private discardVoices(): void {
+    for (const voice of this.voices) {
+      for (const source of voice.sources) {
+        source.onended = null;
+        try {
+          source.stop(0);
+        } catch {
+          // Already stopped.
+        }
+      }
+      try {
+        voice.bus.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }
+    this.voices.clear();
+  }
+
   private createContext(): boolean {
     const Ctor = this.getCtor();
     if (!Ctor) {
@@ -374,7 +404,7 @@ export class SoundSynth {
       this.setStatus("unavailable");
     } else if (this.snapshot.status !== "locked") {
       // Suspended or interrupted (for example by iOS): retry on the next gesture.
-      this.setStatus("blocked");
+      this.markBlocked();
       if (!this.unlockTarget && this.attachCount > 0 && typeof window !== "undefined") {
         this.addUnlockListeners(window);
       }

@@ -234,6 +234,39 @@ describe("SoundSynth autoplay handling", () => {
     expect(FakeAudioContext.instances[0].resumeCalls).toBe(2);
   });
 
+  it.each(["reject", "stay-suspended"] as const)(
+    "drops sounds queued while unlocking when resume() ends %s, so they never play late",
+    async (behavior) => {
+      FakeAudioContext.resumeBehavior = behavior;
+      const synth = new SoundSynth({ getAudioContextClass: ctorOf, storage: null });
+      const target = new EventTarget();
+      synth.attach(target);
+      target.dispatchEvent(new Event("click"));
+      expect(synth.getSnapshot().status).toBe("unlocking");
+      expect(synth.play("fanfare")).toBe(true);
+      const ctx = FakeAudioContext.instances[0];
+      const queued = [...ctx.oscillators];
+      const [master, ...rest] = ctx.gains;
+      const bus = rest.find((g) => g.connected.includes(master)) as FakeGain;
+      expect(bus).toBeDefined();
+
+      await flush();
+      expect(synth.getSnapshot().status).toBe("blocked");
+      expect(synth.activeVoiceCount).toBe(0);
+      // Stopped and cut off right away (no wall-clock fade: a suspended context's clock is frozen).
+      expect(bus.disconnected).toBe(true);
+      for (const osc of queued) expect(osc.stoppedAt).toContain(0);
+
+      // A later successful gesture starts fresh: nothing old is replayed.
+      FakeAudioContext.resumeBehavior = "run";
+      target.dispatchEvent(new Event("pointerdown"));
+      await flush();
+      expect(synth.getSnapshot().status).toBe("ready");
+      expect(ctx.oscillators).toHaveLength(queued.length);
+      expect(synth.activeVoiceCount).toBe(0);
+    },
+  );
+
   it("treats a resume() that leaves the context suspended as blocked", async () => {
     FakeAudioContext.resumeBehavior = "stay-suspended";
     const { synth } = await unlockedSynth();
