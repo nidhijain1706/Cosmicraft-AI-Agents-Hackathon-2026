@@ -20,8 +20,13 @@ SUPPORTED_PROVIDERS = {"google", "openai", "anthropic", "mock"}
 DEFAULT_MODELS = {
     "google": "gemini-2.5-flash",
     "openai": "gpt-4o-mini",
-    "anthropic": "claude-3-5-haiku-latest",
+    "anthropic": "claude-haiku-5-5",
     "mock": "mock-reva-v1",
+}
+MODEL_PREFIXES = {
+    "google": ("gemini",),
+    "openai": ("gpt", "o"),
+    "anthropic": ("claude",),
 }
 
 MockResponder = Callable[[str, str, str, dict[str, Any]], dict[str, Any]]
@@ -57,16 +62,27 @@ class LLMConfig:
         }
         api_key = key_map[chosen_provider]
         if chosen_provider != "mock" and not api_key:
-            logger.info(
+            logger.warning(
                 "No API key set for '%s'; switching LLMClient to mock mode.",
                 chosen_provider,
             )
             chosen_provider = "mock"
             api_key = "mock-key"
 
-        chosen_model = (
-            model or os.getenv("LLM_MODEL", "") or DEFAULT_MODELS[chosen_provider]
-        ).strip()
+        env_model = os.getenv("LLM_MODEL", "").strip()
+        if (
+            env_model
+            and chosen_provider in MODEL_PREFIXES
+            and not env_model.lower().startswith(MODEL_PREFIXES[chosen_provider])
+        ):
+            logger.warning(
+                "LLM_MODEL '%s' does not look like a %s model; using default.",
+                env_model,
+                chosen_provider,
+            )
+            env_model = ""
+
+        chosen_model = (model or env_model or DEFAULT_MODELS[chosen_provider]).strip()
         return cls(
             provider=chosen_provider,
             model=chosen_model,
@@ -320,7 +336,7 @@ def _default_mock_memory_extract(context: dict[str, Any]) -> dict[str, Any]:
         )
 
     exam_match = re.search(
-        r"\bexam\s+(?:is\s+)?(?:on\s+|tomorrow|next\s+\w+|[A-Za-z]+\s+\d{1,2})\b",
+        r"\bexam\s+(?:is\s+)?(?:(?:on\s+)?(?:[A-Za-z]+\s+\d{1,2}|[A-Za-z]+)|tomorrow|next\s+\w+)\b",
         user_msg,
         re.IGNORECASE,
     )
@@ -432,14 +448,18 @@ class LLMClient:
     def _call_google(self, system_prompt: str, user_prompt: str) -> str:
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.config.model}:generateContent?key={self.config.api_key}"
+            f"{self.config.model}:generateContent"
         )
         payload = {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
             "generationConfig": {"responseMimeType": "application/json"},
         }
-        data = self._post_json(url, payload, {"Content-Type": "application/json"})
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self.config.api_key,
+        }
+        data = self._post_json(url, payload, headers)
         candidates = data.get("candidates", [])
         parts = candidates[0]["content"]["parts"]
         return str(parts[0]["text"])

@@ -9,16 +9,29 @@ from typing import Any
 
 from agents.src.llm_client import LLMClient
 from agents.src.schemas import (
-    SAFE_FALLBACK_BEHAVIOR,
     BehaviorJSON,
     MemoryFact,
     PersonalityState,
     TriggerType,
 )
+from agents.src.tester_agent import validate_behavior
 from pydantic import ValidationError
 
 logger = logging.getLogger(__name__)
 PROMPTS_DIR = Path(__file__).resolve().parents[1] / "prompts"
+
+
+class AuthorDraftError(ValueError):
+    """The LLM draft is not a valid BehaviorJSON; `errors` are Tester-style retry feedback."""
+
+    def __init__(self, errors: list[str], raw: Any) -> None:
+        super().__init__("; ".join(errors) or "Author draft is not a valid BehaviorJSON.")
+        self.errors = errors
+        self.raw = raw
+
+
+class AuthorUnavailableError(RuntimeError):
+    """The LLM provider failed (timeout, rate limit, bad response); caller should fall back."""
 
 
 def _load_prompt(filename: str) -> str:
@@ -83,18 +96,22 @@ def draft_behavior(
             "while preserving the student-friendly dialogue and intent."
         )
 
-    raw = client.generate_json(
-        system_prompt=system_prompt,
-        user_prompt=json.dumps(user_payload, ensure_ascii=False),
-        task="author",
-        context={
-            "intent": intent,
-            "trigger_type": resolved_trigger.value,
-            "personality": personality_dict,
-            "memories": memory_dicts,
-            "tester_feedback": feedback_list or None,
-        },
-    )
+    try:
+        raw = client.generate_json(
+            system_prompt=system_prompt,
+            user_prompt=json.dumps(user_payload, ensure_ascii=False),
+            task="author",
+            context={
+                "intent": intent,
+                "trigger_type": resolved_trigger.value,
+                "personality": personality_dict,
+                "memories": memory_dicts,
+                "tester_feedback": feedback_list or None,
+            },
+            fallback_on_error=False,
+        )
+    except Exception as exc:
+        raise AuthorUnavailableError(client.last_error or repr(exc)) from exc
 
     if isinstance(raw, dict):
         raw.setdefault("version", "1.0")
@@ -109,9 +126,10 @@ def draft_behavior(
 
     try:
         return BehaviorJSON.model_validate(raw)
-    except ValidationError as exc:
-        logger.warning("Author received invalid BehaviorJSON structure from LLM: %s", exc)
-        return SAFE_FALLBACK_BEHAVIOR.model_copy(deep=True)
+    except ValidationError:
+        errors = validate_behavior(raw).errors
+        logger.warning("Author draft failed schema validation: %s", errors)
+        raise AuthorDraftError(errors, raw) from None
 
 
 class AuthorAgent:

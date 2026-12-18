@@ -98,7 +98,7 @@ def update_personality(
         energy = _clamp_meter(min(energy, 65))
         warmth = _clamp_meter(max(warmth, 85))
         directives.append("Keep animations mellow for late-night studying.")
-    elif tod == "morning":
+    elif tod == "morning" and detected_mood not in {"tired", "sleepy", "sad", "stressed"}:
         energy = _clamp_meter(max(energy, 70))
         directives.append("Offer a fresh, upbeat start-of-day tone.")
 

@@ -17,7 +17,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from agents.src.author_agent import AuthorAgent, draft_behavior  # noqa: E402
+from agents.src.author_agent import (  # noqa: E402
+    AuthorAgent,
+    AuthorDraftError,
+    AuthorUnavailableError,
+    draft_behavior,
+)
 from agents.src.llm_client import LLMClient, LLMConfig, extract_json_object  # noqa: E402
 from agents.src.memory_agent import (  # noqa: E402
     MemoryAgent,
@@ -423,3 +428,161 @@ def test_e2e_pr5_full_agent_chain_with_retry_and_memory(monkeypatch: pytest.Monk
     assert surprise.trigger.type == TriggerType.SURPRISE_ME
     assert "Aarav" in surprise.dialogue
     assert tester.validate(surprise).passed is True
+
+
+def test_author_raises_draft_error_on_invalid_schema_and_retries() -> None:
+    """Invalid enum/extra fields raise AuthorDraftError with feedback for retry."""
+
+    def _bad_then_good_mock(
+        _task: str,
+        _sys: str,
+        _usr: str,
+        context: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not context.get("tester_feedback"):
+            return {
+                "behavior_id": "beh_invalid_eyes",
+                "name": "bad_schema",
+                "version": "1.0",
+                "trigger": {"type": "user_chat", "condition": "test"},
+                "mood_tag": "curious",
+                "dialogue": "Hmm",
+                "keyframes": [
+                    {
+                        "eyes": "angry",
+                        "tilt_deg": 0,
+                        "color": "#38BDF8",
+                        "sound": "none",
+                        "duration_ms": 450,
+                        "css": "animation: spin 0.01s infinite",
+                    }
+                ],
+            }
+        return {
+            "behavior_id": "beh_fixed_schema",
+            "name": "valid_schema",
+            "version": "1.0",
+            "trigger": {"type": "user_chat", "condition": "retry"},
+            "mood_tag": "curious",
+            "dialogue": "Fixed it!",
+            "keyframes": [
+                {
+                    "eyes": "curious",
+                    "tilt_deg": -5,
+                    "color": "#38BDF8",
+                    "sound": "chime",
+                    "duration_ms": 500,
+                }
+            ],
+        }
+
+    client = LLMClient(
+        config=LLMConfig("mock", "mock-v1", "mock-key"),
+        mock_responder=_bad_then_good_mock,
+    )
+    personality = PersonalityState(mood="curious")
+
+    with pytest.raises(AuthorDraftError) as exc_info:
+        draft_behavior("React to question", personality, [], llm_client=client)
+
+    assert len(exc_info.value.errors) >= 1
+    assert any("keyframes.0" in err for err in exc_info.value.errors)
+
+    repaired = draft_behavior(
+        "React to question",
+        personality,
+        [],
+        tester_feedback=exc_info.value.errors,
+        llm_client=client,
+    )
+    assert repaired.behavior_id == "beh_fixed_schema"
+    assert TesterAgent().validate(repaired).passed is True
+
+
+def test_author_raises_unavailable_error_on_provider_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Provider timeout/rate-limit raises AuthorUnavailableError instead of silent fallback."""
+    client = LLMClient(config=LLMConfig(provider="openai", model="gpt-4o-mini", api_key="fake-key"))
+
+    def _raise_timeout(*_args: Any, **_kwargs: Any) -> str:
+        raise TimeoutError("request timed out")
+
+    monkeypatch.setattr(client, "_call_provider", _raise_timeout)
+
+    with pytest.raises(AuthorUnavailableError):
+        draft_behavior("Help me study", PersonalityState(), [], llm_client=client)
+
+
+def test_llm_config_model_prefix_mismatch_and_google_header(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Mismatched LLM_MODEL falls back to provider default and Google key goes in header."""
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    monkeypatch.setenv("LLM_MODEL", "gemini-2.5-flash")
+    ant_cfg = LLMConfig.from_env()
+    assert ant_cfg.provider == "anthropic"
+    assert ant_cfg.model == "claude-haiku-5-5"
+
+    monkeypatch.setenv("LLM_MODEL", "claude-sonnet-4-5")
+    ant_custom = LLMConfig.from_env()
+    assert ant_custom.model == "claude-sonnet-4-5"
+
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-test")
+    monkeypatch.setenv("LLM_MODEL", "gemini-2.5-flash")
+    oai_cfg = LLMConfig.from_env()
+    assert oai_cfg.model == "gpt-4o-mini"
+
+    captured: dict[str, Any] = {}
+    google_client = LLMClient(
+        config=LLMConfig(provider="google", model="gemini-2.5-flash", api_key="secret-g-key")
+    )
+
+    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
+        captured["url"] = url
+        captured["headers"] = headers
+        return {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}
+
+    monkeypatch.setattr(google_client, "_post_json", _fake_post)
+    google_client._call_google("sys", "usr")
+    assert "key=" not in captured["url"]
+    assert captured["headers"]["x-goog-api-key"] == "secret-g-key"
+
+
+def test_memory_null_value_nan_confidence_and_exam_day_regex() -> None:
+    """MemoryAgent skips null/non-scalar values, guards NaN confidence, and keeps exam day."""
+
+    def _weird_memory_mock(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {
+            "upserts": [
+                {"category": "profile", "key": "empty_val", "value": None, "confidence": 0.9},
+                {"category": "subject", "key": "math", "value": "Calculus", "confidence": "nan"},
+            ]
+        }
+
+    weird_client = LLMClient(
+        config=LLMConfig("mock", "mock-v1", "mock-key"),
+        mock_responder=_weird_memory_mock,
+    )
+    facts = extract_memories("I study Calculus", "Nice!", [], llm_client=weird_client)
+    assert len(facts) == 1
+    assert facts[0].key == "math"
+    assert facts[0].confidence == 0.9
+
+    mock_client = LLMClient(config=LLMConfig("mock", "mock-v1", "mock-key"))
+    exam_facts = extract_memories("My exam is on Friday.", "Got it!", [], llm_client=mock_client)
+    assert any(f.key == "exam_date" and "Friday" in f.value for f in exam_facts)
+
+
+def test_personality_morning_tired_skips_upbeat_directive() -> None:
+    """Morning time_of_day should not inject upbeat directive when user is tired or stressed."""
+    tired_morning = update_personality(
+        current_state=PersonalityState(energy=70),
+        user_mood="tired",
+        user_msg="Barely slept",
+        time_of_day="morning",
+    )
+    assert not any("upbeat" in d.lower() for d in tired_morning.tone_directives)
+    assert tired_morning.energy < 70

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
@@ -128,8 +129,14 @@ def extract_memories(
     for item in raw_upserts:
         if not isinstance(item, dict):
             continue
-        key = str(item.get("key", "")).strip()
-        value = str(item.get("value", "")).strip()
+        raw_key = item.get("key")
+        raw_value = item.get("value")
+        if not isinstance(raw_key, str) or isinstance(raw_value, bool):
+            continue
+        if not isinstance(raw_value, str | int | float):
+            continue
+        key = raw_key.strip()
+        value = str(raw_value).strip()
         if not key or not value:
             continue
 
@@ -143,6 +150,8 @@ def extract_memories(
         try:
             confidence = float(item.get("confidence", 0.9))
         except (TypeError, ValueError):
+            confidence = 0.9
+        if not math.isfinite(confidence):
             confidence = 0.9
         confidence = max(0.0, min(1.0, confidence))
 
