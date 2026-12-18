@@ -8,8 +8,8 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers.chat import router as chat_router
 from app.db import init_db
+from app.routers.chat import router as chat_router
 from app.routers.memory import router as memory_router
 
 load_dotenv()
@@ -42,7 +42,6 @@ app.add_middleware(
 
 app.include_router(chat_router)
 app.include_router(memory_router)
-
 
 
 @app.get("/health", tags=["system"])
