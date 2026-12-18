@@ -1,0 +1,375 @@
+/**
+ * Shared REVA types for the frontend.
+ *
+ * Mirrors `docs/API_CONTRACTS.md` (the single source of truth across tracks).
+ * When a contract changes, update that document first, then this file.
+ */
+
+// ---------------------------------------------------------------------------
+// 1.1 Enums
+// ---------------------------------------------------------------------------
+
+/** Eye expression presets (10). */
+export const EYE_PRESETS = [
+  "neutral",
+  "happy",
+  "curious",
+  "focused",
+  "sleepy",
+  "excited",
+  "sad",
+  "wink",
+  "thinking",
+  "dizzy",
+] as const;
+export type EyePreset = (typeof EYE_PRESETS)[number];
+
+/** Sound presets (7). `"none"` means no sound for that keyframe. */
+export const SOUND_PRESETS = ["none", "chime", "chirp", "boop", "fanfare", "sigh", "alert"] as const;
+export type SoundPreset = (typeof SOUND_PRESETS)[number];
+
+/** What caused a behavior to run (7). */
+export const TRIGGER_TYPES = [
+  "user_chat",
+  "mood_change",
+  "time_of_day",
+  "focus_timer",
+  "proactive_memory",
+  "surprise_me",
+  "manual_studio",
+] as const;
+export type TriggerType = (typeof TRIGGER_TYPES)[number];
+
+/** `"fallback"` means the pre-validated SAFE_FALLBACK_BEHAVIOR was returned. */
+export const VALIDATION_STATUSES = ["passed", "fallback"] as const;
+export type ValidationStatus = (typeof VALIDATION_STATUSES)[number];
+
+/** Memory fact categories (6). */
+export const MEMORY_CATEGORIES = [
+  "profile",
+  "subject",
+  "preference",
+  "game_result",
+  "focus_stat",
+  "goal",
+] as const;
+export type MemoryCategory = (typeof MEMORY_CATEGORIES)[number];
+
+/** Agents that can appear in an execution trace. */
+export const AGENT_NAMES = ["memory", "personality", "author", "tester", "orchestrator"] as const;
+export type AgentName = (typeof AGENT_NAMES)[number];
+
+/** Status of a single agent trace step. */
+export const AGENT_STEP_STATUSES = ["running", "passed", "failed", "fallback", "completed"] as const;
+export type AgentStepStatus = (typeof AGENT_STEP_STATUSES)[number];
+
+// ---------------------------------------------------------------------------
+// 1.2 Hardware-portable BehaviorJSON
+// ---------------------------------------------------------------------------
+
+/**
+ * Tester Agent safety bounds (PRD FR-08). The backend enforces these; the
+ * frontend uses them for display and client-side sanity checks only.
+ */
+export const BEHAVIOR_LIMITS = {
+  minKeyframes: 1,
+  maxKeyframes: 12,
+  minKeyframeDurationMs: 250,
+  maxKeyframeDurationMs: 5000,
+  minTotalDurationMs: 400,
+  maxTotalDurationMs: 15000,
+  maxAbsTiltDeg: 25,
+  maxTiltStepDeg: 30,
+  maxSoundTriggers: 3,
+} as const;
+
+export interface Keyframe {
+  eyes: EyePreset;
+  /** Head/body tilt in degrees, within [-25, 25]. */
+  tilt_deg: number;
+  /** 6-digit hex color, e.g. `"#38BDF8"`. */
+  color: string;
+  sound: SoundPreset;
+  /** Integer in [250, 5000]. */
+  duration_ms: number;
+}
+
+export interface BehaviorTrigger {
+  type: TriggerType;
+  condition: string;
+}
+
+export interface BehaviorJSON {
+  behavior_id: string;
+  name: string;
+  version: string;
+  trigger: BehaviorTrigger;
+  mood_tag: string;
+  dialogue: string;
+  /** 1 to 12 keyframes, played in order. */
+  keyframes: Keyframe[];
+}
+
+// ---------------------------------------------------------------------------
+// 1.3 Shared domain objects
+// ---------------------------------------------------------------------------
+
+export interface MemoryFact {
+  id: string;
+  session_id: string;
+  category: MemoryCategory;
+  key: string;
+  value: string;
+  /** Bounded in [0.0, 1.0]. */
+  confidence: number;
+  /** ISO-8601 timestamp. */
+  updated_at: string;
+}
+
+/** REVA's mood and trait meters. Meters are integers in [0, 100]. */
+export interface PersonalityState {
+  session_id: string;
+  mood: string;
+  energy: number;
+  playfulness: number;
+  warmth: number;
+  /** ISO-8601 timestamp. */
+  updated_at: string;
+}
+
+export interface AgentTraceStep {
+  step_index: number;
+  agent: AgentName;
+  status: AgentStepStatus;
+  attempt: number;
+  duration_ms: number;
+  summary: string;
+  errors: string[];
+}
+
+// ---------------------------------------------------------------------------
+// 3. Chat, Studio & Proactive endpoints
+// ---------------------------------------------------------------------------
+
+/** Request body for `POST /v1/chat` and `POST /v1/chat/stream`. */
+export interface ChatRequest {
+  session_id: string;
+  message: string;
+  /** Explicit mood pill/slider value, e.g. `"tired"`. */
+  mood?: string | null;
+  /** Extra client metadata, e.g. `{ time_of_day: "night", active_tab: "chat" }`. */
+  context?: Record<string, unknown>;
+}
+
+/** Response of `POST /v1/chat`. */
+export interface ChatTurnResponse {
+  run_id: string;
+  session_id: string;
+  status: string;
+  dialogue: string;
+  validation_status: ValidationStatus;
+  retry_count: number;
+  behavior: BehaviorJSON;
+  trace: AgentTraceStep[];
+  memory_updates: MemoryFact[];
+  personality_state: PersonalityState;
+}
+
+/** Request body for `POST /v1/studio/generate`. */
+export interface StudioGenerateRequest {
+  session_id: string;
+  prompt: string;
+  mood?: string | null;
+}
+
+/** Response of `POST /v1/studio/generate`. */
+export interface StudioGenerateResponse {
+  run_id: string;
+  session_id: string;
+  prompt: string;
+  validation_status: ValidationStatus;
+  retry_count: number;
+  behavior: BehaviorJSON;
+  trace: AgentTraceStep[];
+}
+
+/** Response of `GET /v1/proactive`. */
+export interface ProactiveResponse {
+  session_id: string;
+  is_returning_user: boolean;
+  dialogue: string;
+  validation_status: ValidationStatus;
+  behavior: BehaviorJSON;
+  referenced_memories: MemoryFact[];
+  personality_state: PersonalityState;
+}
+
+/** Request body for `POST /v1/surprise`. */
+export interface SurpriseRequest {
+  session_id: string;
+  mood?: string | null;
+}
+
+/** Response of `POST /v1/surprise`. */
+export interface SurpriseResponse {
+  run_id: string;
+  session_id: string;
+  validation_status: ValidationStatus;
+  retry_count: number;
+  dialogue: string;
+  behavior: BehaviorJSON;
+  trace: AgentTraceStep[];
+  personality_state: PersonalityState;
+}
+
+// ---------------------------------------------------------------------------
+// 3. SSE events for `POST /v1/chat/stream`
+// ---------------------------------------------------------------------------
+
+/** `event: behavior`, sent once the Tester passes or the fallback triggers. */
+export interface BehaviorEventData {
+  run_id: string;
+  validation_status: ValidationStatus;
+  retry_count: number;
+  dialogue: string;
+  behavior: BehaviorJSON;
+}
+
+/** `event: memory_update`, sent after the Memory Agent persists facts. */
+export interface MemoryUpdateEventData {
+  memory_updates: MemoryFact[];
+  personality_state: PersonalityState;
+}
+
+/** `event: done`, the terminal event of a successful stream. */
+export interface DoneEventData {
+  run_id: string;
+  status: string;
+}
+
+/** `event: error`, sent only on unexpected non-recoverable stream errors. */
+export interface ErrorEventData {
+  message: string;
+}
+
+/** Discriminated union of every chat stream event. */
+export type ChatStreamEvent =
+  | { event: "agent_step"; data: AgentTraceStep }
+  | { event: "behavior"; data: BehaviorEventData }
+  | { event: "memory_update"; data: MemoryUpdateEventData }
+  | { event: "done"; data: DoneEventData }
+  | { event: "error"; data: ErrorEventData };
+
+export type ChatStreamEventName = ChatStreamEvent["event"];
+
+// ---------------------------------------------------------------------------
+// 4. Memory Dashboard endpoints
+// ---------------------------------------------------------------------------
+
+/** Response of `GET /v1/memory`. */
+export interface MemoryListResponse {
+  session_id: string;
+  memories: MemoryFact[];
+  personality_state: PersonalityState;
+}
+
+/** Request body for `POST /v1/memory` (upsert by `session_id` + `key`). */
+export interface MemoryUpsertRequest {
+  session_id: string;
+  category: MemoryCategory;
+  key: string;
+  value: string;
+  /** Defaults to 1.0 on the server. */
+  confidence?: number;
+}
+
+/** Request body for `PATCH /v1/memory/{memory_id}`. Send at least one field. */
+export type MemoryPatchRequest =
+  | { value: string; category?: MemoryCategory }
+  | { value?: string; category: MemoryCategory };
+
+/** Response of `POST /v1/memory` and `PATCH /v1/memory/{memory_id}`. */
+export interface MemoryResponse {
+  memory: MemoryFact;
+}
+
+/** Response of `DELETE /v1/memory/{memory_id}`. */
+export interface MemoryDeleteResponse {
+  deleted: boolean;
+  id: string;
+}
+
+/** Response of `DELETE /v1/memory?session_id=...`. */
+export interface MemoryResetResponse {
+  session_id: string;
+  deleted_count: number;
+}
+
+// ---------------------------------------------------------------------------
+// 5. Focus Mode & Simon Says endpoints
+// ---------------------------------------------------------------------------
+
+/** Request body for `POST /v1/focus/start`. */
+export interface FocusStartRequest {
+  session_id: string;
+  /** Must be >= 1, e.g. 15 for quick demo, 1500 for a 25m Pomodoro. */
+  duration_sec: number;
+  topic?: string | null;
+}
+
+/** Response of `POST /v1/focus/start`. */
+export interface FocusStartResponse {
+  focus_id: string;
+  session_id: string;
+  status: string;
+  duration_sec: number;
+  topic: string | null;
+  started_at: string;
+}
+
+/** Request body for `POST /v1/focus/complete`. */
+export interface FocusCompleteRequest {
+  session_id: string;
+  focus_id: string;
+  completed: boolean;
+}
+
+/** Response of `POST /v1/focus/complete`. */
+export interface FocusCompleteResponse {
+  focus_id: string;
+  status: string;
+  completed_sprints_total: number;
+  memory_updates: MemoryFact[];
+}
+
+/** Request body for `POST /v1/games/simon/result`. */
+export interface SimonResultRequest {
+  session_id: string;
+  won: boolean;
+  /** Must be >= 0. */
+  score: number;
+  /** Must be >= 0. */
+  rounds: number;
+}
+
+/** Response of `POST /v1/games/simon/result`. */
+export interface SimonResultResponse {
+  game_id: string;
+  session_id: string;
+  recorded: boolean;
+  high_score: number;
+  memory_updates: MemoryFact[];
+}
+
+// ---------------------------------------------------------------------------
+// 2. System
+// ---------------------------------------------------------------------------
+
+/** Response of `GET /health`. */
+export interface HealthResponse {
+  status: string;
+  service: string;
+}
+
+/** Default session used across the single-user demo. */
+export const DEFAULT_SESSION_ID = "student_default";
