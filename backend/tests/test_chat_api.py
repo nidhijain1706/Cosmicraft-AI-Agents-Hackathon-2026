@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -969,3 +970,131 @@ def test_sse_unexpected_stream_error_is_sanitized(
                 assert events == [("error", {"message": "An unexpected streaming error occurred."})]
     finally:
         app.dependency_overrides.clear()
+
+
+class MalformedProactiveOrchestrator(FakeHappyOrchestrator):
+    """Orchestrator stub returning out-of-range/non-numeric traits and malformed memory facts."""
+
+    def __init__(self, *, energy: Any, referenced_memories: list[dict[str, Any]]) -> None:
+        super().__init__()
+        self._energy = energy
+        self._referenced_memories = referenced_memories
+
+    def run_proactive_greeting(
+        self,
+        _memories: list[dict[str, Any]],
+        _personality_state: dict[str, Any],
+        _time_of_day: str,
+    ) -> dict[str, Any]:
+        return {
+            "behavior": {
+                "behavior_id": "beh_proactive_malformed_01",
+                "name": "friendly_onboarding",
+                "version": "1.0",
+                "trigger": {"type": "proactive_memory", "condition": "returning_session"},
+                "mood_tag": "curious",
+                "dialogue": "Welcome back! Ready to study?",
+                "keyframes": [
+                    {
+                        "eyes": "happy",
+                        "tilt_deg": 5,
+                        "color": "#38BDF8",
+                        "sound": "chime",
+                        "duration_ms": 500,
+                    }
+                ],
+            },
+            "validation_status": "passed",
+            "personality_state": {
+                "mood": "curious",
+                "energy": self._energy,
+                "playfulness": -5,
+                "warmth": 90,
+            },
+            "referenced_memories": self._referenced_memories,
+        }
+
+
+def test_proactive_clamps_traits_and_skips_malformed_referenced_memories(
+    isolated_repo: _InMemoryFallbackRepository,
+) -> None:
+    """GET /v1/proactive never 500s on bad personality traits or malformed referenced memories."""
+    cases: list[tuple[Any, list[dict[str, Any]], int, list[str]]] = [
+        (
+            150,
+            [
+                {"value": "missing key"},
+                {
+                    "category": "subject",
+                    "key": "current_subject",
+                    "value": "Calculus",
+                    "confidence": 0.9,
+                },
+            ],
+            100,
+            ["current_subject"],
+        ),
+        (
+            "high",
+            [{"value": "still missing key"}],
+            70,
+            [],
+        ),
+    ]
+
+    for energy_input, referenced_input, expected_energy, expected_keys in cases:
+        service = RevaService(
+            memory_repo=isolated_repo,
+            orchestrator=MalformedProactiveOrchestrator(
+                energy=energy_input,
+                referenced_memories=referenced_input,
+            ),
+        )
+        app.dependency_overrides[get_reva_service] = lambda svc=service: svc
+        try:
+            with TestClient(app) as client:
+                res = client.get("/v1/proactive", params={"session_id": "malformed_user"})
+                assert res.status_code == 200
+                data = res.json()
+                assert data["validation_status"] == "passed"
+                assert data["personality_state"]["energy"] == expected_energy
+                assert data["personality_state"]["playfulness"] == 0
+                assert data["personality_state"]["warmth"] == 90
+                assert [m["key"] for m in data["referenced_memories"]] == expected_keys
+        finally:
+            app.dependency_overrides.clear()
+
+
+def test_orchestration_requests_do_not_call_init_db_per_request(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Default get_reva_service skips per-request init_db; schema is initialized by lifespan."""
+    import app.repositories.memory_repo as memory_repo_module
+
+    monkeypatch.setenv("SQLITE_DB_PATH", str(tmp_path / "test_reva.db"))
+    monkeypatch.setenv("LLM_PROVIDER", "google")
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+
+    calls = 0
+    real_init_db = memory_repo_module.init_db
+
+    def _counting_init_db(*args: Any, **kwargs: Any) -> str:
+        nonlocal calls
+        calls += 1
+        return real_init_db(*args, **kwargs)
+
+    monkeypatch.setattr(memory_repo_module, "init_db", _counting_init_db)
+
+    with TestClient(app) as client:
+        assert calls == 0
+        assert client.get("/v1/proactive", params={"session_id": "no_ddl_user"}).status_code == 200
+        assert (
+            client.post(
+                "/v1/chat",
+                json={"session_id": "no_ddl_user", "message": "Hi"},
+            ).status_code
+            == 200
+        )
+        assert client.post("/v1/surprise", json={"session_id": "no_ddl_user"}).status_code == 200
+        assert calls == 0

@@ -214,7 +214,8 @@ def get_default_memory_repo() -> MemoryRepositoryProtocol:
         from app.repositories.memory_repo import MemoryRepository  # type: ignore[import-not-found]
     except ImportError:
         return _SHARED_FALLBACK_REPO
-    return MemoryRepository()
+    # Schema is created once by the app lifespan (init_db); skip per-request DDL.
+    return MemoryRepository(initialize=False)
 
 
 class OrchestratorTurnPayload(BaseModel):
@@ -311,9 +312,9 @@ def _to_personality_state(item: Any, fallback_session_id: str) -> PersonalitySta
     return PersonalityState(
         session_id=str(data.get("session_id") or fallback_session_id),
         mood=str(data.get("mood") or "curious"),
-        energy=int(data.get("energy", 70)),
-        playfulness=int(data.get("playfulness", 70)),
-        warmth=int(data.get("warmth", 90)),
+        energy=_clamp_int(data.get("energy"), 70),
+        playfulness=_clamp_int(data.get("playfulness"), 70),
+        warmth=_clamp_int(data.get("warmth"), 90),
         updated_at=str(data.get("updated_at") or _utc_now_iso()),
     )
 
@@ -853,11 +854,14 @@ class RevaService:
             personality_state=personality,
         )
 
-        referenced = (
-            [_to_memory_fact(m, session_id) for m in normalized.referenced_memories]
-            if normalized.referenced_memories
-            else memories[:5]
-        )
+        referenced: list[MemoryFact] = []
+        for item in normalized.referenced_memories:
+            try:
+                referenced.append(_to_memory_fact(item, session_id))
+            except Exception:
+                logger.warning("Skipping malformed referenced memory %r", item)
+        if not normalized.referenced_memories:
+            referenced = memories[:5]
         final_personality = (
             _to_personality_state(normalized.personality_state, session_id)
             if normalized.personality_state is not None
