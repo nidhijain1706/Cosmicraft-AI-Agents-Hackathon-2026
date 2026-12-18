@@ -119,7 +119,7 @@ export function WorkspaceTabs() {
           <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-700 p-6 text-center lg:h-full">
             <h2 className="text-base font-semibold text-slate-100">{tab.label}</h2>
             <p className="max-w-sm text-sm text-slate-400">{tab.description}</p>
-            <p className="text-xs text-slate-500">Coming soon</p>
+            <p className="text-xs text-slate-400">Coming soon</p>
           </div>
         </div>
       ))}

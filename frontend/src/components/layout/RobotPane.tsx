@@ -45,10 +45,10 @@ export function RobotPane() {
         className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3"
       >
         <div className="shrink-0">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Mood</p>
+          <p className="text-xs uppercase tracking-wide text-slate-400">Mood</p>
           <p className="text-sm text-slate-200">Curious</p>
         </div>
-        <p className="min-w-0 text-right text-xs text-slate-500">
+        <p className="min-w-0 text-right text-xs text-slate-400">
           Mood &amp; audio controls coming soon
         </p>
       </div>
