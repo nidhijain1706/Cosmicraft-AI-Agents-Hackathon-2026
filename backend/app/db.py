@@ -1,0 +1,115 @@
+"""SQLite connection management and idempotent schema initialization."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+DEFAULT_DB_PATH = "./data/reva.db"
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS memories (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    category TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    confidence REAL NOT NULL DEFAULT 1.0,
+    updated_at TEXT NOT NULL,
+    UNIQUE(session_id, key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_memories_session_updated
+    ON memories (session_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS personality_state (
+    session_id TEXT PRIMARY KEY,
+    mood TEXT NOT NULL,
+    energy INTEGER NOT NULL,
+    playfulness INTEGER NOT NULL,
+    warmth INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS focus_sessions (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    duration_sec INTEGER NOT NULL,
+    topic TEXT,
+    status TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_focus_sessions_session
+    ON focus_sessions (session_id, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS game_scores (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    game_type TEXT NOT NULL,
+    won INTEGER NOT NULL,
+    score INTEGER NOT NULL,
+    rounds INTEGER NOT NULL,
+    played_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_game_scores_session
+    ON game_scores (session_id, played_at DESC);
+
+CREATE TABLE IF NOT EXISTS conversation_turns (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    mood TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_conversation_turns_session
+    ON conversation_turns (session_id, created_at DESC);
+"""
+
+
+def get_db_path(db_path: str | Path | None = None) -> str:
+    """Resolve the SQLite database path from argument or SQLITE_DB_PATH env var."""
+    if db_path is not None:
+        return str(db_path)
+    configured = os.getenv("SQLITE_DB_PATH", DEFAULT_DB_PATH).strip()
+    return configured or DEFAULT_DB_PATH
+
+
+def get_connection(db_path: str | Path | None = None) -> sqlite3.Connection:
+    """Create a configured SQLite connection, ensuring parent directories exist."""
+    resolved = get_db_path(db_path)
+    if resolved != ":memory:":
+        Path(resolved).parent.mkdir(parents=True, exist_ok=True)
+
+    conn = sqlite3.connect(resolved, timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    if resolved != ":memory:":
+        conn.execute("PRAGMA journal_mode = WAL")
+    return conn
+
+
+@contextmanager
+def db_session(db_path: str | Path | None = None) -> Iterator[sqlite3.Connection]:
+    """Provide a transactional SQLite connection that commits or rolls back and closes."""
+    conn = get_connection(db_path)
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
+def init_db(db_path: str | Path | None = None) -> str:
+    """Initialize all REVA SQLite tables and indexes idempotently."""
+    resolved = get_db_path(db_path)
+    with db_session(resolved) as conn:
+        conn.executescript(SCHEMA_SQL)
+    return resolved
