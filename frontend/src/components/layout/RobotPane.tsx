@@ -1,11 +1,22 @@
+"use client";
+
 /**
- * Left pane of the split layout (PRD FR-01).
+ * Left pane of the split layout (PRD FR-01): the Simulated REVA robot and its
+ * expression and audio bar.
  *
- * Reserves space for the Simulated REVA robot and its Mood/Audio bar.
- * The SVG robot, keyframe player and Web Audio mute toggle land in PR-08
- * (issue #9); mood controls land in PR-10 (issue #11).
+ * The pane owns its own behavior player for now. PR-10 (issue #11) lifts the
+ * player up so chat, proactive and Surprise Me replies can drive it, and adds
+ * the mood controls to this bar.
  */
+
+import { MuteToggle } from "@/components/MuteToggle";
+import { RevaRobot } from "@/components/RevaRobot";
+import { useBehaviorPlayer } from "@/lib/keyframePlayer";
+import { REMATCH_INVITE_BEHAVIOR } from "@/lib/sampleBehaviors";
+
 export function RobotPane() {
+  const { pose, speaking, play } = useBehaviorPlayer();
+
   return (
     <section
       aria-labelledby="robot-pane-title"
@@ -17,40 +28,41 @@ export function RobotPane() {
 
       <div
         data-testid="robot-stage"
-        className="relative flex min-h-64 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-800 bg-linear-to-b from-slate-900 to-slate-950 sm:min-h-80"
+        className="relative min-h-72 flex-1 overflow-hidden rounded-2xl border border-slate-800 bg-linear-to-b from-slate-900 to-slate-950 sm:min-h-96"
       >
-        <div
-          aria-hidden="true"
-          className="absolute size-48 rounded-full bg-sky-400/10 blur-3xl sm:size-64"
+        <RevaRobot
+          eyes={pose.eyes}
+          tiltDeg={pose.tiltDeg}
+          color={pose.color}
+          transitionMs={pose.transitionMs}
+          speaking={speaking}
+          className="absolute inset-x-0 bottom-0 mx-auto h-[calc(100%-1.5rem)] w-full"
         />
-        <div className="relative flex flex-col items-center gap-3 text-center">
-          <div
-            aria-hidden="true"
-            className="flex h-24 w-32 items-center justify-center gap-6 rounded-3xl border border-sky-400/40 bg-slate-900 shadow-[0_0_40px_-10px] shadow-sky-400/60"
-          >
-            <span className="size-5 rounded-full bg-sky-300" />
-            <span className="size-5 rounded-full bg-sky-300" />
-          </div>
-          <p className="text-sm font-medium text-slate-200">REVA simulator</p>
-          <p className="max-w-56 text-xs text-slate-400">
-            The animated robot will appear here.
-          </p>
-        </div>
       </div>
 
       <div
         data-testid="mood-audio-bar"
         role="group"
-        aria-label="Mood and audio controls"
+        aria-label="Expression and audio controls"
         className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3"
       >
-        <div className="shrink-0">
-          <p className="text-xs uppercase tracking-wide text-slate-400">Mood</p>
-          <p className="text-sm text-slate-200">Curious</p>
+        <div className="min-w-0">
+          <p className="text-xs uppercase tracking-wide text-slate-400">Expression</p>
+          <p className="text-sm capitalize text-slate-200" data-testid="expression-label">
+            {pose.eyes}
+          </p>
         </div>
-        <p className="min-w-0 text-right text-xs text-slate-400">
-          Mood &amp; audio controls coming soon
-        </p>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => play(REMATCH_INVITE_BEHAVIOR)}
+            data-testid="say-hi"
+            className="rounded-lg border border-sky-400/50 bg-sky-400/10 px-3 py-1.5 text-sm font-medium text-sky-200 transition-colors hover:bg-sky-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+          >
+            Say hi
+          </button>
+          <MuteToggle />
+        </div>
       </div>
     </section>
   );
