@@ -53,11 +53,12 @@ jobs:
           else
             echo "has_lock=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Install, lint, and build
+      - name: Install, lint, test, and build
         if: steps.check_fe.outputs.has_lock == 'true'
         run: |
           npm ci
           npm run lint --if-present
+          npm test --if-present
           npm run build --if-present
       - name: Placeholder notice
         if: steps.check_fe.outputs.has_lock != 'true'
