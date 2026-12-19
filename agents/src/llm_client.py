@@ -123,6 +123,7 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
 
     student_name = ""
     subject = ""
+    game_note = ""
     if isinstance(memories, list):
         for item in memories:
             if not isinstance(item, dict):
@@ -133,6 +134,8 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
                 student_name = val
             elif item.get("category") == "subject" and val and not subject:
                 subject = val
+            elif item.get("category") == "game_result" and val and not game_note:
+                game_note = val
 
     greeting_prefix = f"Hey {student_name}! " if student_name else ""
 
@@ -168,9 +171,13 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
         }
 
     if trigger_type == "proactive_memory":
-        if student_name or subject:
-            topic_note = f" Ready to continue {subject}?" if subject else ""
-            dialogue = f"Welcome back, {student_name or 'friend'}!{topic_note}"
+        if student_name or subject or game_note:
+            parts: list[str] = [f"Welcome back, {student_name or 'friend'}!"]
+            if game_note:
+                parts.append(f"Last Simon Says: {game_note}—want a rematch?")
+            if subject:
+                parts.append(f"Ready to continue {subject}?")
+            dialogue = " ".join(parts)
         else:
             dialogue = "Hi there! I'm REVA, your study buddy—what are we tackling today?"
         return {

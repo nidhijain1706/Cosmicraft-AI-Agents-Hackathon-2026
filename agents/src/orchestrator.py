@@ -1,0 +1,471 @@
+"""Pure-Python multi-agent Orchestrator coordinating Memory, Personality, Author, and Tester."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections.abc import AsyncIterator, Iterator
+from typing import Any
+
+from agents.src.author_agent import (
+    AuthorDraftError,
+    AuthorUnavailableError,
+    draft_behavior,
+)
+from agents.src.llm_client import LLMClient
+from agents.src.memory_agent import extract_memories, select_relevant_memories
+from agents.src.personality_agent import update_personality
+from agents.src.schemas import (
+    SAFE_FALLBACK_BEHAVIOR,
+    AgentName,
+    AgentTraceStep,
+    BehaviorJSON,
+    MemoryFact,
+    OrchestratorResponse,
+    PersonalityState,
+    TriggerType,
+)
+from agents.src.tester_agent import validate_behavior
+from pydantic import ValidationError
+
+logger = logging.getLogger(__name__)
+
+MAX_RETRIES = 3
+_STREAM_DONE = object()
+
+
+def _elapsed_ms(start_sec: float) -> int:
+    return max(0, int((time.perf_counter() - start_sec) * 1000))
+
+
+def _coerce_memories(raw_memories: list[Any] | None) -> list[MemoryFact]:
+    """Normalize MemoryFact instances or dicts into MemoryFact models."""
+    if not raw_memories:
+        return []
+    parsed: list[MemoryFact] = []
+    for item in raw_memories:
+        if isinstance(item, MemoryFact):
+            parsed.append(item)
+            continue
+        if isinstance(item, dict):
+            try:
+                parsed.append(MemoryFact.model_validate(item))
+            except ValidationError:
+                logger.warning("Skipping invalid memory fact: %r", item)
+    return parsed
+
+
+def _coerce_personality(
+    raw_state: PersonalityState | dict[str, Any] | None,
+    session_id: str | None = None,
+) -> PersonalityState:
+    """Normalize PersonalityState or dict into a PersonalityState model."""
+    if isinstance(raw_state, PersonalityState):
+        return raw_state
+    if isinstance(raw_state, dict) and raw_state:
+        try:
+            return PersonalityState.model_validate(raw_state)
+        except ValidationError:
+            logger.warning("Invalid personality_state dict; using default.")
+    return PersonalityState(session_id=session_id)
+
+
+def _extract_request_fields(
+    request: Any,
+) -> tuple[str | None, str, str | None, str | None, str, list[MemoryFact], PersonalityState]:
+    """Extract normalized turn inputs from a dict or Pydantic request payload."""
+    if isinstance(request, dict):
+        getter = request.get
+    else:
+
+        def getter(key: str, default: Any = None) -> Any:
+            return getattr(request, key, default)
+
+    session_id = getter("session_id")
+    message = str(getter("message") or getter("prompt") or getter("intent") or "").strip()
+    mood = getter("mood")
+    context = getter("context") or {}
+    time_of_day = getter("time_of_day")
+    if not time_of_day and isinstance(context, dict):
+        time_of_day = context.get("time_of_day")
+
+    trigger_type = str(getter("trigger_type") or TriggerType.USER_CHAT.value)
+    memories = _coerce_memories(getter("memories"))
+    personality = _coerce_personality(getter("personality_state"), session_id=session_id)
+    return session_id, message, mood, time_of_day, trigger_type, memories, personality
+
+
+def _make_step(
+    *,
+    step_index: int,
+    agent: AgentName,
+    status: str,
+    attempt: int,
+    duration_ms: int,
+    summary: str,
+    errors: list[str] | None = None,
+) -> AgentTraceStep:
+    return AgentTraceStep(
+        step_index=step_index,
+        agent=agent,
+        status=status,  # type: ignore[arg-type]
+        attempt=attempt,
+        duration_ms=duration_ms,
+        summary=summary,
+        errors=errors or [],
+    )
+
+
+def _iter_pipeline_events(
+    *,
+    session_id: str | None,
+    intent: str,
+    user_msg: str,
+    user_mood: str | None,
+    time_of_day: str | None,
+    trigger_type: TriggerType | str,
+    memories: list[MemoryFact],
+    personality_state: PersonalityState,
+    extract_new_memories: bool,
+    llm_client: LLMClient | None = None,
+    memory_limit: int = 8,
+) -> Iterator[AgentTraceStep | OrchestratorResponse]:
+    """Run Memory -> Personality -> Author<->Tester -> Memory and yield trace steps + result."""
+    client = llm_client or LLMClient()
+    trace: list[AgentTraceStep] = []
+
+    def emit(
+        agent: AgentName,
+        status: str,
+        attempt: int,
+        started: float,
+        summary: str,
+        errors: list[str] | None = None,
+    ) -> AgentTraceStep:
+        step = _make_step(
+            step_index=len(trace),
+            agent=agent,
+            status=status,
+            attempt=attempt,
+            duration_ms=_elapsed_ms(started),
+            summary=summary,
+            errors=errors,
+        )
+        trace.append(step)
+        return step
+
+    # 1. Memory (read)
+    t_mem = time.perf_counter()
+    relevant_memories = select_relevant_memories(
+        query=intent or user_msg,
+        all_memories=memories,
+        limit=memory_limit,
+    )
+    yield emit(
+        "memory",
+        "completed",
+        1,
+        t_mem,
+        f"Selected {len(relevant_memories)} relevant memory fact(s) from {len(memories)}.",
+    )
+
+    # 2. Personality
+    t_pers = time.perf_counter()
+    updated_personality = update_personality(
+        current_state=personality_state,
+        user_mood=user_mood,
+        user_msg=user_msg,
+        time_of_day=time_of_day,
+    )
+    yield emit(
+        "personality",
+        "completed",
+        1,
+        t_pers,
+        f"Updated REVA mood to '{updated_personality.mood}' (energy={updated_personality.energy}).",
+    )
+
+    # 3. Author <-> Tester bounded retry loop (up to MAX_RETRIES = 3)
+    feedback: list[str] | None = None
+    final_behavior: BehaviorJSON | None = None
+    validation_status = "fallback"
+    retry_count = 0
+
+    for retry_idx in range(MAX_RETRIES + 1):
+        attempt = retry_idx + 1
+        t_auth = time.perf_counter()
+        try:
+            draft = draft_behavior(
+                intent=intent,
+                personality=updated_personality,
+                memories=relevant_memories,
+                tester_feedback=feedback,
+                trigger_type=trigger_type,
+                llm_client=client,
+            )
+        except AuthorUnavailableError as exc:
+            yield emit(
+                "author",
+                "fallback",
+                attempt,
+                t_auth,
+                "LLM provider unavailable; switching to safe fallback behavior.",
+                errors=[str(exc)],
+            )
+            retry_count = retry_idx
+            break
+        except AuthorDraftError as exc:
+            yield emit(
+                "author",
+                "completed",
+                attempt,
+                t_auth,
+                "Drafted candidate behavior with schema errors.",
+            )
+            t_test = time.perf_counter()
+            yield emit(
+                "tester",
+                "failed",
+                attempt,
+                t_test,
+                f"Rejected draft due to {len(exc.errors)} schema error(s).",
+                errors=exc.errors,
+            )
+            feedback = exc.errors
+            retry_count = retry_idx
+            continue
+
+        yield emit(
+            "author",
+            "completed",
+            attempt,
+            t_auth,
+            f"Drafted behavior '{draft.name}'.",
+        )
+
+        t_test = time.perf_counter()
+        validation = validate_behavior(draft)
+        if validation.passed:
+            yield emit(
+                "tester",
+                "passed",
+                attempt,
+                t_test,
+                "All safety and schema checks passed.",
+            )
+            final_behavior = draft
+            validation_status = "passed"
+            retry_count = retry_idx
+            break
+
+        yield emit(
+            "tester",
+            "failed",
+            attempt,
+            t_test,
+            f"Rejected draft with {len(validation.errors)} safety violation(s).",
+            errors=validation.errors,
+        )
+        feedback = validation.errors
+        retry_count = retry_idx
+
+    if final_behavior is None:
+        t_fb = time.perf_counter()
+        final_behavior = SAFE_FALLBACK_BEHAVIOR.model_copy(deep=True)
+        validation_status = "fallback"
+        yield emit(
+            "orchestrator",
+            "fallback",
+            retry_count + 1,
+            t_fb,
+            f"Emitted SAFE_FALLBACK_BEHAVIOR after {retry_count} retry attempt(s).",
+        )
+
+    # 4. Memory (write)
+    memory_updates: list[MemoryFact] = []
+    if extract_new_memories and user_msg.strip():
+        t_write = time.perf_counter()
+        try:
+            memory_updates = extract_memories(
+                user_msg=user_msg,
+                assistant_msg=final_behavior.dialogue,
+                existing_memories=memories,
+                llm_client=client,
+                session_id=session_id,
+            )
+        except Exception as exc:
+            logger.warning("Memory extraction failed safely: %s", exc)
+            memory_updates = []
+        yield emit(
+            "memory",
+            "completed",
+            1,
+            t_write,
+            f"Extracted {len(memory_updates)} memory update(s).",
+        )
+
+    yield OrchestratorResponse(
+        behavior=final_behavior,
+        validation_status=validation_status,  # type: ignore[arg-type]
+        retry_count=retry_count,
+        personality_state=updated_personality,
+        trace=trace,
+        memory_updates=memory_updates,
+    )
+
+
+def _consume_pipeline(
+    generator: Iterator[AgentTraceStep | OrchestratorResponse],
+) -> OrchestratorResponse:
+    last_item: AgentTraceStep | OrchestratorResponse | None = None
+    for item in generator:
+        last_item = item
+    if not isinstance(last_item, OrchestratorResponse):
+        raise RuntimeError("Orchestrator pipeline ended without an OrchestratorResponse.")
+    return last_item
+
+
+def _next_or_done(
+    generator: Iterator[AgentTraceStep | OrchestratorResponse],
+) -> AgentTraceStep | OrchestratorResponse | object:
+    return next(generator, _STREAM_DONE)
+
+
+def run_turn(
+    request: Any,
+    *,
+    llm_client: LLMClient | None = None,
+) -> OrchestratorResponse:
+    """Execute one full multi-agent turn synchronously and return OrchestratorResponse."""
+    (
+        session_id,
+        message,
+        mood,
+        time_of_day,
+        trigger_type,
+        memories,
+        personality,
+    ) = _extract_request_fields(request)
+
+    return _consume_pipeline(
+        _iter_pipeline_events(
+            session_id=session_id,
+            intent=message,
+            user_msg=message,
+            user_mood=mood,
+            time_of_day=time_of_day,
+            trigger_type=trigger_type,
+            memories=memories,
+            personality_state=personality,
+            extract_new_memories=True,
+            llm_client=llm_client,
+        )
+    )
+
+
+async def stream_turn(
+    request: Any,
+    *,
+    llm_client: LLMClient | None = None,
+) -> AsyncIterator[AgentTraceStep | OrchestratorResponse]:
+    """Stream AgentTraceStep events in real time, ending with the full OrchestratorResponse."""
+    (
+        session_id,
+        message,
+        mood,
+        time_of_day,
+        trigger_type,
+        memories,
+        personality,
+    ) = _extract_request_fields(request)
+
+    gen = _iter_pipeline_events(
+        session_id=session_id,
+        intent=message,
+        user_msg=message,
+        user_mood=mood,
+        time_of_day=time_of_day,
+        trigger_type=trigger_type,
+        memories=memories,
+        personality_state=personality,
+        extract_new_memories=True,
+        llm_client=llm_client,
+    )
+
+    while True:
+        item = await asyncio.to_thread(_next_or_done, gen)
+        if item is _STREAM_DONE:
+            break
+        yield item  # type: ignore[misc]
+
+
+def run_proactive_greeting(
+    memories: list[Any],
+    personality_state: PersonalityState | dict[str, Any] | None = None,
+    time_of_day: str | None = None,
+    *,
+    llm_client: LLMClient | None = None,
+) -> OrchestratorResponse:
+    """Generate a personalized returning-user greeting or first-visit onboarding opener."""
+    parsed_memories = _coerce_memories(memories)
+    session_id = next((m.session_id for m in parsed_memories if m.session_id), None)
+    parsed_personality = _coerce_personality(personality_state, session_id=session_id)
+
+    if parsed_memories:
+        intent = (
+            "Returning student just opened REVA. Greet them warmly and reference their stored "
+            "memories such as past Simon Says games or study subjects."
+        )
+    else:
+        intent = (
+            "First-time student opened REVA with empty memory. Give a warm onboarding greeting "
+            "asking their name and what they want to study."
+        )
+
+    return _consume_pipeline(
+        _iter_pipeline_events(
+            session_id=parsed_personality.session_id,
+            intent=intent,
+            user_msg="",
+            user_mood=None,
+            time_of_day=time_of_day,
+            trigger_type=TriggerType.PROACTIVE_MEMORY,
+            memories=parsed_memories,
+            personality_state=parsed_personality,
+            extract_new_memories=False,
+            llm_client=llm_client,
+            memory_limit=5,
+        )
+    )
+
+
+def run_surprise_me(
+    memories: list[Any],
+    personality_state: PersonalityState | dict[str, Any] | None = None,
+    *,
+    mood: str | None = None,
+    llm_client: LLMClient | None = None,
+) -> OrchestratorResponse:
+    """Run the validated multi-agent pipeline with trigger_type='surprise_me'."""
+    parsed_memories = _coerce_memories(memories)
+    session_id = next((m.session_id for m in parsed_memories if m.session_id), None)
+    parsed_personality = _coerce_personality(personality_state, session_id=session_id)
+
+    return _consume_pipeline(
+        _iter_pipeline_events(
+            session_id=parsed_personality.session_id,
+            intent=(
+                "Surprise the student with an unexpected brain-break riddle or playful activity."
+            ),
+            user_msg="",
+            user_mood=mood or "bored",
+            time_of_day=None,
+            trigger_type=TriggerType.SURPRISE_ME,
+            memories=parsed_memories,
+            personality_state=parsed_personality,
+            extract_new_memories=False,
+            llm_client=llm_client,
+            memory_limit=6,
+        )
+    )
