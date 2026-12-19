@@ -1,0 +1,204 @@
+/*
+ * REVA robot animation styles.
+ *
+ * Everything animates through `transform`, `opacity` or the inherited
+ * `color` (accent), driven by CSS custom properties that RevaRobot sets.
+ * Pointer gaze (--gx/--gy) and blinking ([data-blink]) are written straight to
+ * the root element, so they never re-render React.
+ */
+
+.root {
+  --gx: 0;
+  --gy: 0;
+  --reva-t: 400ms;
+  --reva-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --reva-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+  /* Clip to the viewBox so the bust never paints over neighbouring UI. */
+  overflow: hidden;
+  transition: color var(--reva-t) var(--reva-ease);
+}
+
+/* Idle breathing: the whole bust rises and falls very slightly. */
+.breathe {
+  animation: reva-breathe 4.6s ease-in-out infinite;
+}
+
+/* Tilt: the body leans 30% of tilt_deg; the head adds the remaining 70%. */
+.body {
+  transform-origin: 200px 470px;
+  transform: rotate(calc(var(--tilt) * 0.3deg));
+  transition: transform var(--reva-t) var(--reva-spring);
+}
+
+.head {
+  transform-origin: 200px 300px;
+  transform: rotate(calc(var(--tilt) * 0.7deg));
+  transition: transform var(--reva-t) var(--reva-spring);
+}
+
+.aura {
+  animation: reva-aura 4.6s ease-in-out infinite;
+}
+
+.auraPulse {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.root[data-speaking="true"] .auraPulse {
+  animation: reva-pulse 1.2s ease-out infinite;
+}
+
+.fade {
+  transition: opacity var(--reva-t) var(--reva-ease);
+}
+
+/* Eyes ------------------------------------------------------------------- */
+
+.gaze {
+  transform: translate(
+    calc(clamp(-1, var(--gx) + var(--bx), 1) * 6px),
+    calc(clamp(-1, var(--gy) + var(--by), 1) * 4px)
+  );
+  transition: transform 180ms ease-out;
+}
+
+.irisScale {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(var(--iris));
+  transition: transform var(--reva-t) var(--reva-spring);
+}
+
+/*
+ * Upper lid. Lowering it flattens the open-eye arch around the eye corners
+ * (local y = 0) as it drops, so a half-closed lid drapes across the eye
+ * instead of the wide-open arch sliding down past the corners.
+ *
+ * Eye parts live in eye-local coordinates (center 0,0). These transforms use
+ * the SVG default origin, the element's own user-space origin, which is the
+ * eye center; it is spelled out so no browser has to guess.
+ */
+.lidTop {
+  --lid-squash: max(0.2, 1 - var(--lid) * 1.3);
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transform: translateY(calc(var(--lid) * 9px)) scaleY(var(--lid-squash));
+  transition: transform var(--reva-t) var(--reva-ease);
+}
+
+/* Undo the squash on the lash's thickness so it keeps its weight. */
+.lash {
+  stroke-width: calc(4px / var(--lid-squash));
+  transition: stroke-width var(--reva-t) var(--reva-ease);
+}
+
+/*
+ * Blink: squash the open eye to a line around the eye center, then reopen.
+ * Not `fill-box`: that box includes the lash and moves with the lid, so the
+ * blink would close off-center.
+ */
+.blinker {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transform: scaleY(1);
+  transition: transform 90ms ease-in-out;
+}
+
+.root[data-blink="true"] .blinker {
+  transform: scaleY(0.08);
+  transition-duration: 70ms;
+}
+
+.lidBottom {
+  transform: translateY(calc(var(--lower) * -24px));
+  transition: transform var(--reva-t) var(--reva-ease);
+}
+
+.spiral {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: reva-spin 1.8s linear infinite;
+}
+
+/* Brows and mouth -------------------------------------------------------- */
+
+.brow {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: translateY(calc(var(--lift) * 1px)) rotate(calc(var(--inner) * -1deg));
+  transition: transform var(--reva-t) var(--reva-spring);
+}
+
+.talk {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.root[data-speaking="true"] .talk {
+  animation: reva-talk 0.3s ease-in-out infinite alternate;
+}
+
+@keyframes reva-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+@keyframes reva-aura {
+  0%,
+  100% {
+    opacity: 0.8;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes reva-pulse {
+  from {
+    opacity: 0.6;
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes reva-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes reva-talk {
+  from {
+    transform: scale(1, 1);
+  }
+  to {
+    transform: scale(1.06, 1.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breathe,
+  .aura,
+  .spiral,
+  .root[data-speaking="true"] .talk,
+  .root[data-speaking="true"] .auraPulse {
+    animation: none;
+  }
+
+  .body,
+  .head,
+  .irisScale,
+  .brow {
+    transition-timing-function: var(--reva-ease);
+  }
+}
