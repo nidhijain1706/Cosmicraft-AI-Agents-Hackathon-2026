@@ -1,0 +1,173 @@
+"""SQLite repository for Focus Mode sprints and Simon Says game score logging."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from uuid import uuid4
+
+from app.db import db_session, get_db_path, init_db
+from app.repositories.memory_repo import upsert_memory_on_conn, utc_now_iso
+from app.schemas.activities import (
+    FocusCompleteResponse,
+    FocusStartResponse,
+    SimonResultResponse,
+)
+from app.schemas.memory import MemoryCategory, MemoryFact
+
+
+class ActivitiesRepository:
+    """Persistence repository for focus_sessions, game_scores, and linked memory updates."""
+
+    def __init__(self, db_path: str | Path | None = None, *, initialize: bool = True) -> None:
+        self._db_path = get_db_path(db_path)
+        if initialize:
+            init_db(self._db_path)
+
+    @property
+    def db_path(self) -> str:
+        """Return the resolved SQLite path used by this repository instance."""
+        return self._db_path
+
+    def start_focus(
+        self,
+        *,
+        session_id: str,
+        duration_sec: int,
+        topic: str | None = None,
+    ) -> FocusStartResponse:
+        """Create and persist a new in-progress focus sprint."""
+        focus_id = f"foc_{uuid4().hex[:12]}"
+        started_at = utc_now_iso()
+        status = "in_progress"
+
+        with db_session(self._db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO focus_sessions (id, session_id, duration_sec, topic, status, started_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (focus_id, session_id, duration_sec, topic, status, started_at),
+            )
+
+        return FocusStartResponse(
+            focus_id=focus_id,
+            session_id=session_id,
+            status=status,
+            duration_sec=duration_sec,
+            topic=topic,
+            started_at=started_at,
+        )
+
+    def complete_focus(
+        self,
+        *,
+        session_id: str,
+        focus_id: str,
+        completed: bool,
+    ) -> FocusCompleteResponse | None:
+        """Finalize a focus sprint and upsert study sprint stats when completed."""
+        with db_session(self._db_path) as conn:
+            row = conn.execute(
+                "SELECT id, session_id, status FROM focus_sessions WHERE id = ? AND session_id = ?",
+                (focus_id, session_id),
+            ).fetchone()
+            if row is None:
+                return None
+
+            current_status = str(row["status"])
+            memory_updates: list[MemoryFact] = []
+
+            if current_status == "in_progress":
+                final_status = "completed" if completed else "cancelled"
+                conn.execute(
+                    """
+                    UPDATE focus_sessions
+                    SET status = ?, completed_at = ?
+                    WHERE id = ? AND session_id = ?
+                    """,
+                    (final_status, utc_now_iso(), focus_id, session_id),
+                )
+            else:
+                final_status = current_status
+
+            total_row = conn.execute(
+                "SELECT COUNT(*) FROM focus_sessions WHERE session_id = ? AND status = 'completed'",
+                (session_id,),
+            ).fetchone()
+            completed_sprints_total = int(total_row[0]) if total_row is not None else 0
+
+            if current_status == "in_progress" and completed:
+                memory_updates.append(
+                    upsert_memory_on_conn(
+                        conn,
+                        session_id=session_id,
+                        category=MemoryCategory.FOCUS_STAT,
+                        key="completed_focus_sprints",
+                        value=str(completed_sprints_total),
+                        confidence=1.0,
+                    )
+                )
+
+        return FocusCompleteResponse(
+            focus_id=focus_id,
+            status=final_status,
+            completed_sprints_total=completed_sprints_total,
+            memory_updates=memory_updates,
+        )
+
+    def record_simon_result(
+        self,
+        *,
+        session_id: str,
+        won: bool,
+        score: int,
+        rounds: int,
+    ) -> SimonResultResponse:
+        """Persist a Simon Says result and upsert last-game and high-score memories."""
+        game_id = f"gam_{uuid4().hex[:12]}"
+        played_at = utc_now_iso()
+        outcome = "won" if won else "lost"
+        summary = f"Student {outcome} (score {score}, {rounds} rounds)"
+
+        with db_session(self._db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO game_scores (id, session_id, game_type, won, score, rounds, played_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (game_id, session_id, "simon_says", 1 if won else 0, score, rounds, played_at),
+            )
+            high_row = conn.execute(
+                """
+                SELECT COALESCE(MAX(score), 0)
+                FROM game_scores
+                WHERE session_id = ? AND game_type = 'simon_says'
+                """,
+                (session_id,),
+            ).fetchone()
+            high_score = int(high_row[0]) if high_row is not None else score
+
+            high_score_mem = upsert_memory_on_conn(
+                conn,
+                session_id=session_id,
+                category=MemoryCategory.GAME_RESULT,
+                key="simon_high_score",
+                value=str(high_score),
+                confidence=1.0,
+            )
+            last_game_mem = upsert_memory_on_conn(
+                conn,
+                session_id=session_id,
+                category=MemoryCategory.GAME_RESULT,
+                key="last_simon_says",
+                value=summary,
+                confidence=1.0,
+            )
+
+        return SimonResultResponse(
+            game_id=game_id,
+            session_id=session_id,
+            recorded=True,
+            high_score=high_score,
+            memory_updates=[last_game_mem, high_score_mem],
+        )
