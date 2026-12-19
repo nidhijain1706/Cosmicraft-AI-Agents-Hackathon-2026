@@ -45,6 +45,11 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | :--- | :--- |
 | `src/app/page.tsx` | Split-pane shell |
 | `src/components/layout/` | `RobotPane` (left) and `WorkspaceTabs` (right) |
+| `src/components/RevaSession.tsx` | `RevaSessionProvider`: one robot player, the chat transcript, mood, proactive greeting, Surprise Me and voice, shared by both panes |
+| `src/components/ChatPanel.tsx` | Chat tab: streamed replies with live agent progress, composer, optional dictation |
+| `src/components/MoodAndTriggerBar.tsx` | Mood pills, Surprise Me, voice replies and Mute under the robot |
+| `src/lib/useWebSpeech.ts` | Optional Web Speech dictation and read-aloud; degrades gracefully when unsupported or denied |
+| `src/lib/timeOfDay.ts` | Browser-local time of day sent with greetings and chat |
 | `src/components/RevaRobot.tsx` | Expressive SVG REVA: 10 eye presets, blinking, gaze, tilt, accent aura, breathing, speaking pulse |
 | `src/components/MuteToggle.tsx` | Accessible Mute/Unmute button for REVA's sounds |
 | `src/lib/keyframePlayer.ts` | `useBehaviorPlayer`: plays `BehaviorJSON` keyframes in order and returns to idle |
@@ -85,10 +90,30 @@ function Reva({ behavior }: { behavior: BehaviorJSON | null }) {
 }
 ```
 
+In the app, don't create another player: components inside `RevaSessionProvider` (see
+`src/app/page.tsx`) share one robot and conversation.
+
+```tsx
+import { useRevaRobot, useRevaSession } from "@/components/RevaSession";
+
+const { messages, busy, mood, setMood, sendMessage, surprise } = useRevaSession();
+const { pose, speaking } = useRevaRobot(); // what the robot is showing right now
+```
+
 - Keyframes play in order for their `duration_ms`, then REVA eases back to idle (neutral, 0°, `#38BDF8`).
 - The player clamps input to the Tester limits in `BEHAVIOR_LIMITS` as a safety net.
 - Sound starts only after the first click or key press (browser autoplay rules). If audio is
   muted, blocked or unsupported, the animation still plays, silently.
+
+### Chat, mood and voice
+
+- The proactive greeting runs once on load, with the browser's `time_of_day` (the server's
+  clock may be UTC). Sending a message before it arrives cancels it.
+- One turn (chat or Surprise Me) runs at a time; the input stays editable meanwhile.
+- `validation_status: "fallback"` replies are labeled "Safe fallback animation". If the backend
+  is unreachable, REVA says so in the chat instead of failing.
+- Voice is optional (PRD FR-16): the mic needs Chrome, Edge or Safari, and the button explains
+  itself when unsupported or blocked. Voice replies are off by default, and Mute silences them.
 
 ## Guidelines
 

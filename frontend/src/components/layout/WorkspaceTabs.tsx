@@ -2,13 +2,16 @@
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 
+import { ChatPanel } from "@/components/ChatPanel";
+
 /**
  * Right pane of the split layout (PRD FR-01): tabs for Chat, REVA Studio,
  * Focus & Games and the Memory Dashboard.
  *
  * Follows the WAI-ARIA tabs pattern (arrow keys, Home/End, roving tabindex).
  * Inactive panels stay mounted but `hidden`, so state such as an in-progress
- * chat survives switching tabs once real panels replace the placeholders.
+ * chat survives switching tabs. Chat is live; the other tabs are placeholders
+ * until their PRs land.
  */
 
 export const WORKSPACE_TABS = [
@@ -114,13 +117,17 @@ export function WorkspaceTabs() {
           aria-labelledby={tabId(tab.id)}
           hidden={tab.id !== activeTab}
           tabIndex={0}
-          className="min-h-0 flex-1 overflow-y-auto p-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-400 sm:p-6"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-400 sm:p-6"
         >
-          <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-700 p-6 text-center lg:h-full">
-            <h2 className="text-base font-semibold text-slate-100">{tab.label}</h2>
-            <p className="max-w-sm text-sm text-slate-400">{tab.description}</p>
-            <p className="text-xs text-slate-400">Coming soon</p>
-          </div>
+          {tab.id === "chat" ? (
+            <ChatPanel />
+          ) : (
+            <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-700 p-6 text-center lg:h-full">
+              <h2 className="text-base font-semibold text-slate-100">{tab.label}</h2>
+              <p className="max-w-sm text-sm text-slate-400">{tab.description}</p>
+              <p className="text-xs text-slate-400">Coming soon</p>
+            </div>
+          )}
         </div>
       ))}
     </section>

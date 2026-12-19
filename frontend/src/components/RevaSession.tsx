@@ -1,0 +1,383 @@
+"use client";
+
+/**
+ * One REVA session shared by both panes.
+ *
+ * The robot lives in the left pane, while chat lives in a tab on the right, and
+ * the mood pills, Surprise Me and the greeting must all reach the same robot
+ * and transcript. This provider owns:
+ * - the single behavior player (every new behavior plays automatically);
+ * - the chat transcript and the turn in flight;
+ * - the selected mood, sent with every chat and Surprise Me request;
+ * - the proactive greeting on load (PRD FR-15);
+ * - optional voice I/O (PRD FR-16).
+ *
+ * Robot pose changes every keyframe, so it has its own context: the chat
+ * transcript does not re-render on each pose change.
+ */
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+import { ApiError, getProactiveGreeting, streamChat, triggerSurprise } from "@/lib/api";
+import { useBehaviorPlayer, type RobotPose } from "@/lib/keyframePlayer";
+import { soundSynth } from "@/lib/soundSynth";
+import { timeOfDayFor } from "@/lib/timeOfDay";
+import { useWebSpeech, type WebSpeech } from "@/lib/useWebSpeech";
+import {
+  DEFAULT_SESSION_ID,
+  type AgentTraceStep,
+  type BehaviorJSON,
+  type ValidationStatus,
+} from "@/types/reva";
+
+/** Mood pills (PRD FR-13). Values are what the backend receives as `mood`. */
+export const MOODS = [
+  { value: "focused", label: "Focused" },
+  { value: "bored", label: "Bored" },
+  { value: "tired", label: "Tired" },
+  { value: "happy", label: "Happy" },
+  { value: "stressed", label: "Stressed" },
+] as const;
+export type Mood = (typeof MOODS)[number]["value"];
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "reva";
+  /** What started this message. */
+  kind: "chat" | "greeting" | "surprise";
+  /** REVA's reply text; empty while still pending. */
+  text: string;
+  status: "pending" | "done" | "error";
+  /** `"fallback"` means the backend sent its safe fallback behavior. */
+  validation?: ValidationStatus;
+  /** Agent progress streamed for this turn, in arrival order. */
+  steps?: AgentTraceStep[];
+}
+
+/** What is in flight: one chat turn or one Surprise Me at a time. */
+export type BusyState = "chat" | "surprise" | null;
+
+export interface RevaSessionValue {
+  sessionId: string;
+  messages: ChatMessage[];
+  busy: BusyState;
+  mood: Mood | null;
+  setMood: (mood: Mood | null) => void;
+  /** Stream one chat turn. Ignored while another turn is in flight. */
+  sendMessage: (text: string) => Promise<void>;
+  /** Ask the agents for a surprise. Ignored while another turn is in flight. */
+  surprise: () => Promise<void>;
+  speech: WebSpeech;
+  /** Read REVA's replies aloud (off by default; muting also silences it). */
+  voiceReplies: boolean;
+  setVoiceReplies: (on: boolean) => void;
+}
+
+export interface RevaRobotValue {
+  pose: RobotPose;
+  speaking: boolean;
+}
+
+const SessionContext = createContext<RevaSessionValue | null>(null);
+const RobotContext = createContext<RevaRobotValue | null>(null);
+
+export const GREETING_MESSAGE_ID = "greeting";
+
+const OFFLINE_REPLY =
+  "I can't reach my brain right now. Is the REVA backend running? Try again in a moment.";
+const OFFLINE_GREETING =
+  "Hi, I'm REVA! I can't reach my brain right now, so I can't remember our past chats yet. " +
+  "Say hi once the backend is running.";
+const SERVER_ERROR_REPLY = "Something went wrong on my side. Please try again.";
+
+/** Friendly text for a failed request. Never throws. */
+export function describeRequestError(error: unknown): string {
+  if (!(error instanceof ApiError) || error.status === 0) return OFFLINE_REPLY;
+  if (error.status >= 400) {
+    return `Something went wrong on my side (HTTP ${error.status}). Please try again.`;
+  }
+  // A 2xx whose stream was cut short or garbled.
+  return "My reply got cut off. Please try again.";
+}
+
+let messageCounter = 0;
+const newMessageId = (prefix: string) => `${prefix}-${++messageCounter}`;
+
+export function RevaSessionProvider({
+  children,
+  sessionId = DEFAULT_SESSION_ID,
+}: {
+  children: ReactNode;
+  sessionId?: string;
+}) {
+  // The greeting placeholder is part of the first render, so the request can
+  // start in an effect without a synchronous setState there.
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [
+    { id: GREETING_MESSAGE_ID, role: "reva", kind: "greeting", text: "", status: "pending" },
+  ]);
+  const [busy, setBusy] = useState<BusyState>(null);
+  const [mood, setMood] = useState<Mood | null>(null);
+  const [voiceReplies, setVoiceRepliesState] = useState(false);
+  const [latestBehavior, setLatestBehavior] = useState<BehaviorJSON | null>(null);
+
+  const player = useBehaviorPlayer(latestBehavior);
+  const speech = useWebSpeech();
+  const { speak, cancelSpeech } = speech;
+
+  const greetingRef = useRef<AbortController | null>(null);
+  const turnRef = useRef<AbortController | null>(null);
+  // Read when a reply lands, so toggling Voice mid-turn applies to that reply.
+  const voiceRepliesRef = useRef(false);
+
+  const updateMessage = useCallback((id: string, update: (message: ChatMessage) => ChatMessage) => {
+    setMessages((all) => all.map((message) => (message.id === id ? update(message) : message)));
+  }, []);
+
+  /** Play a behavior on the robot and, if enabled, read its line aloud. */
+  const perform = useCallback(
+    (behavior: BehaviorJSON, dialogue: string) => {
+      setLatestBehavior(behavior);
+      if (voiceRepliesRef.current && !soundSynth.getSnapshot().muted) speak(dialogue || behavior.dialogue);
+    },
+    [speak],
+  );
+
+  const setVoiceReplies = useCallback(
+    (on: boolean) => {
+      voiceRepliesRef.current = on;
+      setVoiceRepliesState(on);
+      if (!on) cancelSpeech();
+    },
+    [cancelSpeech],
+  );
+
+  // Mute is the "be quiet" switch: it silences REVA's voice too.
+  useEffect(
+    () =>
+      soundSynth.subscribe(() => {
+        if (soundSynth.getSnapshot().muted) cancelSpeech();
+      }),
+    [cancelSpeech],
+  );
+
+  /** Drop a greeting that has not arrived yet: the student already moved on. */
+  const cancelGreeting = useCallback(() => {
+    const controller = greetingRef.current;
+    if (!controller) return;
+    greetingRef.current = null;
+    controller.abort();
+    setMessages((all) =>
+      all.filter((message) => !(message.id === GREETING_MESSAGE_ID && message.status === "pending")),
+    );
+  }, []);
+
+  type GreetingResult =
+    | { ok: true; dialogue: string; validation: ValidationStatus; behavior: BehaviorJSON }
+    | { ok: false };
+  const onGreeting = useEffectEvent(
+    (result: GreetingResult) => {
+      if (!result.ok) {
+        updateMessage(GREETING_MESSAGE_ID, (m) => ({ ...m, status: "error", text: OFFLINE_GREETING }));
+        return;
+      }
+      updateMessage(GREETING_MESSAGE_ID, (m) => ({
+        ...m,
+        status: "done",
+        text: result.dialogue,
+        validation: result.validation,
+      }));
+      perform(result.behavior, result.dialogue);
+    },
+  );
+
+  // Proactive greeting on load (PRD FR-15). Under StrictMode the first request
+  // is aborted and a second one replaces it; only one ever reaches the screen.
+  useEffect(() => {
+    const controller = new AbortController();
+    greetingRef.current = controller;
+    getProactiveGreeting(sessionId, controller.signal, timeOfDayFor())
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        onGreeting({
+          ok: true,
+          dialogue: response.dialogue || response.behavior.dialogue,
+          validation: response.validation_status,
+          behavior: response.behavior,
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) onGreeting({ ok: false });
+      })
+      .finally(() => {
+        if (greetingRef.current === controller) greetingRef.current = null;
+      });
+    return () => {
+      controller.abort();
+      if (greetingRef.current === controller) greetingRef.current = null;
+    };
+  }, [sessionId]);
+
+  // Abort the turn in flight when the session goes away.
+  useEffect(() => () => turnRef.current?.abort(), []);
+
+  /** Claim the single turn slot, or return `null` if one is already running. */
+  const beginTurn = useCallback(
+    (kind: Exclude<BusyState, null>) => {
+      if (turnRef.current) return null;
+      cancelGreeting();
+      const controller = new AbortController();
+      turnRef.current = controller;
+      setBusy(kind);
+      return controller;
+    },
+    [cancelGreeting],
+  );
+
+  const endTurn = useCallback((controller: AbortController) => {
+    if (turnRef.current !== controller) return;
+    turnRef.current = null;
+    setBusy(null);
+  }, []);
+
+  const sendMessage = useCallback(
+    async (text: string) => {
+      const message = text.trim();
+      if (!message) return;
+      const controller = beginTurn("chat");
+      if (!controller) return;
+
+      const replyId = newMessageId("reva");
+      setMessages((all) => [
+        ...all,
+        { id: newMessageId("user"), role: "user", kind: "chat", text: message, status: "done" },
+        { id: replyId, role: "reva", kind: "chat", text: "", status: "pending", steps: [] },
+      ]);
+
+      try {
+        const stream = streamChat(
+          {
+            session_id: sessionId,
+            message,
+            mood,
+            context: { time_of_day: timeOfDayFor(), active_tab: "chat" },
+          },
+          controller.signal,
+        );
+        for await (const event of stream) {
+          switch (event.event) {
+            case "agent_step": {
+              const step = event.data;
+              updateMessage(replyId, (m) => ({ ...m, steps: [...(m.steps ?? []), step] }));
+              break;
+            }
+            case "behavior": {
+              const { dialogue, behavior, validation_status } = event.data;
+              const line = dialogue || behavior.dialogue;
+              updateMessage(replyId, (m) => ({ ...m, text: line, validation: validation_status }));
+              perform(behavior, line);
+              break;
+            }
+            case "done":
+              updateMessage(replyId, (m) => ({ ...m, status: "done" }));
+              break;
+            case "error":
+              // The server hit an unexpected error (it is reachable). Keep a
+              // reply that already arrived; otherwise explain.
+              updateMessage(replyId, (m) => ({ ...m, status: "error", text: m.text || SERVER_ERROR_REPLY }));
+              break;
+            case "memory_update":
+              // The Memory Dashboard (PR-11) refreshes from `/v1/memory`.
+              break;
+          }
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        updateMessage(replyId, (m) => ({
+          ...m,
+          status: "error",
+          text: m.text || describeRequestError(error),
+        }));
+      } finally {
+        endTurn(controller);
+      }
+    },
+    [beginTurn, endTurn, mood, perform, sessionId, updateMessage],
+  );
+
+  const surprise = useCallback(async () => {
+    const controller = beginTurn("surprise");
+    if (!controller) return;
+
+    const replyId = newMessageId("reva");
+    setMessages((all) => [
+      ...all,
+      { id: newMessageId("user"), role: "user", kind: "surprise", text: "Surprise me!", status: "done" },
+      { id: replyId, role: "reva", kind: "surprise", text: "", status: "pending" },
+    ]);
+
+    try {
+      const response = await triggerSurprise({ session_id: sessionId, mood }, controller.signal);
+      const line = response.dialogue || response.behavior.dialogue;
+      updateMessage(replyId, (m) => ({
+        ...m,
+        status: "done",
+        text: line,
+        validation: response.validation_status,
+      }));
+      perform(response.behavior, line);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      updateMessage(replyId, (m) => ({ ...m, status: "error", text: describeRequestError(error) }));
+    } finally {
+      endTurn(controller);
+    }
+  }, [beginTurn, endTurn, mood, perform, sessionId, updateMessage]);
+
+  const session = useMemo<RevaSessionValue>(
+    () => ({
+      sessionId,
+      messages,
+      busy,
+      mood,
+      setMood,
+      sendMessage,
+      surprise,
+      speech,
+      voiceReplies,
+      setVoiceReplies,
+    }),
+    [sessionId, messages, busy, mood, sendMessage, surprise, speech, voiceReplies, setVoiceReplies],
+  );
+
+  // REVA "talks" while a behavior with dialogue plays and while the voice plays.
+  const speaking = player.speaking || speech.speaking;
+  const robot = useMemo<RevaRobotValue>(() => ({ pose: player.pose, speaking }), [player.pose, speaking]);
+
+  return (
+    <SessionContext.Provider value={session}>
+      <RobotContext.Provider value={robot}>{children}</RobotContext.Provider>
+    </SessionContext.Provider>
+  );
+}
+
+export function useRevaSession(): RevaSessionValue {
+  const value = useContext(SessionContext);
+  if (!value) throw new Error("useRevaSession must be used inside <RevaSessionProvider>.");
+  return value;
+}
+
+export function useRevaRobot(): RevaRobotValue {
+  const value = useContext(RobotContext);
+  if (!value) throw new Error("useRevaRobot must be used inside <RevaSessionProvider>.");
+  return value;
+}

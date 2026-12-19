@@ -36,7 +36,7 @@ export function MuteToggle({ className }: { className?: string }) {
   const hintId = useId();
 
   // The button never changes size: the first click can change the audio
-  // status, and a layout shift then would move "Say hi" from under the pointer.
+  // status, and a layout shift then would move the buttons next to it from under the pointer.
   return (
     <div className={["relative flex items-center", className].filter(Boolean).join(" ")}>
       <button
