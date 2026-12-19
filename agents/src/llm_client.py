@@ -32,6 +32,9 @@ MODEL_PREFIXES = {
 MockResponder = Callable[[str, str, str, dict[str, Any]], dict[str, Any]]
 
 
+DEFAULT_TIMEOUT_SEC = 8.0
+
+
 @dataclass(frozen=True)
 class LLMConfig:
     """Runtime configuration resolved from environment variables."""
@@ -39,16 +42,26 @@ class LLMConfig:
     provider: str
     model: str
     api_key: str
-    timeout_sec: float = 20.0
+    timeout_sec: float = DEFAULT_TIMEOUT_SEC
 
     @classmethod
     def from_env(
         cls,
         provider: str | None = None,
         model: str | None = None,
-        timeout_sec: float = 20.0,
+        timeout_sec: float | None = None,
     ) -> LLMConfig:
         """Resolve provider, model, and API key from environment with safe mock fallback."""
+        if timeout_sec is None:
+            raw_timeout = os.getenv("LLM_TIMEOUT_SEC", "").strip()
+            try:
+                resolved_timeout = float(raw_timeout) if raw_timeout else DEFAULT_TIMEOUT_SEC
+            except ValueError:
+                resolved_timeout = DEFAULT_TIMEOUT_SEC
+            if resolved_timeout <= 0:
+                resolved_timeout = DEFAULT_TIMEOUT_SEC
+        else:
+            resolved_timeout = timeout_sec
         chosen_provider = (provider or os.getenv("LLM_PROVIDER", "mock")).strip().lower()
         if chosen_provider not in SUPPORTED_PROVIDERS:
             logger.warning("Unknown LLM_PROVIDER '%s'; falling back to mock.", chosen_provider)
@@ -87,7 +100,7 @@ class LLMConfig:
             provider=chosen_provider,
             model=chosen_model,
             api_key=api_key,
-            timeout_sec=timeout_sec,
+            timeout_sec=resolved_timeout,
         )
 
 

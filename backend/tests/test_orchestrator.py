@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -363,3 +365,98 @@ def test_e2e_backend_fastapi_uses_real_orchestrator(monkeypatch: pytest.MonkeyPa
             assert surprise.json()["behavior"]["trigger"]["type"] == "surprise_me"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_orchestrator_forwards_trimmed_recent_turns_to_author() -> None:
+    """Only the last 6 valid user/assistant turns (trimmed to 500 chars) reach Author."""
+    captured_prompts: list[dict[str, Any]] = []
+
+    def _capture_author(
+        task: str,
+        _sys: str,
+        user_prompt: str,
+        _context: dict[str, Any],
+    ) -> dict[str, Any]:
+        if task == "memory_extract":
+            return {"upserts": []}
+        captured_prompts.append(json.loads(user_prompt))
+        return SAFE_FALLBACK_BEHAVIOR.model_dump(mode="json")
+
+    history = [
+        {"role": "system", "content": "ignore system entry"},
+        {"role": "user", "content": "   "},
+        *[
+            {"role": "user" if i % 2 == 0 else "assistant", "content": f"turn-{i}"}
+            for i in range(10)
+        ],
+        {"role": "user", "content": "x" * 700},
+    ]
+
+    res_with_history = run_turn(
+        {
+            "session_id": "s_hist",
+            "message": "Explain that again more simply",
+            "recent_turns": history,
+        },
+        llm_client=_mock_client(_capture_author),
+    )
+    assert res_with_history.validation_status == "passed"
+    sent_turns = captured_prompts[0]["recent_turns"]
+    assert len(sent_turns) == 6
+    assert [t["content"] for t in sent_turns[:-1]] == [f"turn-{i}" for i in range(5, 10)]
+    assert len(sent_turns[-1]["content"]) == 500
+
+    res_no_history = run_turn(
+        {"session_id": "s_no_hist", "message": "Hello"},
+        llm_client=_mock_client(_capture_author),
+    )
+    assert res_no_history.validation_status == "passed"
+    assert "recent_turns" not in captured_prompts[1]
+
+
+def test_orchestrator_deadline_budget_and_timeout_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pipeline stops retrying once deadline_sec elapses and LLM_TIMEOUT_SEC configures timeout."""
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    assert LLMConfig.from_env().timeout_sec == 8.0
+    monkeypatch.setenv("LLM_TIMEOUT_SEC", "5.5")
+    assert LLMConfig.from_env().timeout_sec == 5.5
+
+    author_calls = 0
+
+    def _slow_bad_draft(
+        task: str,
+        _sys: str,
+        _usr: str,
+        _ctx: dict[str, Any],
+    ) -> dict[str, Any]:
+        nonlocal author_calls
+        if task == "memory_extract":
+            return {"upserts": []}
+        author_calls += 1
+        time.sleep(0.02)
+        return {
+            "behavior_id": "beh_slow_bad",
+            "name": "slow_bad",
+            "version": "1.0",
+            "trigger": {"type": "user_chat", "condition": "test"},
+            "mood_tag": "excited",
+            "dialogue": "Too slow!",
+            "keyframes": [
+                {
+                    "eyes": "dizzy",
+                    "tilt_deg": 50,
+                    "color": "#FF0000",
+                    "sound": "alert",
+                    "duration_ms": 100,
+                }
+            ],
+        }
+
+    res = run_turn(
+        {"session_id": "s_deadline", "message": "Explain recursion"},
+        llm_client=_mock_client(_slow_bad_draft),
+        deadline_sec=0.01,
+    )
+    assert author_calls == 1
+    assert res.validation_status == "fallback"
+    assert res.behavior.behavior_id == SAFE_FALLBACK_BEHAVIOR.behavior_id

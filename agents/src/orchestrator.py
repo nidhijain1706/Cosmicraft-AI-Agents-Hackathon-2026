@@ -32,6 +32,7 @@ from pydantic import ValidationError
 logger = logging.getLogger(__name__)
 
 MAX_RETRIES = 3
+PIPELINE_DEADLINE_SEC = 20.0
 _STREAM_DONE = object()
 
 
@@ -73,7 +74,16 @@ def _coerce_personality(
 
 def _extract_request_fields(
     request: Any,
-) -> tuple[str | None, str, str | None, str | None, str, list[MemoryFact], PersonalityState]:
+) -> tuple[
+    str | None,
+    str,
+    str | None,
+    str | None,
+    str,
+    list[MemoryFact],
+    PersonalityState,
+    list[Any],
+]:
     """Extract normalized turn inputs from a dict or Pydantic request payload."""
     if isinstance(request, dict):
         getter = request.get
@@ -93,7 +103,19 @@ def _extract_request_fields(
     trigger_type = str(getter("trigger_type") or TriggerType.USER_CHAT.value)
     memories = _coerce_memories(getter("memories"))
     personality = _coerce_personality(getter("personality_state"), session_id=session_id)
-    return session_id, message, mood, time_of_day, trigger_type, memories, personality
+    recent_turns = getter("recent_turns") or []
+    if not isinstance(recent_turns, list):
+        recent_turns = []
+    return (
+        session_id,
+        message,
+        mood,
+        time_of_day,
+        trigger_type,
+        memories,
+        personality,
+        recent_turns,
+    )
 
 
 def _make_step(
@@ -130,9 +152,12 @@ def _iter_pipeline_events(
     extract_new_memories: bool,
     llm_client: LLMClient | None = None,
     memory_limit: int = 8,
+    recent_turns: list[Any] | None = None,
+    deadline_sec: float = PIPELINE_DEADLINE_SEC,
 ) -> Iterator[AgentTraceStep | OrchestratorResponse]:
     """Run Memory -> Personality -> Author<->Tester -> Memory and yield trace steps + result."""
     client = llm_client or LLMClient()
+    pipeline_started = time.perf_counter()
     trace: list[AgentTraceStep] = []
 
     def emit(
@@ -193,6 +218,8 @@ def _iter_pipeline_events(
     retry_count = 0
 
     for retry_idx in range(MAX_RETRIES + 1):
+        if retry_idx > 0 and (time.perf_counter() - pipeline_started) >= deadline_sec:
+            break
         attempt = retry_idx + 1
         t_auth = time.perf_counter()
         try:
@@ -203,6 +230,7 @@ def _iter_pipeline_events(
                 tester_feedback=feedback,
                 trigger_type=trigger_type,
                 llm_client=client,
+                recent_turns=recent_turns,
             )
         except AuthorUnavailableError as exc:
             yield emit(
@@ -284,7 +312,8 @@ def _iter_pipeline_events(
 
     # 4. Memory (write)
     memory_updates: list[MemoryFact] = []
-    if extract_new_memories and user_msg.strip():
+    within_budget = (time.perf_counter() - pipeline_started) < deadline_sec
+    if extract_new_memories and user_msg.strip() and within_budget:
         t_write = time.perf_counter()
         try:
             memory_updates = extract_memories(
@@ -336,6 +365,7 @@ def run_turn(
     request: Any,
     *,
     llm_client: LLMClient | None = None,
+    deadline_sec: float = PIPELINE_DEADLINE_SEC,
 ) -> OrchestratorResponse:
     """Execute one full multi-agent turn synchronously and return OrchestratorResponse."""
     (
@@ -346,6 +376,7 @@ def run_turn(
         trigger_type,
         memories,
         personality,
+        recent_turns,
     ) = _extract_request_fields(request)
 
     return _consume_pipeline(
@@ -360,6 +391,8 @@ def run_turn(
             personality_state=personality,
             extract_new_memories=True,
             llm_client=llm_client,
+            recent_turns=recent_turns,
+            deadline_sec=deadline_sec,
         )
     )
 
@@ -368,6 +401,7 @@ async def stream_turn(
     request: Any,
     *,
     llm_client: LLMClient | None = None,
+    deadline_sec: float = PIPELINE_DEADLINE_SEC,
 ) -> AsyncIterator[AgentTraceStep | OrchestratorResponse]:
     """Stream AgentTraceStep events in real time, ending with the full OrchestratorResponse."""
     (
@@ -378,6 +412,7 @@ async def stream_turn(
         trigger_type,
         memories,
         personality,
+        recent_turns,
     ) = _extract_request_fields(request)
 
     gen = _iter_pipeline_events(
@@ -391,6 +426,8 @@ async def stream_turn(
         personality_state=personality,
         extract_new_memories=True,
         llm_client=llm_client,
+        recent_turns=recent_turns,
+        deadline_sec=deadline_sec,
     )
 
     while True:
