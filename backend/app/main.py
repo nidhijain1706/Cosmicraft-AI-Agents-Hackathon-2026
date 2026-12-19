@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import init_db
+from app.routers.activities import router as activities_router
 from app.routers.chat import router as chat_router
 from app.routers.memory import router as memory_router
 
@@ -40,6 +41,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(activities_router)
 app.include_router(chat_router)
 app.include_router(memory_router)
 

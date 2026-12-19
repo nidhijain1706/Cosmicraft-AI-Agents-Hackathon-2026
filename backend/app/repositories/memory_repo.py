@@ -16,9 +16,45 @@ from app.schemas.memory import (
 )
 
 
-def _utc_now_iso() -> str:
+def utc_now_iso() -> str:
     """Return an ISO-8601 UTC timestamp string with millisecond precision."""
     return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def upsert_memory_on_conn(
+    conn: sqlite3.Connection,
+    *,
+    session_id: str,
+    category: MemoryCategory | str,
+    key: str,
+    value: str,
+    confidence: float = 1.0,
+) -> MemoryFact:
+    """Upsert a memory fact on an existing SQLite connection/transaction."""
+    normalized_category = MemoryCategory(category)
+    now = utc_now_iso()
+    new_id = f"mem_{uuid4().hex[:12]}"
+
+    conn.execute(
+        """
+        INSERT INTO memories (id, session_id, category, key, value, confidence, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(session_id, key) DO UPDATE SET
+            category = excluded.category,
+            value = excluded.value,
+            confidence = excluded.confidence,
+            updated_at = excluded.updated_at
+        """,
+        (new_id, session_id, normalized_category.value, key, value, confidence, now),
+    )
+    row = conn.execute(
+        "SELECT id, session_id, category, key, value, confidence, updated_at "
+        "FROM memories WHERE session_id = ? AND key = ?",
+        (session_id, key),
+    ).fetchone()
+    if row is None:
+        raise RuntimeError("Upserted memory row could not be retrieved.")
+    return _row_to_memory(row)
 
 
 def _row_to_memory(row: sqlite3.Row) -> MemoryFact:
@@ -122,31 +158,15 @@ class MemoryRepository:
         confidence: float = 1.0,
     ) -> MemoryFact:
         """Insert a memory or update an existing record on (session_id, key) conflict."""
-        normalized_category = MemoryCategory(category)
-        now = _utc_now_iso()
-        new_id = f"mem_{uuid4().hex[:12]}"
-
         with db_session(self._db_path) as conn:
-            conn.execute(
-                """
-                INSERT INTO memories (id, session_id, category, key, value, confidence, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(session_id, key) DO UPDATE SET
-                    category = excluded.category,
-                    value = excluded.value,
-                    confidence = excluded.confidence,
-                    updated_at = excluded.updated_at
-                """,
-                (new_id, session_id, normalized_category.value, key, value, confidence, now),
+            return upsert_memory_on_conn(
+                conn,
+                session_id=session_id,
+                category=category,
+                key=key,
+                value=value,
+                confidence=confidence,
             )
-            row = conn.execute(
-                "SELECT id, session_id, category, key, value, confidence, updated_at "
-                "FROM memories WHERE session_id = ? AND key = ?",
-                (session_id, key),
-            ).fetchone()
-        if row is None:
-            raise RuntimeError("Upserted memory row could not be retrieved.")
-        return _row_to_memory(row)
 
     def update_memory(
         self,
@@ -170,7 +190,7 @@ class MemoryRepository:
             return self.get_memory(memory_id)
 
         updates.append("updated_at = ?")
-        params.append(_utc_now_iso())
+        params.append(utc_now_iso())
         params.append(memory_id)
 
         with db_session(self._db_path) as conn:
@@ -212,7 +232,7 @@ class MemoryRepository:
             ).fetchone()
         if row is not None:
             return _row_to_personality(row)
-        return PersonalityState(session_id=session_id, updated_at=_utc_now_iso())
+        return PersonalityState(session_id=session_id, updated_at=utc_now_iso())
 
     def upsert_personality_state(
         self,
@@ -230,7 +250,7 @@ class MemoryRepository:
             energy=energy,
             playfulness=playfulness,
             warmth=warmth,
-            updated_at=_utc_now_iso(),
+            updated_at=utc_now_iso(),
         )
         with db_session(self._db_path) as conn:
             conn.execute(
@@ -272,7 +292,7 @@ class MemoryRepository:
             role=role,
             content=content,
             mood=mood,
-            created_at=_utc_now_iso(),
+            created_at=utc_now_iso(),
         )
         with db_session(self._db_path) as conn:
             conn.execute(

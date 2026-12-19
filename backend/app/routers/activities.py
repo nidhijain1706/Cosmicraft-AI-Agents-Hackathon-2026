@@ -1,0 +1,81 @@
+"""Focus Mode and Simon Says activity endpoints matching docs/API_CONTRACTS.md."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.repositories.activities_repo import ActivitiesRepository
+from app.schemas.activities import (
+    FocusCompleteRequest,
+    FocusCompleteResponse,
+    FocusStartRequest,
+    FocusStartResponse,
+    SimonResultRequest,
+    SimonResultResponse,
+)
+
+router = APIRouter(prefix="/v1", tags=["activities"])
+
+
+def get_activities_repo() -> ActivitiesRepository:
+    """Provide an ActivitiesRepository bound to the configured SQLite database."""
+    return ActivitiesRepository(initialize=False)
+
+
+ActivitiesRepoDep = Annotated[ActivitiesRepository, Depends(get_activities_repo)]
+
+
+@router.post(
+    "/focus/start",
+    response_model=FocusStartResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def start_focus(
+    payload: FocusStartRequest,
+    repo: ActivitiesRepoDep,
+) -> FocusStartResponse:
+    """Start and persist a new focus sprint record."""
+    return repo.start_focus(
+        session_id=payload.session_id,
+        duration_sec=payload.duration_sec,
+        topic=payload.topic,
+    )
+
+
+@router.post("/focus/complete", response_model=FocusCompleteResponse)
+def complete_focus(
+    payload: FocusCompleteRequest,
+    repo: ActivitiesRepoDep,
+) -> FocusCompleteResponse:
+    """Mark a focus sprint completed or cancelled and update focus_stat memories."""
+    result = repo.complete_focus(
+        session_id=payload.session_id,
+        focus_id=payload.focus_id,
+        completed=payload.completed,
+    )
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Focus session '{payload.focus_id}' not found.",
+        )
+    return result
+
+
+@router.post(
+    "/games/simon/result",
+    response_model=SimonResultResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def record_simon_result(
+    payload: SimonResultRequest,
+    repo: ActivitiesRepoDep,
+) -> SimonResultResponse:
+    """Record a Simon Says outcome and upsert high score / last game memories."""
+    return repo.record_simon_result(
+        session_id=payload.session_id,
+        won=payload.won,
+        score=payload.score,
+        rounds=payload.rounds,
+    )
