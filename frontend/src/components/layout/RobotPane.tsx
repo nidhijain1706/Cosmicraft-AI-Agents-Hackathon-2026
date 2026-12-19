@@ -1,21 +1,19 @@
 "use client";
 
 /**
- * Left pane of the split layout (PRD FR-01): the Simulated REVA robot and its
- * expression and audio bar.
+ * Left pane of the split layout (PRD FR-01): the Simulated REVA robot and the
+ * mood, Surprise Me and audio bar under it.
  *
- * The pane owns its own behavior player for now. PR-10 (issue #11) lifts the
- * player up so chat, proactive and Surprise Me replies can drive it, and adds
- * the mood controls to this bar.
+ * The behavior player lives in `RevaSessionProvider`, so chat replies, the
+ * proactive greeting and Surprise Me all drive this one robot.
  */
 
-import { MuteToggle } from "@/components/MuteToggle";
+import { MoodAndTriggerBar } from "@/components/MoodAndTriggerBar";
 import { RevaRobot } from "@/components/RevaRobot";
-import { useBehaviorPlayer } from "@/lib/keyframePlayer";
-import { REMATCH_INVITE_BEHAVIOR } from "@/lib/sampleBehaviors";
+import { useRevaRobot } from "@/components/RevaSession";
 
 export function RobotPane() {
-  const { pose, speaking, play } = useBehaviorPlayer();
+  const { pose, speaking } = useRevaRobot();
 
   return (
     <section
@@ -40,30 +38,7 @@ export function RobotPane() {
         />
       </div>
 
-      <div
-        data-testid="mood-audio-bar"
-        role="group"
-        aria-label="Expression and audio controls"
-        className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3"
-      >
-        <div className="min-w-0">
-          <p className="text-xs uppercase tracking-wide text-slate-400">Expression</p>
-          <p className="text-sm capitalize text-slate-200" data-testid="expression-label">
-            {pose.eyes}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => play(REMATCH_INVITE_BEHAVIOR)}
-            data-testid="say-hi"
-            className="rounded-lg border border-sky-400/50 bg-sky-400/10 px-3 py-1.5 text-sm font-medium text-sky-200 transition-colors hover:bg-sky-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
-          >
-            Say hi
-          </button>
-          <MuteToggle />
-        </div>
-      </div>
+      <MoodAndTriggerBar />
     </section>
   );
 }

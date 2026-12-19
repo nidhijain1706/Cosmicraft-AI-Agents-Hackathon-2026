@@ -208,8 +208,19 @@ export const sendChat = (request: ChatRequest, signal?: AbortSignal) =>
 export const generateStudioBehavior = (request: StudioGenerateRequest, signal?: AbortSignal) =>
   apiFetch<StudioGenerateResponse>("/v1/studio/generate", { method: "POST", body: request, signal });
 
-export const getProactiveGreeting = (sessionId = DEFAULT_SESSION_ID, signal?: AbortSignal) =>
-  apiFetch<ProactiveResponse>("/v1/proactive", { query: { session_id: sessionId }, signal });
+/**
+ * `timeOfDay` is the client's local hint (`"morning"`, `"afternoon"`,
+ * `"evening"`, `"night"`). When omitted, the server infers it from its own clock.
+ */
+export const getProactiveGreeting = (
+  sessionId = DEFAULT_SESSION_ID,
+  signal?: AbortSignal,
+  timeOfDay?: string | null,
+) =>
+  apiFetch<ProactiveResponse>("/v1/proactive", {
+    query: { session_id: sessionId, time_of_day: timeOfDay },
+    signal,
+  });
 
 export const triggerSurprise = (request: SurpriseRequest, signal?: AbortSignal) =>
   apiFetch<SurpriseResponse>("/v1/surprise", { method: "POST", body: request, signal });

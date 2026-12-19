@@ -1,3 +1,4 @@
+import { RevaSessionProvider } from "@/components/RevaSession";
 import { RobotPane } from "@/components/layout/RobotPane";
 import { WorkspaceTabs } from "@/components/layout/WorkspaceTabs";
 
@@ -7,6 +8,8 @@ import { WorkspaceTabs } from "@/components/layout/WorkspaceTabs";
  * Desktop (lg and up): robot pane on the left (~42%), workspace tabs on the
  * right (~58%), each scrolling on its own inside one screen-height layout.
  * Narrower screens: the panes stack vertically and the page scrolls.
+ * `RevaSessionProvider` (a client component) lets both panes share one robot
+ * and one conversation; this page stays a server component.
  */
 export default function Home() {
   return (
@@ -21,10 +24,12 @@ export default function Home() {
         data-testid="split-pane"
         className="flex flex-1 flex-col lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,42fr)_minmax(0,58fr)]"
       >
-        <RobotPane />
-        <div className="flex min-h-0 flex-1 flex-col bg-slate-900/40">
-          <WorkspaceTabs />
-        </div>
+        <RevaSessionProvider>
+          <RobotPane />
+          <div className="flex min-h-0 flex-1 flex-col bg-slate-900/40">
+            <WorkspaceTabs />
+          </div>
+        </RevaSessionProvider>
       </main>
     </div>
   );
