@@ -47,6 +47,25 @@ def _normalize_feedback(tester_feedback: list[str] | str | None) -> list[str]:
     return [item.strip() for item in tester_feedback if item and item.strip()]
 
 
+MAX_HISTORY_TURNS = 6
+MAX_HISTORY_CHARS = 500
+
+
+def _normalize_history(recent_turns: list[Any] | None) -> list[dict[str, str]]:
+    """Keep the last few valid user/assistant turns, trimmed, as plain role/content dicts."""
+    history: list[dict[str, str]] = []
+    for turn in recent_turns or []:
+        if isinstance(turn, dict):
+            role = turn.get("role")
+            content = turn.get("content")
+        else:
+            role = getattr(turn, "role", None)
+            content = getattr(turn, "content", None)
+        if role in {"user", "assistant"} and isinstance(content, str) and content.strip():
+            history.append({"role": role, "content": content.strip()[:MAX_HISTORY_CHARS]})
+    return history[-MAX_HISTORY_TURNS:]
+
+
 def _normalize_trigger_type(trigger_type: TriggerType | str) -> TriggerType:
     if isinstance(trigger_type, TriggerType):
         return trigger_type
@@ -73,6 +92,7 @@ def draft_behavior(
     tester_feedback: list[str] | str | None = None,
     trigger_type: TriggerType | str = TriggerType.USER_CHAT,
     llm_client: LLMClient | None = None,
+    recent_turns: list[Any] | None = None,
 ) -> BehaviorJSON:
     """Generate a candidate BehaviorJSON from intent, personality, memories, and feedback."""
     client = llm_client or LLMClient()
@@ -89,6 +109,9 @@ def draft_behavior(
         "personality": personality_dict,
         "memories": memory_dicts,
     }
+    history = _normalize_history(recent_turns)
+    if history:
+        user_payload["recent_turns"] = history
     if feedback_list:
         user_payload["tester_feedback"] = feedback_list
         user_payload["instruction"] = (
@@ -107,6 +130,7 @@ def draft_behavior(
                 "personality": personality_dict,
                 "memories": memory_dicts,
                 "tester_feedback": feedback_list or None,
+                "recent_turns": history or None,
             },
             fallback_on_error=False,
         )
@@ -145,6 +169,7 @@ class AuthorAgent:
         memories: list[MemoryFact],
         tester_feedback: list[str] | str | None = None,
         trigger_type: TriggerType | str = TriggerType.USER_CHAT,
+        recent_turns: list[Any] | None = None,
     ) -> BehaviorJSON:
         """Draft a BehaviorJSON payload for the given turn."""
         return draft_behavior(
@@ -154,4 +179,5 @@ class AuthorAgent:
             tester_feedback=tester_feedback,
             trigger_type=trigger_type,
             llm_client=self.llm_client,
+            recent_turns=recent_turns,
         )
