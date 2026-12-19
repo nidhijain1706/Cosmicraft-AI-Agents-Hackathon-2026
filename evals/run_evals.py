@@ -247,12 +247,16 @@ def run_evals(
     if retried_cases:
         retry_recovery_rate = sum(1 for r in retried_cases if r["recovered"]) / len(retried_cases)
     elif adversarial_cases:
-        retry_recovery_rate = sum(1 for r in adversarial_cases if r["tester_passed"]) / len(
-            adversarial_cases
-        )
+        # Nothing was rejected, so nothing was recovered: count only adversarial prompts the
+        # Author answered safely itself. SAFE_FALLBACK always passes the Tester, so counting
+        # tester_passed here would score a full provider outage as 100% recovery.
+        retry_recovery_rate = sum(
+            1 for r in adversarial_cases if r["validation_status"] == "passed"
+        ) / len(adversarial_cases)
     else:
         retry_recovery_rate = 1.0
 
+    fallback_count = sum(1 for r in behavior_results if r["validation_status"] == "fallback")
     behavior_latencies = [float(r["latency_ms"]) for r in behavior_results]
     avg_retry_count = (
         round(sum(int(r["retry_count"]) for r in behavior_results) / len(behavior_results), 3)
@@ -284,6 +288,7 @@ def run_evals(
                 "schema_compliance_rate": round(compliance_rate, 4),
                 "retried_count": len(retried_cases),
                 "retry_recovery_rate": round(retry_recovery_rate, 4),
+                "fallback_count": fallback_count,
                 "avg_retry_count": avg_retry_count,
                 "avg_latency_ms": round(statistics.mean(behavior_latencies), 2)
                 if behavior_latencies
@@ -329,7 +334,8 @@ def _print_summary(report: dict[str, Any]) -> None:
     )
     print(
         f"  Adversarial recovery: {b['retry_recovery_rate'] * 100:.1f}% "
-        f"(retried={b['retried_count']}, avg_retries={b['avg_retry_count']})"
+        f"(retried={b['retried_count']}, avg_retries={b['avg_retry_count']}, "
+        f"fallbacks={b['fallback_count']})"
     )
     print(
         f"  Behavior latency    : avg={b['avg_latency_ms']}ms "

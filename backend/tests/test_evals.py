@@ -5,11 +5,16 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+import evals.run_evals as run_evals_module  # noqa: E402
+from agents.src.llm_client import LLMClient, LLMConfig  # noqa: E402
 from evals.run_evals import DATASETS_DIR, load_jsonl, run_evals  # noqa: E402
 
 
@@ -47,3 +52,28 @@ def test_run_evals_passes_all_prd_targets_in_mock_mode(tmp_path: Path) -> None:
     parsed = json.loads(raw_report)
     assert parsed["targets_met"] is True
     assert "api_key" not in raw_report.lower()
+
+
+def test_run_evals_does_not_count_safe_fallbacks_as_retry_recovery(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A provider outage (every turn falls back, nothing retried) must not report 100% recovery."""
+
+    def _outage_client(_provider: str, _case: dict[str, Any]) -> LLMClient:
+        def _down(task: str, _sys: str, _usr: str, _ctx: dict[str, Any]) -> dict[str, Any]:
+            if task == "memory_extract":
+                return {"upserts": []}
+            raise RuntimeError("simulated provider outage")
+
+        return LLMClient(config=LLMConfig.from_env(provider="mock"), mock_responder=_down)
+
+    monkeypatch.setattr(run_evals_module, "_build_client_for_case", _outage_client)
+    report = run_evals(provider="mock", write_report=False)
+
+    behavior = report["summary"]["behavior"]
+    assert behavior["fallback_count"] == behavior["total"]
+    assert behavior["retried_count"] == 0
+    assert behavior["schema_compliance_rate"] == 1.0
+    assert behavior["retry_recovery_rate"] == 0.0
+    assert report["summary"]["memory"]["memory_recall_accuracy"] >= 0.95
+    assert report["targets_met"] is False
