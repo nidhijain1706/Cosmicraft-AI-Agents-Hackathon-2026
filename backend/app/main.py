@@ -1,14 +1,32 @@
 """FastAPI entrypoint for the Cosmicraft AI Agents Hackathon 2026 backend."""
 
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.db import init_db
+from app.routers.chat import router as chat_router
+from app.routers.memory import router as memory_router
+
+load_dotenv()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Initialize SQLite schema on application startup."""
+    init_db()
+    yield
+
 
 app = FastAPI(
     title="Cosmicraft AI Agents API",
     version="0.1.0",
     description="Backend API orchestrating Cosmicraft AI agent workflows.",
+    lifespan=lifespan,
 )
 
 raw_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000")
@@ -21,6 +39,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(chat_router)
+app.include_router(memory_router)
 
 
 @app.get("/health", tags=["system"])
