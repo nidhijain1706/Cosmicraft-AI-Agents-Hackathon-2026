@@ -8,12 +8,19 @@ from pydantic import AfterValidator, BaseModel, Field
 
 from app.schemas.memory import MemoryFact, NonBlankStr
 
+MAX_FOCUS_DURATION_SEC = 4 * 3600
+MAX_TOPIC_LENGTH = 120
+
 
 def _normalize_optional_topic(value: str | None) -> str | None:
     if value is None:
         return None
     stripped = value.strip()
-    return stripped or None
+    if not stripped:
+        return None
+    if len(stripped) > MAX_TOPIC_LENGTH:
+        raise ValueError(f"Topic must be at most {MAX_TOPIC_LENGTH} characters.")
+    return stripped
 
 
 OptionalTopic = Annotated[str | None, AfterValidator(_normalize_optional_topic)]
@@ -23,7 +30,7 @@ class FocusStartRequest(BaseModel):
     """Request payload for POST /v1/focus/start."""
 
     session_id: NonBlankStr
-    duration_sec: int = Field(..., ge=1)
+    duration_sec: int = Field(..., ge=1, le=MAX_FOCUS_DURATION_SEC)
     topic: OptionalTopic = None
 
 

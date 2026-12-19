@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from typing import Any
 
 import pytest
@@ -249,6 +251,33 @@ def test_activities_validation_rejects_invalid_inputs(api_client: TestClient) ->
         ).status_code
         == 422
     )
+    assert (
+        api_client.post(
+            "/v1/focus/start",
+            json={"session_id": "student_default", "duration_sec": 4 * 3600 + 1},
+        ).status_code
+        == 422
+    )
+    assert (
+        api_client.post(
+            "/v1/focus/start",
+            json={"session_id": "student_default", "duration_sec": 60, "topic": "a" * 121},
+        ).status_code
+        == 422
+    )
+
+    # Exact upper boundaries (4h duration and 120-char topic after trimming) must succeed.
+    boundary_ok = api_client.post(
+        "/v1/focus/start",
+        json={
+            "session_id": "student_default",
+            "duration_sec": 4 * 3600,
+            "topic": f"  {'a' * 120}  ",
+        },
+    )
+    assert boundary_ok.status_code == 201
+    assert boundary_ok.json()["duration_sec"] == 4 * 3600
+    assert boundary_ok.json()["topic"] == "a" * 120
 
 
 def test_e2e_activities_persist_across_reload_and_feed_proactive_greeting(
@@ -353,3 +382,56 @@ def test_activity_requests_do_not_call_init_db_per_request(
             == 201
         )
         assert calls == 0
+
+
+def test_concurrent_focus_complete_emits_memory_update_once(
+    api_client: TestClient,
+    temp_db_path: Path,
+) -> None:
+    """Verify overlapping or repeated focus completions emit memory_updates exactly once."""
+    # Back-to-back API requests on one sprint.
+    started_seq = api_client.post(
+        "/v1/focus/start",
+        json={"session_id": "race_user", "duration_sec": 60, "topic": "Chemistry"},
+    )
+    assert started_seq.status_code == 201
+    seq_id = started_seq.json()["focus_id"]
+
+    resp_a = api_client.post(
+        "/v1/focus/complete",
+        json={"session_id": "race_user", "focus_id": seq_id, "completed": True},
+    )
+    resp_b = api_client.post(
+        "/v1/focus/complete",
+        json={"session_id": "race_user", "focus_id": seq_id, "completed": True},
+    )
+    assert resp_a.status_code == 200
+    assert resp_b.status_code == 200
+    non_empty_seq = [r for r in (resp_a.json(), resp_b.json()) if r["memory_updates"]]
+    assert len(non_empty_seq) == 1
+    assert resp_a.json()["completed_sprints_total"] == 1
+    assert resp_b.json()["completed_sprints_total"] == 1
+
+    # 8 simultaneous repository completions hitting SQLite concurrently.
+    started_conc = api_client.post(
+        "/v1/focus/start",
+        json={"session_id": "race_user", "duration_sec": 120, "topic": "Physics"},
+    )
+    assert started_conc.status_code == 201
+    conc_id = started_conc.json()["focus_id"]
+
+    repo = ActivitiesRepository(db_path=temp_db_path, initialize=False)
+    worker_count = 8
+    barrier = Barrier(worker_count)
+
+    def _complete_once() -> tuple[str, int, int]:
+        barrier.wait(timeout=5.0)
+        res = repo.complete_focus(session_id="race_user", focus_id=conc_id, completed=True)
+        assert res is not None
+        return (res.status, res.completed_sprints_total, len(res.memory_updates))
+
+    with ThreadPoolExecutor(max_workers=worker_count) as pool:
+        results = list(pool.map(lambda _: _complete_once(), range(worker_count)))
+
+    assert all(status == "completed" and total == 2 for status, total, _ in results)
+    assert sum(update_count for _, _, update_count in results) == 1

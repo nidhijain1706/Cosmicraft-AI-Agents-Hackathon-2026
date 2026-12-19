@@ -65,30 +65,31 @@ class ActivitiesRepository:
         focus_id: str,
         completed: bool,
     ) -> FocusCompleteResponse | None:
-        """Finalize a focus sprint and upsert study sprint stats when completed."""
+        """Finalize a focus sprint atomically and upsert study sprint stats when completed."""
+        target_status = "completed" if completed else "cancelled"
+
         with db_session(self._db_path) as conn:
-            row = conn.execute(
-                "SELECT id, session_id, status FROM focus_sessions WHERE id = ? AND session_id = ?",
-                (focus_id, session_id),
-            ).fetchone()
-            if row is None:
-                return None
-
-            current_status = str(row["status"])
-            memory_updates: list[MemoryFact] = []
-
-            if current_status == "in_progress":
-                final_status = "completed" if completed else "cancelled"
-                conn.execute(
-                    """
-                    UPDATE focus_sessions
-                    SET status = ?, completed_at = ?
-                    WHERE id = ? AND session_id = ?
-                    """,
-                    (final_status, utc_now_iso(), focus_id, session_id),
-                )
+            # Run the conditional UPDATE first so SQLite takes a write lock upfront
+            # and concurrent completes cannot race on a stale SELECT.
+            cursor = conn.execute(
+                """
+                UPDATE focus_sessions
+                SET status = ?, completed_at = ?
+                WHERE id = ? AND session_id = ? AND status = 'in_progress'
+                """,
+                (target_status, utc_now_iso(), focus_id, session_id),
+            )
+            transitioned = cursor.rowcount == 1
+            if transitioned:
+                final_status = target_status
             else:
-                final_status = current_status
+                row = conn.execute(
+                    "SELECT status FROM focus_sessions WHERE id = ? AND session_id = ?",
+                    (focus_id, session_id),
+                ).fetchone()
+                if row is None:
+                    return None
+                final_status = str(row["status"])
 
             total_row = conn.execute(
                 "SELECT COUNT(*) FROM focus_sessions WHERE session_id = ? AND status = 'completed'",
@@ -96,7 +97,8 @@ class ActivitiesRepository:
             ).fetchone()
             completed_sprints_total = int(total_row[0]) if total_row is not None else 0
 
-            if current_status == "in_progress" and completed:
+            memory_updates: list[MemoryFact] = []
+            if transitioned and completed:
                 memory_updates.append(
                     upsert_memory_on_conn(
                         conn,
