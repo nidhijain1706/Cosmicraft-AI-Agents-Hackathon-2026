@@ -188,7 +188,10 @@ export class SoundSynth {
     const ctx = this.ctx as AudioContext;
 
     if (ctx.state === "running") {
+      // Some browsers create the context already running; no statechange
+      // follows, so stop listening for gestures here too.
       this.setStatus("ready");
+      this.removeUnlockListeners();
       return;
     }
 

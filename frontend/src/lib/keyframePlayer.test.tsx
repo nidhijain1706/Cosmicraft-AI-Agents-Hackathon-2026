@@ -246,6 +246,21 @@ describe("BehaviorPlayer input safety", () => {
     expect(sound.play).not.toHaveBeenCalled();
   });
 
+  it("skips keyframes that are not objects instead of throwing", () => {
+    const player = new BehaviorPlayer({ sound: null });
+    const valid = behavior("ok", [{ eyes: "happy", duration_ms: 400 }]).keyframes[0];
+    const messy = { ...behavior("messy", []), keyframes: [null, valid, 7, "x"] as unknown as Keyframe[] };
+    expect(() => player.play(messy)).not.toThrow();
+    expect(player.getState()).toMatchObject({ status: "playing", keyframeIndex: 0 });
+    expect(player.getState().pose.eyes).toBe("happy");
+    vi.advanceTimersByTime(400);
+    expect(player.getState().status).toBe("idle");
+
+    expect(() => player.play({ ...messy, keyframes: [null] as unknown as Keyframe[] })).not.toThrow();
+    expect(player.getState().status).toBe("idle");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("plays at most 12 keyframes", () => {
     const player = new BehaviorPlayer({ sound: null });
     player.play(behavior("long", Array.from({ length: 20 }, () => ({ duration_ms: 250 }))));

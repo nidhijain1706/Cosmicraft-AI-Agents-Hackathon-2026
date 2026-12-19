@@ -59,8 +59,9 @@ class FakeAudioContext {
   static instances: FakeAudioContext[] = [];
   static resumeBehavior: ResumeBehavior = "run";
   static throwOnCreate = false;
+  static initialState: AudioContextState = "suspended";
 
-  state: AudioContextState = "suspended";
+  state: AudioContextState = FakeAudioContext.initialState;
   currentTime = 5;
   destination = new FakeNode();
   onstatechange: (() => void) | null = null;
@@ -140,6 +141,7 @@ beforeEach(() => {
   FakeAudioContext.instances = [];
   FakeAudioContext.resumeBehavior = "run";
   FakeAudioContext.throwOnCreate = false;
+  FakeAudioContext.initialState = "suspended";
 });
 
 afterEach(() => {
@@ -166,6 +168,23 @@ describe("SoundSynth autoplay handling", () => {
     await flush();
     expect(ctx.resumeCalls).toBe(1);
     expect(FakeAudioContext.instances).toHaveLength(1);
+  });
+
+  it("stops listening for gestures when the context is created already running", () => {
+    FakeAudioContext.initialState = "running";
+    const synth = new SoundSynth({ getAudioContextClass: ctorOf, storage: null });
+    const target = new EventTarget();
+    const removed = vi.spyOn(target, "removeEventListener");
+    synth.attach(target);
+    target.dispatchEvent(new Event("pointerdown"));
+    expect(synth.getSnapshot().status).toBe("ready");
+    expect(FakeAudioContext.instances[0].resumeCalls).toBe(0);
+    expect(removed).toHaveBeenCalledTimes(5);
+
+    // Later gestures no longer reach the synth.
+    const unlock = vi.spyOn(synth, "unlock");
+    target.dispatchEvent(new Event("keydown"));
+    expect(unlock).not.toHaveBeenCalled();
   });
 
   it("schedules the gesture's own sound while resume() is still pending", async () => {

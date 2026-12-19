@@ -10,9 +10,11 @@
  *   robot eases back to the idle pose.
  * - A new behavior (or `stop()`) cancels the current timer and fades out its
  *   sound before anything else happens. Rapid calls never overlap (PRD 11.2).
- * - Input is clamped to the Tester limits (`BEHAVIOR_LIMITS`). The backend
- *   already enforces them; this is a client-side safety net for photosensitive
- *   users, not a change to the contract.
+ * - As a client-side safety net (not a change to the contract), each
+ *   keyframe is clamped to the Tester's per-keyframe limits (`BEHAVIOR_LIMITS`:
+ *   duration, absolute tilt, valid enums and colors) and at most 12 keyframes
+ *   play. Whole-behavior rules (total duration, sound count, tilt step) are
+ *   left to the backend Tester.
  */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -194,8 +196,12 @@ export class BehaviorPlayer {
     this.cancel(true);
     const generation = this.generation;
 
+    // Skip anything that is not a keyframe object (e.g. `null`) instead of
+    // throwing inside a React effect.
     const keyframes = Array.isArray(behavior?.keyframes)
-      ? behavior.keyframes.slice(0, BEHAVIOR_LIMITS.maxKeyframes)
+      ? behavior.keyframes
+          .filter((k): k is Keyframe => k !== null && typeof k === "object")
+          .slice(0, BEHAVIOR_LIMITS.maxKeyframes)
       : [];
     let color = this.state.pose.color;
     this.frames = keyframes.map((keyframe) => {
