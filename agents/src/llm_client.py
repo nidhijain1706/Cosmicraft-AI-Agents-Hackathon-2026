@@ -341,7 +341,7 @@ def _default_mock_memory_extract(context: dict[str, Any]) -> dict[str, Any]:
         )
 
     pref_match = re.search(
-        r"\b(?:i like|i love|i prefer)\s+([A-Za-z0-9 ,&-]{2,40}?)(?:[.,!?]|$)",
+        r"\b(?:i like|i love|i prefer)\s+([A-Za-z0-9 ,&-]{2,80}?)(?:[.,!?]|$)",
         user_msg,
         re.IGNORECASE,
     )
