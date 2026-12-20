@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import ast
+import json
 import sys
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -14,8 +17,19 @@ if str(REPO_ROOT) not in sys.path:
 from agents.src.author_agent import AuthorAgent, draft_behavior  # noqa: E402
 from agents.src.llm_client import LLMClient, LLMConfig  # noqa: E402
 from agents.src.memory_agent import extract_memories, select_relevant_memories  # noqa: E402
-from agents.src.orchestrator import run_proactive_greeting, run_surprise_me, run_turn  # noqa: E402
-from agents.src.schemas import MemoryFact, PersonalityState, TriggerType  # noqa: E402
+from agents.src.orchestrator import (  # noqa: E402
+    run_proactive_greeting,
+    run_surprise_me,
+    run_turn,
+    stream_turn,
+)
+from agents.src.schemas import (  # noqa: E402
+    AgentTraceStep,
+    MemoryFact,
+    OrchestratorResponse,
+    PersonalityState,
+    TriggerType,
+)
 from agents.src.tester_agent import TesterAgent  # noqa: E402
 
 
@@ -101,6 +115,78 @@ def test_study_tutor_prompt_exists_and_author_injects_in_socratic_mode(
     assert "?" in direct.dialogue
 
 
+@pytest.mark.anyio
+async def test_study_mode_edge_cases_and_stream_turn(monkeypatch: Any) -> None:
+    """Verify unknown study_mode fallback, word-boundary intent, and async stream_turn."""
+    captured_prompts: list[str] = []
+    client = _mock_client()
+    original_generate = client.generate_json
+
+    def spy_generate_json(
+        system_prompt: str,
+        user_prompt: str,
+        task: str = "author",
+        context: dict[str, Any] | None = None,
+        fallback_on_error: bool = True,
+    ) -> dict[str, Any]:
+        captured_prompts.append(system_prompt)
+        return original_generate(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            task=task,
+            context=context,
+            fallback_on_error=fallback_on_error,
+        )
+
+    monkeypatch.setattr(client, "generate_json", spy_generate_json)
+
+    # Unknown non-empty study_mode safely falls back to concise even on study-like phrasing.
+    unknown_res = run_turn(
+        {
+            "session_id": "s_unknown",
+            "message": "Explain recursion please!",
+            "context": {"study_mode": "unknown_mode"},
+        },
+        llm_client=client,
+    )
+    assert unknown_res.validation_status == "passed"
+    assert unknown_res.behavior.behavior_id != "beh_mock_socratic_01"
+    assert all("REVA Socratic Study Tutor Mode" not in prompt for prompt in captured_prompts)
+
+    # Substring 'solved' must not trigger Socratic mode when study_mode is omitted.
+    captured_prompts.clear()
+    solved_res = run_turn(
+        {
+            "session_id": "s_solved",
+            "message": "Yay! I finally solved that recursion problem on my own!",
+        },
+        llm_client=client,
+    )
+    assert solved_res.validation_status == "passed"
+    assert solved_res.behavior.behavior_id != "beh_mock_socratic_01"
+    assert all("REVA Socratic Study Tutor Mode" not in prompt for prompt in captured_prompts)
+
+    # Async stream_turn honors study_mode='socratic'.
+    captured_prompts.clear()
+    events = [
+        item
+        async for item in stream_turn(
+            {
+                "session_id": "s_stream_study",
+                "message": "Help me review derivatives",
+                "context": {"study_mode": "socratic"},
+            },
+            llm_client=client,
+        )
+    ]
+    assert any(isinstance(e, AgentTraceStep) for e in events)
+    final = events[-1]
+    assert isinstance(final, OrchestratorResponse)
+    assert final.validation_status == "passed"
+    assert final.behavior.behavior_id == "beh_mock_socratic_01"
+    assert any("REVA Socratic Study Tutor Mode" in prompt for prompt in captured_prompts)
+
+
 def test_weak_topic_extraction_prioritization_and_proactive_quiz_offer() -> None:
     """Struggling turns extract weak_topic, selection boosts weak_topic/goal, greeting quizzes."""
     client = _mock_client()
@@ -128,6 +214,16 @@ def test_weak_topic_extraction_prioritization_and_proactive_quiz_offer() -> None
         m.category == "subject" and m.key == "weak_topic" and "eigenvalues" in m.value.lower()
         for m in upserts_2
     )
+
+    # Generic pronouns ('it', 'this', 'that') are skipped instead of saved as weak_topic.
+    generic_upserts = extract_memories(
+        user_msg="I'm stuck on it and still don't get that.",
+        assistant_msg="Tell me which topic you mean!",
+        existing_memories=[],
+        llm_client=client,
+        session_id="s_weak",
+    )
+    assert not any(m.key == "weak_topic" for m in generic_upserts)
 
     # Distractor memories shouldn't push weak_topic or goal out when limit is tight.
     all_memories = [
@@ -205,6 +301,44 @@ def test_mock_surprise_me_rotates_across_varied_safe_behaviors() -> None:
     )
     assert skipped.behavior.behavior_id != "beh_mock_surprise_01"
     assert tester.validate(skipped.behavior).passed is True
+
+    # Boolean rotation_index falls back to counter rotation; recent_surprises reaches user_prompt.
+    captured_user_prompts: list[str] = []
+    original_generate = client.generate_json
+
+    def spy_surprise_prompt(
+        system_prompt: str,
+        user_prompt: str,
+        task: str = "author",
+        context: dict[str, Any] | None = None,
+        fallback_on_error: bool = True,
+    ) -> dict[str, Any]:
+        captured_user_prompts.append(user_prompt)
+        return original_generate(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            task=task,
+            context=context,
+            fallback_on_error=fallback_on_error,
+        )
+
+    client_spy = _mock_client()
+    client_spy.generate_json = spy_surprise_prompt  # type: ignore[method-assign]
+    bool_rot_1 = run_surprise_me(
+        memories=memories,
+        llm_client=client_spy,
+        recent_surprises=["beh_mock_surprise_01"],
+        rotation_index=True,  # type: ignore[arg-type]
+    )
+    bool_rot_2 = run_surprise_me(
+        memories=memories,
+        llm_client=client_spy,
+        recent_surprises=["beh_mock_surprise_01"],
+        rotation_index=True,  # type: ignore[arg-type]
+    )
+    assert bool_rot_1.behavior.behavior_id != bool_rot_2.behavior.behavior_id
+    payload = json.loads(captured_user_prompts[0])
+    assert payload["recent_surprises"] == ["beh_mock_surprise_01"]
 
 
 def test_agents_package_remains_pure_python_without_http_imports() -> None:

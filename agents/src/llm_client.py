@@ -349,7 +349,7 @@ def _pick_rotating_surprise(
     recent_ids = {str(item).strip() for item in raw_recent if str(item).strip()}
     rotation_idx = context.get("rotation_index")
 
-    if isinstance(rotation_idx, int):
+    if isinstance(rotation_idx, int) and not isinstance(rotation_idx, bool):
         start = rotation_idx % len(pool)
     else:
         with _SURPRISE_LOCK:
@@ -658,22 +658,35 @@ def _default_mock_memory_extract(context: dict[str, Any]) -> dict[str, Any]:
             }
         )
 
-    weak_match = re.search(
+    _generic_weak = {
+        "it",
+        "this",
+        "that",
+        "them",
+        "these",
+        "those",
+        "anything",
+        "everything",
+        "nothing",
+    }
+    for weak_match in re.finditer(
         r"\b(?:stuck\s+on|don't\s+get|do\s+not\s+get|confused\s+about|struggling\s+with|"
         r"keep\s+forgetting|trouble\s+with|hard\s+time\s+with)\s+([A-Za-z0-9 &+\-']{2,50}?)"
-        r"(?:\s+(?:right\s+now|tonight|today|still)\b|[.,!?]|$)",
+        r"(?:\s+(?:right\s+now|tonight|today|still|because|but|and\s+(?:i|still|don't|can't))\b|[.,!?]|$)",
         user_msg,
         re.IGNORECASE,
-    )
-    if weak_match:
-        upserts.append(
-            {
-                "category": "subject",
-                "key": "weak_topic",
-                "value": weak_match.group(1).strip(),
-                "confidence": 0.92,
-            }
-        )
+    ):
+        weak_val = weak_match.group(1).strip()
+        if weak_val.lower() not in _generic_weak:
+            upserts.append(
+                {
+                    "category": "subject",
+                    "key": "weak_topic",
+                    "value": weak_val,
+                    "confidence": 0.92,
+                }
+            )
+            break
 
     return {"upserts": upserts}
 

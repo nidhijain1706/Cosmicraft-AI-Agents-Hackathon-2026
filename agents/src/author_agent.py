@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -75,23 +76,13 @@ def _normalize_trigger_type(trigger_type: TriggerType | str) -> TriggerType:
         return TriggerType.USER_CHAT
 
 
-_STUDY_INTENT_MARKERS = (
-    "explain",
-    "what is",
-    "what are",
-    "how does",
-    "how do",
-    "why does",
-    "why is",
-    "teach me",
-    "help me understand",
-    "stuck on",
-    "don't get",
-    "do not get",
-    "derive",
-    "solve",
-    "example of",
-    "quiz me",
+_STUDY_INTENT_PATTERN = re.compile(
+    r"\b(?:"
+    r"explain|what\s+is|what\s+are|how\s+does|how\s+do|why\s+does|why\s+is|"
+    r"teach\s+me|help\s+me\s+understand|stuck\s+on|don't\s+get|do\s+not\s+get|"
+    r"derive|solve|example\s+of|quiz\s+me"
+    r")\b",
+    re.IGNORECASE,
 )
 
 
@@ -101,12 +92,9 @@ def _is_socratic_study_mode(study_mode: str | bool | None, intent: str) -> bool:
         return study_mode
     if isinstance(study_mode, str):
         normalized = study_mode.strip().lower()
-        if normalized in {"socratic", "study", "tutor", "true", "on"}:
-            return True
-        if normalized in {"concise", "false", "off"}:
-            return False
-    lowered = intent.lower()
-    return any(marker in lowered for marker in _STUDY_INTENT_MARKERS)
+        if normalized:
+            return normalized in {"socratic", "study", "tutor", "true", "on"}
+    return bool(_STUDY_INTENT_PATTERN.search(intent))
 
 
 def _build_system_prompt(trigger: TriggerType, *, socratic: bool = False) -> str:
@@ -174,6 +162,8 @@ def draft_behavior(
         call_context["study_mode"] = "socratic" if socratic else "concise"
     if extra_context:
         call_context.update(extra_context)
+        if extra_context.get("recent_surprises"):
+            user_payload["recent_surprises"] = extra_context["recent_surprises"]
 
     try:
         raw = client.generate_json(
