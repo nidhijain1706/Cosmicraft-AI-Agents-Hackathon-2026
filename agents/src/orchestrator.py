@@ -118,6 +118,21 @@ def _extract_request_fields(
     )
 
 
+def _extract_study_mode(request: Any) -> str | bool | None:
+    """Read optional study_mode from request top-level or context dict."""
+    if isinstance(request, dict):
+        top_level = request.get("study_mode")
+        context = request.get("context")
+    else:
+        top_level = getattr(request, "study_mode", None)
+        context = getattr(request, "context", None)
+    if top_level is not None:
+        return top_level  # type: ignore[no-any-return]
+    if isinstance(context, dict):
+        return context.get("study_mode")  # type: ignore[no-any-return]
+    return None
+
+
 def _make_step(
     *,
     step_index: int,
@@ -154,6 +169,8 @@ def _iter_pipeline_events(
     memory_limit: int = 8,
     recent_turns: list[Any] | None = None,
     deadline_sec: float = PIPELINE_DEADLINE_SEC,
+    study_mode: str | bool | None = None,
+    extra_context: dict[str, Any] | None = None,
 ) -> Iterator[AgentTraceStep | OrchestratorResponse]:
     """Run Memory -> Personality -> Author<->Tester -> Memory and yield trace steps + result."""
     client = llm_client or LLMClient()
@@ -231,6 +248,8 @@ def _iter_pipeline_events(
                 trigger_type=trigger_type,
                 llm_client=client,
                 recent_turns=recent_turns,
+                study_mode=study_mode,
+                extra_context=extra_context,
             )
         except AuthorUnavailableError as exc:
             yield emit(
@@ -366,6 +385,7 @@ def run_turn(
     *,
     llm_client: LLMClient | None = None,
     deadline_sec: float = PIPELINE_DEADLINE_SEC,
+    study_mode: str | bool | None = None,
 ) -> OrchestratorResponse:
     """Execute one full multi-agent turn synchronously and return OrchestratorResponse."""
     (
@@ -378,6 +398,7 @@ def run_turn(
         personality,
         recent_turns,
     ) = _extract_request_fields(request)
+    resolved_study_mode = study_mode if study_mode is not None else _extract_study_mode(request)
 
     return _consume_pipeline(
         _iter_pipeline_events(
@@ -393,6 +414,7 @@ def run_turn(
             llm_client=llm_client,
             recent_turns=recent_turns,
             deadline_sec=deadline_sec,
+            study_mode=resolved_study_mode,
         )
     )
 
@@ -402,6 +424,7 @@ async def stream_turn(
     *,
     llm_client: LLMClient | None = None,
     deadline_sec: float = PIPELINE_DEADLINE_SEC,
+    study_mode: str | bool | None = None,
 ) -> AsyncIterator[AgentTraceStep | OrchestratorResponse]:
     """Stream AgentTraceStep events in real time, ending with the full OrchestratorResponse."""
     (
@@ -414,6 +437,7 @@ async def stream_turn(
         personality,
         recent_turns,
     ) = _extract_request_fields(request)
+    resolved_study_mode = study_mode if study_mode is not None else _extract_study_mode(request)
 
     gen = _iter_pipeline_events(
         session_id=session_id,
@@ -428,6 +452,7 @@ async def stream_turn(
         llm_client=llm_client,
         recent_turns=recent_turns,
         deadline_sec=deadline_sec,
+        study_mode=resolved_study_mode,
     )
 
     while True:
@@ -449,7 +474,15 @@ def run_proactive_greeting(
     session_id = next((m.session_id for m in parsed_memories if m.session_id), None)
     parsed_personality = _coerce_personality(personality_state, session_id=session_id)
 
-    if parsed_memories:
+    has_quiz_memory = any(
+        m.key.lower() == "weak_topic" or m.category in {"subject", "goal"} for m in parsed_memories
+    )
+    if parsed_memories and has_quiz_memory:
+        intent = (
+            "Returning student just opened REVA. Greet them warmly, reference stored memories "
+            "(name, weak_topic, subject, exam goal, Simon Says), and offer a 60-second recall quiz."
+        )
+    elif parsed_memories:
         intent = (
             "Returning student just opened REVA. Greet them warmly and reference their stored "
             "memories such as past Simon Says games or study subjects."
@@ -483,11 +516,19 @@ def run_surprise_me(
     *,
     mood: str | None = None,
     llm_client: LLMClient | None = None,
+    recent_surprises: list[str] | None = None,
+    rotation_index: int | None = None,
 ) -> OrchestratorResponse:
     """Run the validated multi-agent pipeline with trigger_type='surprise_me'."""
     parsed_memories = _coerce_memories(memories)
     session_id = next((m.session_id for m in parsed_memories if m.session_id), None)
     parsed_personality = _coerce_personality(personality_state, session_id=session_id)
+
+    extra_context: dict[str, Any] = {}
+    if recent_surprises is not None:
+        extra_context["recent_surprises"] = list(recent_surprises)
+    if rotation_index is not None:
+        extra_context["rotation_index"] = rotation_index
 
     return _consume_pipeline(
         _iter_pipeline_events(
@@ -504,5 +545,6 @@ def run_surprise_me(
             extract_new_memories=False,
             llm_client=llm_client,
             memory_limit=6,
+            extra_context=extra_context or None,
         )
     )

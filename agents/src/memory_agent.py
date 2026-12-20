@@ -47,7 +47,25 @@ def select_relevant_memories(
     query_tokens = _tokenize(query)
     wants_game = bool(query_tokens & {"game", "simon", "score", "rematch", "play", "bored"})
     wants_study = bool(
-        query_tokens & {"study", "studying", "exam", "test", "quiz", "focus", "learn"}
+        query_tokens
+        & {
+            "study",
+            "studying",
+            "exam",
+            "test",
+            "quiz",
+            "recall",
+            "review",
+            "practice",
+            "focus",
+            "learn",
+            "stuck",
+            "returning",
+            "proactive",
+            "greet",
+            "remember",
+            "memories",
+        }
     )
 
     scored: list[tuple[float, int, MemoryFact]] = []
@@ -60,7 +78,11 @@ def select_relevant_memories(
             score += 2.0
         if wants_game and fact.category == "game_result":
             score += 2.5
-        if wants_study and fact.category in {"subject", "goal", "focus_stat"}:
+        if wants_study and fact.key.lower() == "weak_topic":
+            score += 3.5
+        if wants_study and fact.category == "goal":
+            score += 2.5
+        if wants_study and fact.category in {"subject", "focus_stat"}:
             score += 2.0
         if fact.updated_at:
             score += 0.25

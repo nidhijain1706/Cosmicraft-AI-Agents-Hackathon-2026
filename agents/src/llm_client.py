@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -125,46 +126,23 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
     return parsed
 
 
-def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
-    """Generate a deterministic, memory- and feedback-aware BehaviorJSON dict."""
-    intent = str(context.get("intent", "")).strip()
-    trigger_type = str(context.get("trigger_type", "user_chat"))
-    personality = context.get("personality", {})
-    mood = str(personality.get("mood", "curious")) if isinstance(personality, dict) else "curious"
-    memories = context.get("memories", [])
-    tester_feedback = context.get("tester_feedback")
+_SURPRISE_LOCK = threading.Lock()
+_SURPRISE_COUNTER = 0
 
-    student_name = ""
-    subject = ""
-    game_note = ""
-    if isinstance(memories, list):
-        for item in memories:
-            if not isinstance(item, dict):
-                continue
-            key = str(item.get("key", "")).lower()
-            val = str(item.get("value", "")).strip()
-            if key == "name" and val and not student_name:
-                student_name = val
-            elif item.get("category") == "subject" and val and not subject:
-                subject = val
-            elif item.get("category") == "game_result" and val and not game_note:
-                game_note = val
 
-    greeting_prefix = f"Hey {student_name}! " if student_name else ""
-
-    if trigger_type == "surprise_me":
-        subject_hint = f" (Bonus hint: think of {subject}!)" if subject else ""
-        dialogue = (
-            f"{greeting_prefix}Brain-break riddle: What has keys but opens no locks? "
-            f"A keyboard!{subject_hint}"
-        )
-        return {
+def _build_surprise_pool(greeting_prefix: str, topic_label: str) -> list[dict[str, Any]]:
+    """Return 8 Tester-safe varied brain-break behaviors for rotating Surprise Me."""
+    topic_hint = f" (Bonus link: think of {topic_label}!)" if topic_label else ""
+    topic_fact = f" before we jump back into {topic_label}" if topic_label else ""
+    return [
+        {
             "behavior_id": "beh_mock_surprise_01",
-            "name": "playful_riddle_wink",
-            "version": "1.0",
-            "trigger": {"type": "surprise_me", "condition": "surprise_button"},
+            "name": "playful_riddle_keys",
             "mood_tag": "playful",
-            "dialogue": dialogue,
+            "dialogue": (
+                f"{greeting_prefix}Brain-break riddle: What has keys but opens no locks? "
+                f"A keyboard!{topic_hint}"
+            ),
             "keyframes": [
                 {
                     "eyes": "thinking",
@@ -181,15 +159,282 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
                     "duration_ms": 600,
                 },
             ],
-        }
+        },
+        {
+            "behavior_id": "beh_mock_surprise_02",
+            "name": "eye_rest_20_20_20",
+            "mood_tag": "calm",
+            "dialogue": (
+                f"{greeting_prefix}20-second eye-rest break! Look at something 20 feet away "
+                f"and roll your shoulders back{topic_fact}."
+            ),
+            "keyframes": [
+                {
+                    "eyes": "focused",
+                    "tilt_deg": -6,
+                    "color": "#38BDF8",
+                    "sound": "chime",
+                    "duration_ms": 600,
+                },
+                {
+                    "eyes": "happy",
+                    "tilt_deg": 6,
+                    "color": "#34D399",
+                    "sound": "none",
+                    "duration_ms": 700,
+                },
+            ],
+        },
+        {
+            "behavior_id": "beh_mock_surprise_03",
+            "name": "science_fun_fact_octopuses",
+            "mood_tag": "excited",
+            "dialogue": (
+                f"{greeting_prefix}Fun science fact: Octopuses have three hearts and blue blood! "
+                "Imagine managing three study tabs at once!"
+            ),
+            "keyframes": [
+                {
+                    "eyes": "curious",
+                    "tilt_deg": 10,
+                    "color": "#F59E0B",
+                    "sound": "chirp",
+                    "duration_ms": 450,
+                },
+                {
+                    "eyes": "excited",
+                    "tilt_deg": -8,
+                    "color": "#EC4899",
+                    "sound": "fanfare",
+                    "duration_ms": 650,
+                },
+            ],
+        },
+        {
+            "behavior_id": "beh_mock_surprise_04",
+            "name": "math_riddle_zero",
+            "mood_tag": "playful",
+            "dialogue": (
+                f"{greeting_prefix}Quick math riddle: Why was the zero so calm? "
+                f"Because it had nothing to lose!{topic_hint}"
+            ),
+            "keyframes": [
+                {
+                    "eyes": "curious",
+                    "tilt_deg": -10,
+                    "color": "#60A5FA",
+                    "sound": "boop",
+                    "duration_ms": 450,
+                },
+                {
+                    "eyes": "wink",
+                    "tilt_deg": 8,
+                    "color": "#A78BFA",
+                    "sound": "chirp",
+                    "duration_ms": 550,
+                },
+            ],
+        },
+        {
+            "behavior_id": "beh_mock_surprise_05",
+            "name": "desk_stretch_microbreak",
+            "mood_tag": "encouraging",
+            "dialogue": (
+                f"{greeting_prefix}20-second desk stretch! Reach both arms up high, "
+                "take one slow breath in, and let your neck relax."
+            ),
+            "keyframes": [
+                {
+                    "eyes": "happy",
+                    "tilt_deg": -12,
+                    "color": "#34D399",
+                    "sound": "chime",
+                    "duration_ms": 650,
+                },
+                {
+                    "eyes": "neutral",
+                    "tilt_deg": 0,
+                    "color": "#38BDF8",
+                    "sound": "none",
+                    "duration_ms": 500,
+                },
+            ],
+        },
+        {
+            "behavior_id": "beh_mock_surprise_06",
+            "name": "history_trivia_ada",
+            "mood_tag": "curious",
+            "dialogue": (
+                f"{greeting_prefix}History spark: Ada Lovelace wrote the first published computer "
+                "algorithm in 1843—over a century before modern laptops!"
+            ),
+            "keyframes": [
+                {
+                    "eyes": "thinking",
+                    "tilt_deg": 8,
+                    "color": "#8B5CF6",
+                    "sound": "boop",
+                    "duration_ms": 500,
+                },
+                {
+                    "eyes": "excited",
+                    "tilt_deg": -6,
+                    "color": "#38BDF8",
+                    "sound": "chime",
+                    "duration_ms": 600,
+                },
+            ],
+        },
+        {
+            "behavior_id": "beh_mock_surprise_07",
+            "name": "riddle_echo",
+            "mood_tag": "playful",
+            "dialogue": (
+                f"{greeting_prefix}Mini riddle: I speak without a mouth and hear without ears, "
+                "and come alive with wind. What am I? An echo!"
+            ),
+            "keyframes": [
+                {
+                    "eyes": "curious",
+                    "tilt_deg": -9,
+                    "color": "#F472B6",
+                    "sound": "chirp",
+                    "duration_ms": 500,
+                },
+                {
+                    "eyes": "happy",
+                    "tilt_deg": 9,
+                    "color": "#F59E0B",
+                    "sound": "boop",
+                    "duration_ms": 550,
+                },
+            ],
+        },
+        {
+            "behavior_id": "beh_mock_surprise_08",
+            "name": "space_fact_venus",
+            "mood_tag": "excited",
+            "dialogue": (
+                f"{greeting_prefix}Cosmic fact: A single day on Venus is longer than its "
+                "entire year! Good news—our study sprints are much shorter!"
+            ),
+            "keyframes": [
+                {
+                    "eyes": "excited",
+                    "tilt_deg": 12,
+                    "color": "#38BDF8",
+                    "sound": "fanfare",
+                    "duration_ms": 600,
+                },
+                {
+                    "eyes": "wink",
+                    "tilt_deg": -4,
+                    "color": "#34D399",
+                    "sound": "none",
+                    "duration_ms": 500,
+                },
+            ],
+        },
+    ]
+
+
+def _pick_rotating_surprise(
+    context: dict[str, Any],
+    greeting_prefix: str,
+    topic_label: str,
+) -> dict[str, Any]:
+    global _SURPRISE_COUNTER
+    pool = _build_surprise_pool(greeting_prefix, topic_label)
+    raw_recent = context.get("recent_surprises") or []
+    recent_ids = {str(item).strip() for item in raw_recent if str(item).strip()}
+    rotation_idx = context.get("rotation_index")
+
+    if isinstance(rotation_idx, int):
+        start = rotation_idx % len(pool)
+    else:
+        with _SURPRISE_LOCK:
+            start = _SURPRISE_COUNTER % len(pool)
+            _SURPRISE_COUNTER += 1
+
+    chosen = pool[start]
+    for offset in range(len(pool)):
+        candidate = pool[(start + offset) % len(pool)]
+        if candidate["behavior_id"] not in recent_ids and candidate["name"] not in recent_ids:
+            chosen = candidate
+            break
+
+    return {
+        "behavior_id": chosen["behavior_id"],
+        "name": chosen["name"],
+        "version": "1.0",
+        "trigger": {"type": "surprise_me", "condition": "surprise_button"},
+        "mood_tag": chosen["mood_tag"],
+        "dialogue": chosen["dialogue"],
+        "keyframes": chosen["keyframes"],
+    }
+
+
+def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
+    """Generate a deterministic, memory- and feedback-aware BehaviorJSON dict."""
+    intent = str(context.get("intent", "")).strip()
+    trigger_type = str(context.get("trigger_type", "user_chat"))
+    study_mode = str(context.get("study_mode", "")).strip().lower()
+    personality = context.get("personality", {})
+    mood = str(personality.get("mood", "curious")) if isinstance(personality, dict) else "curious"
+    memories = context.get("memories", [])
+    tester_feedback = context.get("tester_feedback")
+
+    student_name = ""
+    subject = ""
+    weak_topic = ""
+    exam_goal = ""
+    grade_or_level = ""
+    explanation_style = ""
+    game_note = ""
+    if isinstance(memories, list):
+        for item in memories:
+            if not isinstance(item, dict):
+                continue
+            category = str(item.get("category", "")).lower()
+            key = str(item.get("key", "")).lower()
+            val = str(item.get("value", "")).strip()
+            if not val:
+                continue
+            if key == "name" and not student_name:
+                student_name = val
+            elif key in {"grade", "level"} and not grade_or_level:
+                grade_or_level = val
+            elif key == "explanation_style" and not explanation_style:
+                explanation_style = val
+            elif key == "weak_topic" and not weak_topic:
+                weak_topic = val
+            elif category == "subject" and not subject:
+                subject = val
+            elif category == "goal" and not exam_goal:
+                exam_goal = val
+            elif category == "game_result" and not game_note:
+                game_note = val
+
+    greeting_prefix = f"Hey {student_name}! " if student_name else ""
+    topic_label = weak_topic or subject
+
+    if trigger_type == "surprise_me":
+        return _pick_rotating_surprise(context, greeting_prefix, topic_label)
 
     if trigger_type == "proactive_memory":
-        if student_name or subject or game_note:
+        if student_name or subject or weak_topic or exam_goal or game_note:
             parts: list[str] = [f"Welcome back, {student_name or 'friend'}!"]
             if game_note:
                 parts.append(f"Last Simon Says: {game_note}—want a rematch?")
-            if subject:
-                parts.append(f"Ready to continue {subject}?")
+            if weak_topic:
+                parts.append(f"Want a quick 60-second recall quiz on {weak_topic} to lock it in?")
+            if subject and subject.lower() != weak_topic.lower():
+                quiz_tail = "" if weak_topic else " Ready for a quick 60-second recall quiz?"
+                parts.append(f"Ready to continue {subject}?{quiz_tail}")
+            elif exam_goal and not weak_topic and not subject:
+                parts.append(f"Your {exam_goal} is coming up—want a 60-second recall quiz?")
+            elif exam_goal:
+                parts.append(f"(Keeping your {exam_goal} in mind!)")
             dialogue = " ".join(parts)
         else:
             dialogue = "Hi there! I'm REVA, your study buddy—what are we tackling today?"
@@ -241,6 +486,49 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
                     "color": "#34D399",
                     "sound": "none",
                     "duration_ms": 550,
+                },
+            ],
+        }
+
+    if study_mode == "socratic" and trigger_type == "user_chat":
+        focus_topic = topic_label or "this concept"
+        level_note = f" (keeping it {grade_or_level}-friendly)" if grade_or_level else ""
+        style_note = f" using {explanation_style}" if explanation_style else ""
+        dialogue = (
+            f"{greeting_prefix}Let's unpack {focus_topic} step by step{level_note}{style_note}:\n"
+            "1. Start with the core intuition—what is the main input and what changes?\n"
+            "2. Trace one tiny concrete example before memorizing any formula.\n"
+            "3. Spot the boundary case so nothing catches you off guard.\n"
+            "Want to try a 1-line practice check-in before moving on?"
+        )
+        return {
+            "behavior_id": "beh_mock_socratic_01",
+            "name": "socratic_study_tutor",
+            "version": "1.0",
+            "trigger": {"type": trigger_type, "condition": "study_mode:socratic"},
+            "mood_tag": "encouraging",
+            "dialogue": dialogue,
+            "keyframes": [
+                {
+                    "eyes": "thinking",
+                    "tilt_deg": -6,
+                    "color": "#38BDF8",
+                    "sound": "chime",
+                    "duration_ms": 500,
+                },
+                {
+                    "eyes": "curious",
+                    "tilt_deg": 6,
+                    "color": "#A78BFA",
+                    "sound": "none",
+                    "duration_ms": 600,
+                },
+                {
+                    "eyes": "happy",
+                    "tilt_deg": 0,
+                    "color": "#34D399",
+                    "sound": "boop",
+                    "duration_ms": 500,
                 },
             ],
         }
@@ -367,6 +655,23 @@ def _default_mock_memory_extract(context: dict[str, Any]) -> dict[str, Any]:
                 "key": "exam_date",
                 "value": exam_match.group(0).strip(),
                 "confidence": 0.85,
+            }
+        )
+
+    weak_match = re.search(
+        r"\b(?:stuck\s+on|don't\s+get|do\s+not\s+get|confused\s+about|struggling\s+with|"
+        r"keep\s+forgetting|trouble\s+with|hard\s+time\s+with)\s+([A-Za-z0-9 &+\-']{2,50}?)"
+        r"(?:\s+(?:right\s+now|tonight|today|still)\b|[.,!?]|$)",
+        user_msg,
+        re.IGNORECASE,
+    )
+    if weak_match:
+        upserts.append(
+            {
+                "category": "subject",
+                "key": "weak_topic",
+                "value": weak_match.group(1).strip(),
+                "confidence": 0.92,
             }
         )
 

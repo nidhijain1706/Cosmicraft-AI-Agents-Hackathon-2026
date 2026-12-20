@@ -75,11 +75,47 @@ def _normalize_trigger_type(trigger_type: TriggerType | str) -> TriggerType:
         return TriggerType.USER_CHAT
 
 
-def _build_system_prompt(trigger: TriggerType) -> str:
+_STUDY_INTENT_MARKERS = (
+    "explain",
+    "what is",
+    "what are",
+    "how does",
+    "how do",
+    "why does",
+    "why is",
+    "teach me",
+    "help me understand",
+    "stuck on",
+    "don't get",
+    "do not get",
+    "derive",
+    "solve",
+    "example of",
+    "quiz me",
+)
+
+
+def _is_socratic_study_mode(study_mode: str | bool | None, intent: str) -> bool:
+    """Resolve whether Socratic study tutoring should be enabled for this turn."""
+    if isinstance(study_mode, bool):
+        return study_mode
+    if isinstance(study_mode, str):
+        normalized = study_mode.strip().lower()
+        if normalized in {"socratic", "study", "tutor", "true", "on"}:
+            return True
+        if normalized in {"concise", "false", "off"}:
+            return False
+    lowered = intent.lower()
+    return any(marker in lowered for marker in _STUDY_INTENT_MARKERS)
+
+
+def _build_system_prompt(trigger: TriggerType, *, socratic: bool = False) -> str:
     parts = [
         _load_prompt("personality_system.md"),
         _load_prompt("author_system.md"),
     ]
+    if socratic and trigger == TriggerType.USER_CHAT:
+        parts.append(_load_prompt("study_tutor.md"))
     if trigger == TriggerType.SURPRISE_ME:
         parts.append(_load_prompt("surprise_me.md"))
     return "\n\n---\n\n".join(parts)
@@ -93,22 +129,29 @@ def draft_behavior(
     trigger_type: TriggerType | str = TriggerType.USER_CHAT,
     llm_client: LLMClient | None = None,
     recent_turns: list[Any] | None = None,
+    study_mode: str | bool | None = None,
+    extra_context: dict[str, Any] | None = None,
 ) -> BehaviorJSON:
     """Generate a candidate BehaviorJSON from intent, personality, memories, and feedback."""
     client = llm_client or LLMClient()
     resolved_trigger = _normalize_trigger_type(trigger_type)
     feedback_list = _normalize_feedback(tester_feedback)
+    socratic = resolved_trigger == TriggerType.USER_CHAT and _is_socratic_study_mode(
+        study_mode, intent
+    )
 
     memory_dicts = [{"category": m.category, "key": m.key, "value": m.value} for m in memories]
     personality_dict = personality.model_dump(mode="json")
 
-    system_prompt = _build_system_prompt(resolved_trigger)
+    system_prompt = _build_system_prompt(resolved_trigger, socratic=socratic)
     user_payload: dict[str, Any] = {
         "intent": intent,
         "trigger_type": resolved_trigger.value,
         "personality": personality_dict,
         "memories": memory_dicts,
     }
+    if resolved_trigger == TriggerType.USER_CHAT:
+        user_payload["study_mode"] = "socratic" if socratic else "concise"
     history = _normalize_history(recent_turns)
     if history:
         user_payload["recent_turns"] = history
@@ -119,19 +162,25 @@ def draft_behavior(
             "while preserving the student-friendly dialogue and intent."
         )
 
+    call_context: dict[str, Any] = {
+        "intent": intent,
+        "trigger_type": resolved_trigger.value,
+        "personality": personality_dict,
+        "memories": memory_dicts,
+        "tester_feedback": feedback_list or None,
+        "recent_turns": history or None,
+    }
+    if resolved_trigger == TriggerType.USER_CHAT:
+        call_context["study_mode"] = "socratic" if socratic else "concise"
+    if extra_context:
+        call_context.update(extra_context)
+
     try:
         raw = client.generate_json(
             system_prompt=system_prompt,
             user_prompt=json.dumps(user_payload, ensure_ascii=False),
             task="author",
-            context={
-                "intent": intent,
-                "trigger_type": resolved_trigger.value,
-                "personality": personality_dict,
-                "memories": memory_dicts,
-                "tester_feedback": feedback_list or None,
-                "recent_turns": history or None,
-            },
+            context=call_context,
             fallback_on_error=False,
         )
     except Exception as exc:
@@ -170,6 +219,8 @@ class AuthorAgent:
         tester_feedback: list[str] | str | None = None,
         trigger_type: TriggerType | str = TriggerType.USER_CHAT,
         recent_turns: list[Any] | None = None,
+        study_mode: str | bool | None = None,
+        extra_context: dict[str, Any] | None = None,
     ) -> BehaviorJSON:
         """Draft a BehaviorJSON payload for the given turn."""
         return draft_behavior(
@@ -180,4 +231,6 @@ class AuthorAgent:
             trigger_type=trigger_type,
             llm_client=self.llm_client,
             recent_turns=recent_turns,
+            study_mode=study_mode,
+            extra_context=extra_context,
         )
