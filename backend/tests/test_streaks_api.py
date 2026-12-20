@@ -21,6 +21,8 @@ def temp_db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("SQLITE_DB_PATH", str(db_file))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     monkeypatch.delenv("REVA_ALLOW_DEMO_FAST_COINS", raising=False)
+    # Most tests here pin fixed calendar dates; the default skew guard is tested separately.
+    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "off")
     return db_file
 
 
@@ -452,3 +454,47 @@ def test_optional_local_date_skew_guard_rejects_far_dates(
         },
     )
     assert ok.status_code == 200
+
+
+def test_default_skew_guard_blocks_future_date_that_would_freeze_streak(
+    api_client: TestClient,
+    temp_db_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """By default a far-future local_date is rejected, so real days keep growing the streak."""
+    monkeypatch.delenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", raising=False)
+    sid = "skew_default"
+    today = datetime.now(UTC).date()
+    far_future = (today + timedelta(days=1000)).isoformat()
+
+    started = api_client.post("/v1/focus/start", json={"session_id": sid, "duration_sec": 60})
+    rejected = api_client.post(
+        "/v1/focus/complete",
+        json={
+            "session_id": sid,
+            "focus_id": started.json()["focus_id"],
+            "completed": True,
+            "local_date": far_future,
+        },
+    )
+    assert rejected.status_code == 422
+    assert (
+        api_client.get(
+            "/v1/streaks", params={"session_id": sid, "local_date": far_future}
+        ).status_code
+        == 422
+    )
+
+    day1 = _run_active_sprint(
+        api_client, temp_db_path, session_id=sid, minutes=60, local_date=today.isoformat()
+    )
+    day2 = _run_active_sprint(
+        api_client,
+        temp_db_path,
+        session_id=sid,
+        minutes=60,
+        local_date=(today + timedelta(days=1)).isoformat(),
+    )
+    assert day1["reward_summary"]["streak"] == 1
+    assert day2["reward_summary"]["streak"] == 2
+    assert day2["reward_summary"]["today_minutes"] == 60

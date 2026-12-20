@@ -141,7 +141,8 @@ class ActivitiesRepository:
                     duration_sec=int(row["duration_sec"]),
                     elapsed_sec=elapsed_sec,
                 )
-                assert resolved_date is not None
+                if resolved_date is None:  # completed=True always resolves a date above
+                    raise RuntimeError("local date was not resolved for a completed sprint")
                 reward_summary = record_study_progress_on_conn(
                     conn,
                     session_id=session_id,

@@ -65,6 +65,7 @@ COINS_PER_25M: int = 20
 COMEBACK_BONUS_COINS: int = 15
 REST_DAY_WINDOW_DAYS: int = 7
 ELAPSED_GRACE_SECONDS: int = 5
+DEFAULT_MAX_LOCAL_DATE_SKEW_DAYS: int = 2
 
 STREAK_MILESTONES: tuple[MilestoneRule, ...] = (
     MilestoneRule(days=3, bonus_coins=50),
@@ -234,8 +235,16 @@ def get_coins_per_25m() -> int:
 
 
 def get_max_local_date_skew_days() -> int | None:
-    """Optional max allowed |local_date - utc_today| in days (None disables limit)."""
-    raw = os.getenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "").strip()
+    """Return the max allowed |local_date - utc_today| in days, or None when disabled.
+
+    On by default: one far-future local_date would otherwise become the stored "today" and
+    freeze the student's streak, because later (real) dates then look like the past.
+    Real timezones are within ~14h of UTC, so 2 days never blocks a genuine student.
+    Set REVA_MAX_LOCAL_DATE_SKEW_DAYS=off to disable (e.g. tests pinned to fixed dates).
+    """
+    raw = os.getenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "").strip().lower()
+    if raw in {"off", "none", "disabled"}:
+        return None
     if raw:
         try:
             parsed = int(raw)
@@ -243,7 +252,7 @@ def get_max_local_date_skew_days() -> int | None:
                 return parsed
         except ValueError:
             pass
-    return None
+    return DEFAULT_MAX_LOCAL_DATE_SKEW_DAYS
 
 
 def calculate_sprint_rewards(
