@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { ChatPanel } from "@/components/ChatPanel";
 import { FocusAndGamesPanel } from "@/components/FocusAndGamesPanel";
 import { MemoryDashboard } from "@/components/MemoryDashboard";
 import { StudioPanel } from "@/components/StudioPanel";
+import { WorkspaceNavContext } from "@/components/layout/workspaceNav";
 
 /**
  * Right pane of the split layout (PRD FR-01): tabs for Chat, REVA Studio,
@@ -56,6 +57,15 @@ export function WorkspaceTabs() {
     tabRefs.current[wrapped]?.focus();
   }
 
+  // For panels: the control that asked is about to be hidden, so focus moves
+  // to the newly selected tab instead of falling back to <body>.
+  const openTab = useCallback((id: WorkspaceTabId) => {
+    const index = WORKSPACE_TABS.findIndex((tab) => tab.id === id);
+    if (index === -1) return;
+    setActiveTab(id);
+    tabRefs.current[index]?.focus();
+  }, []);
+
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     switch (event.key) {
       case "ArrowRight":
@@ -77,54 +87,56 @@ export function WorkspaceTabs() {
   }
 
   return (
-    <section aria-label="REVA workspace" className="flex min-h-0 flex-1 flex-col">
-      <div
-        role="tablist"
-        aria-label="Workspace sections"
-        className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-800 px-2 [scrollbar-width:none] sm:px-4"
-      >
-        {WORKSPACE_TABS.map((tab, index) => {
-          const selected = tab.id === activeTab;
-          return (
-            <button
-              key={tab.id}
-              ref={(node) => {
-                tabRefs.current[index] = node;
-              }}
-              type="button"
-              role="tab"
-              id={tabId(tab.id)}
-              aria-selected={selected}
-              aria-controls={panelId(tab.id)}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => setActiveTab(tab.id)}
-              onKeyDown={(event) => handleKeyDown(event, index)}
-              className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-400 ${
-                selected
-                  ? "border-sky-400 text-sky-300"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {WORKSPACE_TABS.map((tab) => (
+    <WorkspaceNavContext.Provider value={openTab}>
+      <section aria-label="REVA workspace" className="flex min-h-0 flex-1 flex-col">
         <div
-          key={tab.id}
-          role="tabpanel"
-          id={panelId(tab.id)}
-          aria-labelledby={tabId(tab.id)}
-          hidden={tab.id !== activeTab}
-          tabIndex={0}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-400 sm:p-6"
+          role="tablist"
+          aria-label="Workspace sections"
+          className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-800 px-2 [scrollbar-width:none] sm:px-4"
         >
-          <TabContent id={tab.id} />
+          {WORKSPACE_TABS.map((tab, index) => {
+            const selected = tab.id === activeTab;
+            return (
+              <button
+                key={tab.id}
+                ref={(node) => {
+                  tabRefs.current[index] = node;
+                }}
+                type="button"
+                role="tab"
+                id={tabId(tab.id)}
+                aria-selected={selected}
+                aria-controls={panelId(tab.id)}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(event) => handleKeyDown(event, index)}
+                className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-400 ${
+                  selected
+                    ? "border-sky-400 text-sky-300"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
-      ))}
-    </section>
+
+        {WORKSPACE_TABS.map((tab) => (
+          <div
+            key={tab.id}
+            role="tabpanel"
+            id={panelId(tab.id)}
+            aria-labelledby={tabId(tab.id)}
+            hidden={tab.id !== activeTab}
+            tabIndex={0}
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-400 sm:p-6"
+          >
+            <TabContent id={tab.id} />
+          </div>
+        ))}
+      </section>
+    </WorkspaceNavContext.Provider>
   );
 }
 

@@ -157,8 +157,23 @@ export interface ChatRequest {
   message: string;
   /** Explicit mood pill/slider value, e.g. `"tired"`. */
   mood?: string | null;
-  /** Extra client metadata, e.g. `{ time_of_day: "night", active_tab: "chat" }`. */
-  context?: Record<string, unknown>;
+  /** Extra client metadata, e.g. `{ time_of_day: "night", active_tab: "chat", study_mode: "socratic" }`. */
+  context?: ChatContext;
+}
+
+/**
+ * Tutoring style for a chat turn. `"socratic"` asks for bite-sized, level-aware
+ * explanations ending in a check-in question; `"concise"` (or omitted) keeps
+ * REVA's usual 1-3 sentence replies.
+ */
+export type StudyMode = "socratic" | "concise";
+
+/** `ChatRequest.context`. Unknown keys are allowed and ignored by the server. */
+export interface ChatContext {
+  time_of_day?: string | null;
+  active_tab?: string | null;
+  study_mode?: StudyMode | null;
+  [key: string]: unknown;
 }
 
 /** Response of `POST /v1/chat`. */
@@ -305,6 +320,24 @@ export interface MemoryResetResponse {
   deleted_count: number;
 }
 
+/** One persisted chat turn, as returned by `GET /v1/turns`. */
+export interface ConversationTurn {
+  id: string;
+  session_id: string;
+  /** `"user"` or `"assistant"`. */
+  role: string;
+  content: string;
+  mood: string | null;
+  /** ISO-8601 timestamp. */
+  created_at: string;
+}
+
+/** Response of `GET /v1/turns`: the latest turns, oldest first. */
+export interface TurnsListResponse {
+  session_id: string;
+  turns: ConversationTurn[];
+}
+
 // ---------------------------------------------------------------------------
 // 5. Focus Mode & Simon Says endpoints
 // ---------------------------------------------------------------------------
@@ -339,6 +372,25 @@ export interface FocusCompleteResponse {
   focus_id: string;
   status: string;
   completed_sprints_total: number;
+  memory_updates: MemoryFact[];
+}
+
+/** Request body for `POST /v1/focus/checkin` (post-sprint goal check-in). */
+export interface FocusCheckinRequest {
+  session_id: string;
+  focus_id: string;
+  /** Max 120 chars; omitted or blank falls back to the sprint's stored topic. */
+  topic?: string | null;
+  achieved: boolean;
+}
+
+/**
+ * Response of `POST /v1/focus/checkin`. `memory_updates` holds
+ * `last_completed_goal` (achieved) or `weak_topic` (not achieved, with a topic).
+ */
+export interface FocusCheckinResponse {
+  focus_id: string;
+  achieved: boolean;
   memory_updates: MemoryFact[];
 }
 

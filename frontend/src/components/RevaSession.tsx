@@ -9,7 +9,9 @@
  * - the single behavior player (every new behavior plays automatically);
  * - the chat transcript and the turn in flight;
  * - the selected mood, sent with every chat and Surprise Me request;
- * - the proactive greeting on load (PRD FR-15);
+ * - the proactive greeting on load (PRD FR-15), shown below the stored chat
+ *   history (`GET /v1/turns`) so the conversation survives a page reload;
+ * - Study Mode, which asks the agents for Socratic tutoring replies;
  * - optional voice I/O (PRD FR-16);
  * - a "resting pose" the robot holds between behaviors (Focus Mode's
  *   `focused` eyes, Simon Says flashes) and a memory-changed signal the
@@ -31,7 +33,14 @@ import {
   type ReactNode,
 } from "react";
 
-import { ApiError, getProactiveGreeting, streamChat, triggerSurprise } from "@/lib/api";
+import {
+  ApiError,
+  DEFAULT_TURNS_LIMIT,
+  getConversationTurns,
+  getProactiveGreeting,
+  streamChat,
+  triggerSurprise,
+} from "@/lib/api";
 import { useBehaviorPlayer, type RobotPose } from "@/lib/keyframePlayer";
 import { soundSynth } from "@/lib/soundSynth";
 import { timeOfDayFor } from "@/lib/timeOfDay";
@@ -40,6 +49,9 @@ import {
   DEFAULT_SESSION_ID,
   type AgentTraceStep,
   type BehaviorJSON,
+  type ChatContext,
+  type ConversationTurn,
+  type MemoryFact,
   type ValidationStatus,
 } from "@/types/reva";
 
@@ -56,8 +68,11 @@ export type Mood = (typeof MOODS)[number]["value"];
 export interface ChatMessage {
   id: string;
   role: "user" | "reva";
-  /** What started this message. */
-  kind: "chat" | "greeting" | "surprise";
+  /**
+   * What started this message. `"history"` is a turn from an earlier visit,
+   * loaded from `GET /v1/turns`.
+   */
+  kind: "chat" | "greeting" | "surprise" | "history";
   /** REVA's reply text; empty while still pending. */
   text: string;
   status: "pending" | "done" | "error";
@@ -65,6 +80,27 @@ export interface ChatMessage {
   validation?: ValidationStatus;
   /** Agent progress streamed for this turn, in arrival order. */
   steps?: AgentTraceStep[];
+  /** A chat reply requested in Socratic Study Mode. */
+  socratic?: boolean;
+  /** Greeting only: the study topic it refers to (`weak_topic`, else `current_subject`). */
+  topic?: string;
+}
+
+/** Memory keys a greeting's quick-reply chips can name, most useful first. */
+const STUDY_TOPIC_KEYS = ["weak_topic", "current_subject"] as const;
+
+/** The study topic a greeting referenced, if any. */
+export function greetingTopic(memories: readonly MemoryFact[] | null | undefined): string | undefined {
+  for (const key of STUDY_TOPIC_KEYS) {
+    const value = memories?.find((memory) => memory.key === key)?.value.trim();
+    if (value) return value;
+  }
+  return undefined;
+}
+
+export interface SendMessageOptions {
+  /** Override Study Mode for this one message (quick-reply chips use `true`). */
+  studyMode?: boolean;
 }
 
 /** What is in flight: one chat turn or one Surprise Me at a time. */
@@ -77,7 +113,15 @@ export interface RevaSessionValue {
   mood: Mood | null;
   setMood: (mood: Mood | null) => void;
   /** Stream one chat turn. Ignored while another turn is in flight. */
-  sendMessage: (text: string) => Promise<void>;
+  sendMessage: (text: string, options?: SendMessageOptions) => Promise<void>;
+  /** Socratic Study Mode: chat turns send `context.study_mode: "socratic"`. */
+  studyMode: boolean;
+  setStudyMode: (on: boolean) => void;
+  /**
+   * Empty the transcript (after "Reset All"): drops the greeting, loaded
+   * history and any turn in flight.
+   */
+  clearTranscript: () => void;
   /** Ask the agents for a surprise. Ignored while another turn is in flight. */
   surprise: () => Promise<void>;
   speech: WebSpeech;
@@ -124,6 +168,17 @@ const OFFLINE_GREETING =
   "Say hi once the backend is running.";
 const SERVER_ERROR_REPLY = "Something went wrong on my side. Please try again.";
 
+/** Turn a stored turn into a transcript message. */
+export function historyMessage(turn: ConversationTurn): ChatMessage {
+  return {
+    id: `history-${turn.id}`,
+    role: turn.role === "user" ? "user" : "reva",
+    kind: "history",
+    text: turn.content,
+    status: "done",
+  };
+}
+
 /** Friendly text for a failed request. Never throws. */
 export function describeRequestError(error: unknown): string {
   if (!(error instanceof ApiError) || error.status === 0) return OFFLINE_REPLY;
@@ -151,6 +206,7 @@ export function RevaSessionProvider({
   ]);
   const [busy, setBusy] = useState<BusyState>(null);
   const [mood, setMood] = useState<Mood | null>(null);
+  const [studyMode, setStudyMode] = useState(false);
   const [voiceReplies, setVoiceRepliesState] = useState(false);
   const [latestBehavior, setLatestBehavior] = useState<BehaviorJSON | null>(null);
   const [restingPose, setRestingPose] = useState<RobotPose | null>(null);
@@ -177,6 +233,7 @@ export function RevaSessionProvider({
   const { speak, cancelSpeech } = speech;
 
   const greetingRef = useRef<AbortController | null>(null);
+  const historyRef = useRef<AbortController | null>(null);
   const turnRef = useRef<AbortController | null>(null);
   // Read when a reply lands, so toggling Voice mid-turn applies to that reply.
   const voiceRepliesRef = useRef(false);
@@ -226,7 +283,7 @@ export function RevaSessionProvider({
   }, []);
 
   type GreetingResult =
-    | { ok: true; dialogue: string; validation: ValidationStatus; behavior: BehaviorJSON }
+    | { ok: true; dialogue: string; validation: ValidationStatus; behavior: BehaviorJSON; topic?: string }
     | { ok: false };
   const onGreeting = useEffectEvent(
     (result: GreetingResult) => {
@@ -239,6 +296,7 @@ export function RevaSessionProvider({
         status: "done",
         text: result.dialogue,
         validation: result.validation,
+        topic: result.topic,
       }));
       perform(result.behavior, result.dialogue);
     },
@@ -257,6 +315,7 @@ export function RevaSessionProvider({
           dialogue: response.dialogue || response.behavior.dialogue,
           validation: response.validation_status,
           behavior: response.behavior,
+          topic: greetingTopic(response.referenced_memories),
         });
       })
       .catch(() => {
@@ -268,6 +327,31 @@ export function RevaSessionProvider({
     return () => {
       controller.abort();
       if (greetingRef.current === controller) greetingRef.current = null;
+    };
+  }, [sessionId]);
+
+  const onHistory = useEffectEvent((turns: ConversationTurn[]) => {
+    const history = turns.filter((turn) => turn.content.trim()).map(historyMessage);
+    if (history.length === 0) return;
+    // Older turns go above everything, including anything typed while they loaded.
+    setMessages((all) => [...history, ...all.filter((message) => message.kind !== "history")]);
+  });
+
+  // Stored history on load. It is optional: offline, the greeting explains.
+  useEffect(() => {
+    const controller = new AbortController();
+    historyRef.current = controller;
+    getConversationTurns(sessionId, DEFAULT_TURNS_LIMIT, controller.signal)
+      .then((response) => {
+        if (!controller.signal.aborted) onHistory(response.turns ?? []);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (historyRef.current === controller) historyRef.current = null;
+      });
+    return () => {
+      controller.abort();
+      if (historyRef.current === controller) historyRef.current = null;
     };
   }, [sessionId]);
 
@@ -294,18 +378,23 @@ export function RevaSessionProvider({
   }, []);
 
   const sendMessage = useCallback(
-    async (text: string) => {
+    async (text: string, options?: SendMessageOptions) => {
       const message = text.trim();
       if (!message) return;
       const controller = beginTurn("chat");
       if (!controller) return;
 
+      const socratic = options?.studyMode ?? studyMode;
       const replyId = newMessageId("reva");
       setMessages((all) => [
         ...all,
         { id: newMessageId("user"), role: "user", kind: "chat", text: message, status: "done" },
-        { id: replyId, role: "reva", kind: "chat", text: "", status: "pending", steps: [] },
+        { id: replyId, role: "reva", kind: "chat", text: "", status: "pending", steps: [], socratic },
       ]);
+
+      // Concise mode omits `study_mode`, exactly like clients from before it existed.
+      const context: ChatContext = { time_of_day: timeOfDayFor(), active_tab: "chat" };
+      if (socratic) context.study_mode = "socratic";
 
       try {
         const stream = streamChat(
@@ -313,7 +402,7 @@ export function RevaSessionProvider({
             session_id: sessionId,
             message,
             mood,
-            context: { time_of_day: timeOfDayFor(), active_tab: "chat" },
+            context,
           },
           controller.signal,
         );
@@ -356,7 +445,7 @@ export function RevaSessionProvider({
         endTurn(controller);
       }
     },
-    [beginTurn, endTurn, mood, notifyMemoryChanged, perform, sessionId, updateMessage],
+    [beginTurn, endTurn, mood, notifyMemoryChanged, perform, sessionId, studyMode, updateMessage],
   );
 
   const surprise = useCallback(async () => {
@@ -388,6 +477,15 @@ export function RevaSessionProvider({
     }
   }, [beginTurn, endTurn, mood, perform, sessionId, updateMessage]);
 
+  const clearTranscript = useCallback(() => {
+    historyRef.current?.abort();
+    historyRef.current = null;
+    cancelGreeting();
+    // Its finally block frees the turn slot.
+    turnRef.current?.abort();
+    setMessages([]);
+  }, [cancelGreeting]);
+
   const session = useMemo<RevaSessionValue>(
     () => ({
       sessionId,
@@ -396,6 +494,9 @@ export function RevaSessionProvider({
       mood,
       setMood,
       sendMessage,
+      studyMode,
+      setStudyMode,
+      clearTranscript,
       surprise,
       speech,
       voiceReplies,
@@ -413,6 +514,8 @@ export function RevaSessionProvider({
       busy,
       mood,
       sendMessage,
+      studyMode,
+      clearTranscript,
       surprise,
       speech,
       voiceReplies,

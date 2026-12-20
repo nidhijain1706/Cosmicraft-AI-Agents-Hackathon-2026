@@ -13,6 +13,8 @@ import {
   type ChatStreamEvent,
   type ChatStreamEventName,
   type ChatTurnResponse,
+  type FocusCheckinRequest,
+  type FocusCheckinResponse,
   type FocusCompleteRequest,
   type FocusCompleteResponse,
   type FocusStartRequest,
@@ -31,6 +33,7 @@ import {
   type StudioGenerateResponse,
   type SurpriseRequest,
   type SurpriseResponse,
+  type TurnsListResponse,
 } from "@/types/reva";
 
 export const DEFAULT_API_BASE_URL = "http://localhost:8000";
@@ -252,11 +255,36 @@ export const resetMemories = (sessionId: string, signal?: AbortSignal) =>
     signal,
   });
 
+/** Default and maximum `limit` for `GET /v1/turns` (the server accepts 1-100). */
+export const DEFAULT_TURNS_LIMIT = 30;
+export const MAX_TURNS_LIMIT = 100;
+
+/**
+ * Persisted chat history for a session, oldest first, so the transcript
+ * survives a page reload. `limit` is clamped to the server's [1, 100] range.
+ */
+export const getConversationTurns = (
+  sessionId = DEFAULT_SESSION_ID,
+  limit = DEFAULT_TURNS_LIMIT,
+  signal?: AbortSignal,
+) =>
+  apiFetch<TurnsListResponse>("/v1/turns", {
+    query: {
+      session_id: sessionId,
+      limit: Number.isFinite(limit) ? Math.min(MAX_TURNS_LIMIT, Math.max(1, Math.floor(limit))) : DEFAULT_TURNS_LIMIT,
+    },
+    signal,
+  });
+
 export const startFocus = (request: FocusStartRequest, signal?: AbortSignal) =>
   apiFetch<FocusStartResponse>("/v1/focus/start", { method: "POST", body: request, signal });
 
 export const completeFocus = (request: FocusCompleteRequest, signal?: AbortSignal) =>
   apiFetch<FocusCompleteResponse>("/v1/focus/complete", { method: "POST", body: request, signal });
+
+/** Post-sprint goal check-in. Rejects with `ApiError` 404 if the sprint isn't this session's. */
+export const checkinFocus = (request: FocusCheckinRequest, signal?: AbortSignal) =>
+  apiFetch<FocusCheckinResponse>("/v1/focus/checkin", { method: "POST", body: request, signal });
 
 export const recordSimonResult = (request: SimonResultRequest, signal?: AbortSignal) =>
   apiFetch<SimonResultResponse>("/v1/games/simon/result", { method: "POST", body: request, signal });

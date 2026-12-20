@@ -18,7 +18,12 @@ import type { ProactiveResponse, StudioGenerateResponse } from "@/types/reva";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
-  return { ...actual, getProactiveGreeting: vi.fn(), generateStudioBehavior: vi.fn() };
+  return {
+    ...actual,
+    getProactiveGreeting: vi.fn(),
+    getConversationTurns: vi.fn(() => Promise.resolve({ session_id: "student_default", turns: [] })),
+    generateStudioBehavior: vi.fn(),
+  };
 });
 
 const getProactiveGreeting = vi.mocked(api.getProactiveGreeting);

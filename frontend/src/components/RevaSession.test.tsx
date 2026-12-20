@@ -8,10 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatPanel } from "@/components/ChatPanel";
 import { RobotPane } from "@/components/layout/RobotPane";
+import { QUICK_REPLIES, quickRepliesFor } from "@/components/ChatPanel";
 import {
   RevaSessionProvider,
   describeRequestError,
+  greetingTopic,
   useRevaSession,
+  type ChatMessage,
   type RevaSessionValue,
 } from "@/components/RevaSession";
 import * as api from "@/lib/api";
@@ -25,6 +28,8 @@ import type {
   BehaviorJSON,
   ChatRequest,
   ChatStreamEvent,
+  ConversationTurn,
+  MemoryFact,
   ProactiveResponse,
   SurpriseResponse,
   ValidationStatus,
@@ -35,6 +40,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...actual,
     getProactiveGreeting: vi.fn(),
+    getConversationTurns: vi.fn(() => Promise.resolve({ session_id: "student_default", turns: [] })),
     streamChat: vi.fn(),
     triggerSurprise: vi.fn(),
   };
@@ -43,6 +49,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const getProactiveGreeting = vi.mocked(api.getProactiveGreeting);
 const streamChat = vi.mocked(api.streamChat);
 const triggerSurprise = vi.mocked(api.triggerSurprise);
+const getConversationTurns = vi.mocked(api.getConversationTurns);
 
 // ---------------------------------------------------------------------------
 // Fixtures and helpers
@@ -740,5 +747,247 @@ describe("voice", () => {
     act(() => voice.click());
     expect(voice.getAttribute("aria-pressed")).toBe("false");
     expect(synth.cancel).toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Chat history on reload, Study Mode and quick-reply chips (issue #33)
+// ---------------------------------------------------------------------------
+
+const turn = (id: string, role: string, content: string): ConversationTurn => ({
+  id,
+  session_id: "student_default",
+  role,
+  content,
+  mood: null,
+  created_at: "2026-12-20T10:00:00Z",
+});
+
+const memory = (key: string, value: string): MemoryFact => ({
+  id: `mem_${key}`,
+  session_id: "student_default",
+  category: key === "name" ? "profile" : "subject",
+  key,
+  value,
+  confidence: 0.9,
+  updated_at: "2026-12-20T10:00:00Z",
+});
+
+const sessionProbe: { session?: RevaSessionValue } = {};
+function SessionProbe() {
+  const value = useRevaSession();
+  useEffect(() => {
+    sessionProbe.session = value;
+  });
+  return null;
+}
+
+async function renderWithHistory(
+  turns: Promise<ConversationTurn[]> | ConversationTurn[],
+  greeting: Promise<ProactiveResponse> = Promise.resolve(proactive("Welcome back, Aarav!")),
+) {
+  getConversationTurns.mockImplementationOnce(async () => ({ session_id: "student_default", turns: await turns }));
+  getProactiveGreeting.mockReturnValueOnce(greeting);
+  const view = render(
+    <RevaSessionProvider>
+      <SessionProbe />
+      <RobotPane />
+      <ChatPanel />
+    </RevaSessionProvider>,
+  );
+  await act(async () => {});
+  return view;
+}
+
+const transcript = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-testid="chat-message"]')].map(
+    (el) => `${el.dataset.role}:${el.textContent!.replace(/^(You|REVA): /, "")}`,
+  );
+const chip = (id: string) => byTestId<HTMLButtonElement>(`quick-reply-${id}`);
+
+describe("chat history on reload", () => {
+  it("loads stored turns above the fresh greeting, oldest first", async () => {
+    await renderWithHistory([
+      turn("t1", "user", "What are eigenvalues?"),
+      turn("t2", "assistant", "Directions a matrix only stretches."),
+    ]);
+
+    expect(getConversationTurns).toHaveBeenCalledWith("student_default", 30, expect.any(AbortSignal));
+    expect(transcript()).toEqual([
+      "user:What are eigenvalues?",
+      "reva:Directions a matrix only stretches.",
+      "reva:Welcome back, Aarav!",
+    ]);
+    // A divider separates the earlier conversation from this visit.
+    const divider = byTestId("history-divider")!;
+    expect(divider.getAttribute("role")).toBe("separator");
+    expect(divider.previousElementSibling?.textContent).toContain("Directions a matrix only stretches.");
+  });
+
+  it("shows no divider and nothing extra for a new session", async () => {
+    await renderWithHistory([]);
+    expect(transcript()).toEqual(["reva:Welcome back, Aarav!"]);
+    expect(byTestId("history-divider")).toBeNull();
+  });
+
+  it("skips blank turns and treats any non-user role as REVA", async () => {
+    await renderWithHistory([turn("t1", "user", "  "), turn("t2", "reva", "Hi again!")]);
+    expect(transcript()).toEqual(["reva:Hi again!", "reva:Welcome back, Aarav!"]);
+  });
+
+  it("ignores a failed history load: the greeting and chat still work", async () => {
+    await renderWithHistory(Promise.reject(new ApiError("offline", 0)));
+    expect(transcript()).toEqual(["reva:Welcome back, Aarav!"]);
+    const stream = useStream();
+    await send("hello");
+    await stream.send(behaviorEvent("Hi!"));
+    await stream.send(DONE);
+    expect(transcript()).toEqual(["reva:Welcome back, Aarav!", "user:hello", "reva:Hi!"]);
+  });
+
+  it("history that arrives after the student typed still goes on top", async () => {
+    let resolveTurns!: (turns: ConversationTurn[]) => void;
+    await renderWithHistory(new Promise((resolve) => (resolveTurns = resolve)));
+    const stream = useStream();
+    await send("quick question");
+    await stream.send(behaviorEvent("Sure!"));
+    await stream.send(DONE);
+
+    await act(async () => resolveTurns([turn("t1", "user", "Earlier message")]));
+    expect(transcript()).toEqual([
+      "user:Earlier message",
+      "reva:Welcome back, Aarav!",
+      "user:quick question",
+      "reva:Sure!",
+    ]);
+  });
+
+  it("clearTranscript empties the chat and drops history still loading", async () => {
+    let resolveTurns!: (turns: ConversationTurn[]) => void;
+    await renderWithHistory(new Promise((resolve) => (resolveTurns = resolve)));
+    expect(transcript()).toHaveLength(1);
+
+    act(() => sessionProbe.session!.clearTranscript());
+    expect(transcript()).toEqual([]);
+    expect(document.body.textContent).toContain("Say hi to REVA to get started.");
+
+    await act(async () => resolveTurns([turn("t1", "user", "Old message")]));
+    expect(transcript()).toEqual([]);
+  });
+
+  it("clearTranscript cancels the turn in flight and frees the chat", async () => {
+    await renderWithHistory([]);
+    const stream = useStream();
+    await send("hello");
+    expect(sessionProbe.session!.busy).toBe("chat");
+
+    await act(async () => sessionProbe.session!.clearTranscript());
+    expect(stream.signal?.aborted).toBe(true);
+    expect(sessionProbe.session!.busy).toBeNull();
+    expect(transcript()).toEqual([]);
+  });
+});
+
+describe("Study Mode", () => {
+  it("is off by default and sends no study_mode (backward compatible)", async () => {
+    await renderWithHistory([]);
+    const toggle = byTestId<HTMLButtonElement>("study-mode-toggle")!;
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    useStream();
+    await send("hi");
+    expect(lastChatRequest().context).toEqual({ time_of_day: expect.any(String), active_tab: "chat" });
+  });
+
+  it("the toggle sends context.study_mode: \"socratic\" until turned off", async () => {
+    await renderWithHistory([]);
+    const toggle = byTestId<HTMLButtonElement>("study-mode-toggle")!;
+    expect(toggle.tagName).toBe("BUTTON"); // native button: keyboard accessible
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(toggle.textContent).toBe("Study mode");
+
+    const first = useStream();
+    await send("Explain eigenvalues");
+    expect(lastChatRequest().context).toMatchObject({ active_tab: "chat", study_mode: "socratic" });
+    await first.send(behaviorEvent("Let's build it up step by step."));
+    await first.send(DONE);
+
+    await act(async () => toggle.click());
+    useStream();
+    await send("thanks");
+    expect(lastChatRequest().context).not.toHaveProperty("study_mode");
+  });
+});
+
+describe("quick-reply chips", () => {
+  it("offers a recall quiz and practice problem on the greeting, naming the weak topic", async () => {
+    const greeting = proactive("Welcome back! Want a quick 60-second recall quiz on Eigenvalues?");
+    greeting.referenced_memories = [memory("name", "Aarav"), memory("weak_topic", "Eigenvalues")];
+    await renderWithHistory([], Promise.resolve(greeting));
+
+    expect(byTestId("quick-replies")!.getAttribute("aria-label")).toBe("Quick replies");
+    expect(chip("quiz")!.textContent).toBe("60s recall quiz");
+    expect(chip("practice")).not.toBeNull();
+    expect(chip("simpler")).toBeNull();
+
+    const stream = useStream();
+    await act(async () => chip("quiz")!.click());
+    expect(lastChatRequest().message).toBe("Quiz me with a quick 60-second recall quiz on Eigenvalues.");
+    // A chip asks for Socratic tutoring even with Study Mode off.
+    expect(lastChatRequest().context).toMatchObject({ study_mode: "socratic" });
+    expect(sessionProbe.session!.studyMode).toBe(false);
+
+    // The chips move to the newest REVA message; a Socratic reply gets all three.
+    expect(byTestId("quick-replies")).toBeNull();
+    await stream.send(behaviorEvent("Q1: what does an eigenvector keep?"));
+    await stream.send(DONE);
+    expect(chip("simpler")).not.toBeNull();
+    expect(document.querySelectorAll('[data-testid="quick-replies"]')).toHaveLength(1);
+  });
+
+  it("send one turn and disappear until REVA's reply is done", async () => {
+    await renderWithHistory([]);
+    const stream = useStream();
+    const practice = chip("practice")!;
+    await act(async () => practice.click());
+    await act(async () => practice.click()); // a second click on the detached chip does nothing
+    expect(lastChatRequest().message).toBe("Give me one practice problem to solve, then check my answer.");
+    expect(streamChat).toHaveBeenCalledTimes(1);
+    expect(byTestId("quick-replies")).toBeNull();
+
+    await stream.send(behaviorEvent("Try this: find the eigenvalues of [[2,0],[0,3]]."));
+    await stream.send(DONE);
+    expect(byTestId("quick-replies")).not.toBeNull();
+  });
+
+  it("aren't offered on a concise reply, an error or the offline greeting", async () => {
+    await renderWithHistory([], Promise.reject(new ApiError("offline", 0)));
+    expect(byTestId("quick-replies")).toBeNull();
+    const stream = useStream();
+    await send("hi");
+    await stream.send(behaviorEvent("Hello!"));
+    await stream.send(DONE);
+    expect(byTestId("quick-replies")).toBeNull();
+  });
+
+  it("quickRepliesFor picks chips by message kind and state", () => {
+    const base: ChatMessage = { id: "m", role: "reva", kind: "chat", text: "hi", status: "done" };
+    expect(quickRepliesFor(undefined)).toEqual([]);
+    expect(quickRepliesFor({ ...base, socratic: true })).toBe(QUICK_REPLIES);
+    expect(quickRepliesFor(base)).toEqual([]);
+    expect(quickRepliesFor({ ...base, kind: "greeting" }).map((r) => r.id)).toEqual(["quiz", "practice"]);
+    expect(quickRepliesFor({ ...base, kind: "greeting", status: "error" })).toEqual([]);
+    expect(quickRepliesFor({ ...base, kind: "history", socratic: true })).toEqual([]);
+    expect(quickRepliesFor({ ...base, role: "user", socratic: true })).toEqual([]);
+    expect(quickRepliesFor({ ...base, socratic: true, status: "pending" })).toEqual([]);
+  });
+
+  it("greetingTopic prefers weak_topic, then current_subject", () => {
+    expect(greetingTopic(undefined)).toBeUndefined();
+    expect(greetingTopic([memory("name", "Aarav")])).toBeUndefined();
+    expect(greetingTopic([memory("current_subject", "Linear Algebra")])).toBe("Linear Algebra");
+    expect(
+      greetingTopic([memory("current_subject", "Linear Algebra"), memory("weak_topic", " Eigenvalues ")]),
+    ).toBe("Eigenvalues");
   });
 });

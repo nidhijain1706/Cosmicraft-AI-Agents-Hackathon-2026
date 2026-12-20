@@ -4,12 +4,16 @@
  * Chat tab (PRD FR-10): the transcript, streamed agent progress and the
  * composer with optional dictation (FR-16).
  *
+ * Study Mode asks the agents for Socratic tutoring replies. After REVA's
+ * greeting or a Study Mode reply, quick-reply chips start a recall quiz or a
+ * practice check in one click. Turns from earlier visits sit above a divider.
+ *
  * Replies stream from `POST /v1/chat/stream`; the shared session plays each
  * reply's behavior on the robot. Typed chat never depends on the microphone:
  * when speech is unsupported or blocked, the mic button only explains why.
  */
 
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { MOODS, useRevaSession, type ChatMessage } from "@/components/RevaSession";
 import type { AgentStepStatus, AgentTraceStep } from "@/types/reva";
@@ -47,6 +51,82 @@ function StepList({ steps }: { steps: AgentTraceStep[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+export interface QuickReply {
+  id: "quiz" | "practice" | "simpler";
+  label: string;
+  /** The message sent, phrased so the agents treat it as a study request. */
+  message: (topic?: string) => string;
+}
+
+export const QUICK_REPLIES: readonly QuickReply[] = [
+  {
+    id: "quiz",
+    label: "60s recall quiz",
+    message: (topic) =>
+      topic
+        ? `Quiz me with a quick 60-second recall quiz on ${topic}.`
+        : "Quiz me with a quick 60-second recall quiz on what I'm studying.",
+  },
+  {
+    id: "practice",
+    label: "Try a practice problem",
+    message: (topic) =>
+      topic
+        ? `Give me one practice problem on ${topic} to solve, then check my answer.`
+        : "Give me one practice problem to solve, then check my answer.",
+  },
+  {
+    id: "simpler",
+    label: "Explain simpler",
+    message: () => "Explain that more simply, with one small example.",
+  },
+];
+
+/** Which chips to offer under `message`, or none. Only the latest REVA message gets chips. */
+export function quickRepliesFor(message: ChatMessage | undefined): readonly QuickReply[] {
+  if (!message || message.role !== "reva" || message.status !== "done" || !message.text) return [];
+  // "Explain simpler" needs something to simplify, so the greeting skips it.
+  if (message.kind === "greeting") return QUICK_REPLIES.filter((reply) => reply.id !== "simpler");
+  if (message.kind === "chat" && message.socratic) return QUICK_REPLIES;
+  return [];
+}
+
+function QuickReplies({
+  message,
+  disabled,
+  onPick,
+}: {
+  message: ChatMessage;
+  disabled: boolean;
+  onPick: (text: string) => void;
+}) {
+  const replies = quickRepliesFor(message);
+  if (replies.length === 0) return null;
+  return (
+    <div role="group" aria-label="Quick replies" className="flex flex-wrap gap-2 pl-1" data-testid="quick-replies">
+      {replies.map((reply) => (
+        // aria-disabled (not disabled) so a focused chip keeps focus while REVA replies.
+        <button
+          key={reply.id}
+          type="button"
+          aria-disabled={disabled || undefined}
+          onClick={() => {
+            if (!disabled) onPick(reply.message(message.topic));
+          }}
+          data-testid={`quick-reply-${reply.id}`}
+          className={[
+            "rounded-full border border-violet-400/50 bg-violet-400/10 px-3 py-1 text-xs font-medium text-violet-100 transition-colors",
+            "hover:bg-violet-400/20 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+            FOCUS_RING,
+          ].join(" ")}
+        >
+          {reply.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -121,7 +201,7 @@ const MIC_UNSUPPORTED = "Voice input isn't supported in this browser. You can st
 const STICKY_SCROLL_PX = 48;
 
 export function ChatPanel() {
-  const { messages, busy, mood, sendMessage, speech } = useRevaSession();
+  const { messages, busy, mood, sendMessage, speech, studyMode, setStudyMode } = useRevaSession();
   const [draft, setDraft] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -156,6 +236,16 @@ export function ChatPanel() {
   }
 
   const canSend = busy === null && draft.trim().length > 0;
+  // History is always first; the divider goes after its last message.
+  const firstLiveIndex = messages.findIndex((message) => message.kind !== "history");
+  const lastHistoryIndex = (firstLiveIndex === -1 ? messages.length : firstLiveIndex) - 1;
+
+  function pickQuickReply(text: string) {
+    if (busy !== null) return;
+    followRef.current = true;
+    // Chips are study requests, so they always ask for Socratic replies.
+    void sendMessage(text, { studyMode: true });
+  }
 
   function submit() {
     if (!canSend) return;
@@ -209,7 +299,26 @@ export function ChatPanel() {
         {messages.length === 0 ? (
           <p className="m-auto text-sm text-slate-400">Say hi to REVA to get started.</p>
         ) : (
-          messages.map((message) => <MessageBubble key={message.id} message={message} />)
+          messages.map((message, index) => (
+            <Fragment key={message.id}>
+              <MessageBubble message={message} />
+              {index === messages.length - 1 && (
+                <QuickReplies message={message} disabled={busy !== null} onPick={pickQuickReply} />
+              )}
+              {index === lastHistoryIndex && index < messages.length - 1 && (
+                <div
+                  role="separator"
+                  aria-label="Earlier conversation above"
+                  data-testid="history-divider"
+                  className="flex items-center gap-2 text-xs text-slate-500"
+                >
+                  <span aria-hidden="true" className="h-px flex-1 bg-slate-800" />
+                  Earlier conversation
+                  <span aria-hidden="true" className="h-px flex-1 bg-slate-800" />
+                </div>
+              )}
+            </Fragment>
+          ))
         )}
       </div>
 
@@ -287,7 +396,26 @@ export function ChatPanel() {
           >
             {micHint ?? ""}
           </p>
-          {moodLabel && <p data-testid="chat-mood">Mood: {moodLabel}</p>}
+          <div className="flex items-center gap-3">
+            {moodLabel && <p data-testid="chat-mood">Mood: {moodLabel}</p>}
+            <button
+              type="button"
+              aria-pressed={studyMode}
+              onClick={() => setStudyMode(!studyMode)}
+              title="Study Mode: REVA tutors step by step and ends with a quick check-in question."
+              data-testid="study-mode-toggle"
+              className={[
+                "rounded-full border px-2.5 py-0.5 font-medium transition-colors",
+                FOCUS_RING,
+                studyMode
+                  ? "border-violet-400/60 bg-violet-400/15 text-violet-100 hover:bg-violet-400/25"
+                  : "border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700",
+              ].join(" ")}
+            >
+              {/* The label stays fixed; aria-pressed carries the on/off state. */}
+              Study mode
+            </button>
+          </div>
         </div>
       </form>
     </div>

@@ -9,17 +9,27 @@
  * - The sprint is logged with `POST /v1/focus/start`. At zero REVA plays a
  *   celebration and the sprint is completed with `POST /v1/focus/complete`,
  *   which updates the `completed_focus_sprints` memory. Reset cancels it.
+ * - Sprint goal check-in: if the sprint had a topic, REVA asks "Did you finish
+ *   it?" and saves the answer with `POST /v1/focus/checkin` (a
+ *   `last_completed_goal` or `weak_topic` memory). If still working on it, the
+ *   student can ask REVA for help in Chat with Study Mode on.
+ * - Focus -> Break -> Focus: after a sprint, one click starts a 5-minute break
+ *   (not logged as a sprint, and Simon Says stays playable), and when it ends
+ *   one click starts the next sprint.
+ * - Optional ambient brown noise plays only while a focus sprint is running.
  * - The countdown is computed from a deadline, not by counting ticks, so it
  *   stays accurate when the browser throttles timers in a background tab.
  * - If the backend is down the timer still runs; the sprint just isn't saved.
  */
 
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from "react";
 
+import { useOpenWorkspaceTab } from "@/components/layout/workspaceNav";
 import { useRevaSession } from "@/components/RevaSession";
-import { completeFocus, startFocus } from "@/lib/api";
+import { checkinFocus, completeFocus, startFocus } from "@/lib/api";
 import type { RobotPose } from "@/lib/keyframePlayer";
 import { FOCUS_COMPLETE_BEHAVIOR } from "@/lib/sampleBehaviors";
+import { soundSynth } from "@/lib/soundSynth";
 
 export const FOCUS_PRESETS = [
   { id: "25m", label: "25m", seconds: 25 * 60, hint: "Pomodoro" },
@@ -33,6 +43,8 @@ export type FocusPresetId = (typeof FOCUS_PRESETS)[number]["id"];
 export const FOCUS_TOPIC_MAX_LENGTH = 120;
 /** How often the display refreshes while running. */
 export const FOCUS_TICK_MS = 250;
+/** Length of the break offered after a sprint. */
+export const BREAK_SECONDS = 5 * 60;
 
 /** REVA's pose while a sprint runs. */
 export const FOCUSED_POSE: RobotPose = Object.freeze({
@@ -57,6 +69,24 @@ function describeDuration(seconds: number): string {
 }
 
 type Phase = "idle" | "running" | "paused" | "done";
+/** A focus sprint, or the break between two sprints. */
+type Mode = "focus" | "break";
+
+/** The sprint goal check-in shown after a sprint that had a topic. */
+interface Checkin {
+  topic: string;
+  /** The finished sprint's `focus_id` (or `null` if it wasn't saved). */
+  focusId: Promise<string | null> | null;
+  status: "ask" | "saving" | "done";
+  /** Set once answered. */
+  achieved?: boolean;
+  error?: string;
+}
+
+/** What "Ask REVA for help" sends to Chat. */
+export function helpRequestFor(topic: string): string {
+  return `I'm stuck on ${topic}. Can you help me understand it step by step?`;
+}
 
 interface Notice {
   tone: "info" | "success" | "warning";
@@ -70,24 +100,47 @@ const BUTTON =
 export interface FocusTimerProps {
   /** Why starting is not possible right now (e.g. a Simon Says game is on). */
   blockedReason?: string | null;
-  /** Called with `true` while a sprint is running or paused. */
+  /** Called with `true` while a focus sprint (not a break) is running or paused. */
   onActiveChange?: (active: boolean) => void;
+  /** Shown during a break as a shortcut to Simon Says, when provided. */
+  onPlaySimon?: () => void;
 }
 
-export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerProps) {
-  const { sessionId, playBehavior, stopBehavior, setRestingPose, notifyMemoryChanged } = useRevaSession();
+const SERVER_AUDIO_SNAPSHOT = { muted: false, status: "locked" } as const;
+
+export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }: FocusTimerProps) {
+  const {
+    sessionId,
+    busy,
+    playBehavior,
+    stopBehavior,
+    setRestingPose,
+    notifyMemoryChanged,
+    sendMessage,
+    setStudyMode,
+  } = useRevaSession();
+  const openTab = useOpenWorkspaceTab();
   const topicId = useId();
   const blockedId = useId();
+  const ambientHintId = useId();
+  const audio = useSyncExternalStore(soundSynth.subscribe, soundSynth.getSnapshot, () => SERVER_AUDIO_SNAPSHOT);
 
   const [presetId, setPresetId] = useState<FocusPresetId>("25m");
   const [phase, setPhase] = useState<Phase>("idle");
   const [remainingMs, setRemainingMs] = useState<number>(FOCUS_PRESETS[0].seconds * 1000);
   const [topic, setTopic] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [mode, setMode] = useState<Mode>("focus");
+  const [checkin, setCheckin] = useState<Checkin | null>(null);
+  const [ambientOn, setAmbientOn] = useState(false);
 
   const preset = FOCUS_PRESETS.find((p) => p.id === presetId) ?? FOCUS_PRESETS[0];
-  const durationMs = preset.seconds * 1000;
-  const active = phase === "running" || phase === "paused";
+  const focusMs = preset.seconds * 1000;
+  const durationMs = mode === "break" ? BREAK_SECONDS * 1000 : focusMs;
+  /** A countdown (sprint or break) is running or paused. */
+  const timerActive = phase === "running" || phase === "paused";
+  /** A focus sprint is running or paused (a break doesn't count). */
+  const active = timerActive && mode === "focus";
 
   /** When the running sprint ends, in `Date.now()` time. */
   const endsAtRef = useRef(0);
@@ -96,6 +149,20 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
   /** Bumped per sprint so late responses from an old sprint are ignored. */
   const sprintRef = useRef(0);
   const activeRef = useRef(false);
+  /** The topic the running sprint started with (the input stays editable later). */
+  const sprintTopicRef = useRef("");
+  /** Bumped whenever the check-in is cleared, so a late save can't bring it back. */
+  const checkinTokenRef = useRef(0);
+  /** Read after awaits: a break started meanwhile owns the status line. */
+  const modeRef = useRef<Mode>("focus");
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  const clearCheckin = useCallback(() => {
+    checkinTokenRef.current += 1;
+    setCheckin(null);
+  }, []);
 
   const reportActive = useEffectEvent((value: boolean) => onActiveChange?.(value));
   useEffect(() => {
@@ -120,32 +187,51 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
     [setRestingPose, sessionId],
   );
 
+  // Ambient noise only while a focus sprint runs: pausing, resetting, finishing,
+  // a break and unmounting all stop it (the synth also respects Mute).
+  useEffect(() => {
+    if (!ambientOn || mode !== "focus" || phase !== "running") return;
+    soundSynth.startAmbient("brown_noise");
+    return () => soundSynth.stopAmbient();
+  }, [ambientOn, mode, phase]);
+
   const finish = useEffectEvent(async () => {
-    const sprint = sprintRef.current;
     setPhase("done");
     setRemainingMs(0);
+    if (mode === "break") {
+      setNotice({ tone: "success", text: "Break's up — ready for round 2?" });
+      return;
+    }
+
+    const sprint = sprintRef.current;
     setRestingPose(null);
     playBehavior(FOCUS_COMPLETE_BEHAVIOR);
     setNotice({ tone: "success", text: "Sprint complete! Saving it to REVA's memory…" });
+    const sprintTopic = sprintTopicRef.current;
+    if (sprintTopic) setCheckin({ topic: sprintTopic, focusId: focusIdRef.current, status: "ask" });
 
+    // Once a break has started, its message stays on the status line.
+    const report = (next: Notice) => {
+      if (modeRef.current !== "break") setNotice(next);
+    };
     const focusId = await focusIdRef.current;
     if (sprint !== sprintRef.current) return;
     if (!focusId) {
-      setNotice({ tone: "warning", text: "Sprint complete! REVA couldn't reach the backend, so it wasn't saved." });
+      report({ tone: "warning", text: "Sprint complete! REVA couldn't reach the backend, so it wasn't saved." });
       return;
     }
     try {
       const result = await completeFocus({ session_id: sessionId, focus_id: focusId, completed: true });
       if (sprint !== sprintRef.current) return;
       const total = result.completed_sprints_total;
-      setNotice({
+      report({
         tone: "success",
         text: `Sprint complete! That's ${total} focus sprint${total === 1 ? "" : "s"} so far.`,
       });
       notifyMemoryChanged();
     } catch {
       if (sprint !== sprintRef.current) return;
-      setNotice({ tone: "warning", text: "Sprint complete! REVA couldn't save it this time." });
+      report({ tone: "warning", text: "Sprint complete! REVA couldn't save it this time." });
     }
   });
 
@@ -165,24 +251,30 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
   }, [phase]);
 
   function choosePreset(id: FocusPresetId) {
-    if (active) return;
+    if (timerActive) return;
     const next = FOCUS_PRESETS.find((p) => p.id === id) ?? FOCUS_PRESETS[0];
     setPresetId(next.id);
     setRemainingMs(next.seconds * 1000);
+    setMode("focus");
+    clearCheckin();
     if (phase === "done") setPhase("idle");
   }
 
   function start() {
-    if (active || blockedReason) return;
+    if (timerActive || blockedReason) return;
     const sprint = ++sprintRef.current;
-    endsAtRef.current = Date.now() + durationMs;
-    setRemainingMs(durationMs);
+    // Always a focus sprint, also when called from a finished break.
+    setMode("focus");
+    clearCheckin();
+    endsAtRef.current = Date.now() + focusMs;
+    setRemainingMs(focusMs);
     setPhase("running");
     stopBehavior();
     setRestingPose(FOCUSED_POSE);
     setNotice({ tone: "info", text: `Focus sprint started: ${describeDuration(preset.seconds)}. REVA is focusing with you.` });
 
     const trimmedTopic = topic.trim();
+    sprintTopicRef.current = trimmedTopic;
     focusIdRef.current = startFocus({
       session_id: sessionId,
       duration_sec: preset.seconds,
@@ -213,11 +305,83 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
     if (phase !== "paused") return;
     endsAtRef.current = Date.now() + remainingMs;
     setPhase("running");
+    if (mode === "break") {
+      setNotice({ tone: "info", text: "Back to your break." });
+      return;
+    }
     setRestingPose(FOCUSED_POSE);
     setNotice({ tone: "info", text: "Back to focusing." });
   }
 
+  /** After a sprint: a 5-minute break. It isn't logged as a focus sprint. */
+  function startBreak() {
+    if (phase !== "done" || mode !== "focus") return;
+    const breakMs = BREAK_SECONDS * 1000;
+    setMode("break");
+    endsAtRef.current = Date.now() + breakMs;
+    setRemainingMs(breakMs);
+    setPhase("running");
+    setNotice({
+      tone: "info",
+      text: `Break time: ${describeDuration(BREAK_SECONDS)}. Stretch, grab some water, or play Simon Says with REVA.`,
+    });
+  }
+
+  async function answerCheckin(achieved: boolean) {
+    if (!checkin || checkin.status === "saving") return;
+    // Start clean: a failed earlier attempt's error must not outlive the retry.
+    const current: Checkin = { ...checkin, error: undefined };
+    const token = checkinTokenRef.current;
+    const stale = () => token !== checkinTokenRef.current;
+    setCheckin({ ...current, status: "saving" });
+
+    const focusId = await current.focusId;
+    if (stale()) return;
+    if (!focusId) {
+      setCheckin({
+        ...current,
+        status: "done",
+        achieved,
+        error: "REVA couldn't reach the backend, so this check-in wasn't saved.",
+      });
+      return;
+    }
+    try {
+      await checkinFocus({ session_id: sessionId, focus_id: focusId, topic: current.topic, achieved });
+      // Saved either way, so the Memory Dashboard should refresh.
+      notifyMemoryChanged();
+      if (stale()) return;
+      setCheckin({ ...current, status: "done", achieved });
+    } catch {
+      if (stale()) return;
+      // Let the student try again.
+      setCheckin({ ...current, status: "ask", error: "Couldn't save your check-in. Please try again." });
+    }
+  }
+
+  /** Open Chat in Study Mode and ask REVA for help with the sprint's topic. */
+  function askForHelp(topicText: string) {
+    // Only one chat turn runs at a time; say so here rather than switching to
+    // Chat and silently dropping the question.
+    if (busy !== null) {
+      setNotice({ tone: "info", text: "REVA is still answering in Chat. Try again in a moment." });
+      return;
+    }
+    setStudyMode(true);
+    openTab?.("chat");
+    void sendMessage(helpRequestFor(topicText), { studyMode: true });
+  }
+
   function reset() {
+    if (mode === "break") {
+      // A break has nothing on the server to cancel.
+      setMode("focus");
+      setPhase("idle");
+      setRemainingMs(focusMs);
+      clearCheckin();
+      setNotice(timerActive ? { tone: "info", text: "Break ended." } : null);
+      return;
+    }
     const pending = focusIdRef.current;
     if (active && pending) {
       // Cancel the sprint on the server; it isn't counted as completed.
@@ -233,12 +397,15 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
     focusIdRef.current = null;
     if (active) setRestingPose(null);
     setPhase("idle");
-    setRemainingMs(durationMs);
+    setRemainingMs(focusMs);
+    clearCheckin();
     setNotice(active ? { tone: "info", text: "Sprint cancelled." } : null);
   }
 
   const progress = durationMs > 0 ? 1 - remainingMs / durationMs : 0;
-  const startBlocked = Boolean(blockedReason) && !active;
+  const startBlocked = Boolean(blockedReason) && !timerActive;
+  const breakOver = mode === "break" && phase === "done";
+  const sprintOver = mode === "focus" && phase === "done";
 
   return (
     <section
@@ -261,7 +428,7 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
               key={p.id}
               type="button"
               aria-pressed={selected}
-              aria-disabled={active || undefined}
+              aria-disabled={timerActive || undefined}
               onClick={() => choosePreset(p.id)}
               data-testid={`focus-preset-${p.id}`}
               className={[
@@ -287,7 +454,7 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
           type="text"
           value={topic}
           maxLength={FOCUS_TOPIC_MAX_LENGTH}
-          readOnly={active}
+          readOnly={timerActive}
           onChange={(event) => setTopic(event.target.value)}
           placeholder="e.g. Linear Algebra"
           data-testid="focus-topic"
@@ -296,9 +463,14 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
       </div>
 
       <div className="flex flex-col items-center gap-2">
+        {mode === "break" && (
+          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-300" data-testid="focus-mode-label">
+            Break
+          </p>
+        )}
         <p
           role="timer"
-          aria-label="Time left"
+          aria-label={mode === "break" ? "Break time left" : "Time left"}
           data-testid="focus-clock"
           className="font-mono text-5xl font-semibold tabular-nums text-slate-50"
         >
@@ -306,7 +478,7 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
         </p>
         <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
           <div
-            className="h-full rounded-full bg-cyan-400 transition-[width] duration-300"
+            className={`h-full rounded-full transition-[width] duration-300 ${mode === "break" ? "bg-emerald-400" : "bg-cyan-400"}`}
             style={{ width: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` }}
           />
         </div>
@@ -331,6 +503,17 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
           >
             Resume
           </button>
+        ) : breakOver ? (
+          <button
+            type="button"
+            onClick={start}
+            aria-disabled={startBlocked || undefined}
+            aria-describedby={startBlocked ? blockedId : undefined}
+            data-testid="focus-next-sprint"
+            className={`${BUTTON} border-cyan-400/50 bg-cyan-400/10 text-cyan-100 hover:bg-cyan-400/20 ${FOCUS_RING}`}
+          >
+            Start next focus sprint
+          </button>
         ) : (
           <button
             type="button"
@@ -343,10 +526,30 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
             {phase === "done" ? "Start another" : "Start"}
           </button>
         )}
+        {sprintOver && (
+          <button
+            type="button"
+            onClick={startBreak}
+            data-testid="focus-break"
+            className={`${BUTTON} border-emerald-400/50 bg-emerald-400/10 text-emerald-100 hover:bg-emerald-400/20 ${FOCUS_RING}`}
+          >
+            Take a 5m break with REVA
+          </button>
+        )}
+        {mode === "break" && timerActive && onPlaySimon && (
+          <button
+            type="button"
+            onClick={onPlaySimon}
+            data-testid="focus-break-simon"
+            className={`${BUTTON} border-fuchsia-400/50 bg-fuchsia-400/10 text-fuchsia-100 hover:bg-fuchsia-400/20 ${FOCUS_RING}`}
+          >
+            Play Simon Says
+          </button>
+        )}
         <button
           type="button"
           onClick={reset}
-          aria-disabled={phase === "idle" || undefined}
+          aria-disabled={(phase === "idle" && mode === "focus") || undefined}
           data-testid="focus-reset"
           className={`${BUTTON} border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
         >
@@ -358,6 +561,85 @@ export function FocusTimer({ blockedReason = null, onActiveChange }: FocusTimerP
           </span>
         )}
       </div>
+
+      <button
+        type="button"
+        aria-pressed={ambientOn}
+        aria-describedby={ambientOn && audio.muted ? ambientHintId : undefined}
+        onClick={() => setAmbientOn(!ambientOn)}
+        title="Soft brown noise while a focus sprint runs"
+        data-testid="focus-ambient"
+        className={[
+          "self-start rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+          FOCUS_RING,
+          ambientOn
+            ? "border-cyan-400/60 bg-cyan-400/15 text-cyan-100 hover:bg-cyan-400/25"
+            : "border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700",
+        ].join(" ")}
+      >
+        Ambient sound
+      </button>
+      {ambientOn && audio.muted && (
+        <p id={ambientHintId} className="-mt-2 text-xs text-slate-400" data-testid="focus-ambient-muted">
+          Sound is muted. Unmute to hear the ambient noise.
+        </p>
+      )}
+
+      {checkin && (
+        <div
+          role="group"
+          aria-label="Sprint goal check-in"
+          data-testid="focus-checkin"
+          className="flex flex-col gap-2 rounded-xl border border-slate-700 bg-slate-950/60 p-3"
+        >
+          {checkin.status === "done" ? (
+            <p className="text-sm text-slate-200" data-testid="focus-checkin-result">
+              {checkin.achieved
+                ? `Nice work on ${checkin.topic}! REVA will remember that.`
+                : `No worries. REVA will help you review ${checkin.topic} next time.`}
+            </p>
+          ) : (
+            <>
+              <p className="text-sm font-medium text-slate-100">Did you finish {checkin.topic}?</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void answerCheckin(true)}
+                  aria-disabled={checkin.status === "saving" || undefined}
+                  data-testid="focus-checkin-yes"
+                  className={`${BUTTON} border-emerald-400/50 bg-emerald-400/10 text-emerald-100 hover:bg-emerald-400/20 ${FOCUS_RING}`}
+                >
+                  Yes, nailed it!
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void answerCheckin(false)}
+                  aria-disabled={checkin.status === "saving" || undefined}
+                  data-testid="focus-checkin-no"
+                  className={`${BUTTON} border-amber-400/50 bg-amber-400/10 text-amber-100 hover:bg-amber-400/20 ${FOCUS_RING}`}
+                >
+                  Still working on it
+                </button>
+              </div>
+            </>
+          )}
+          {checkin.error && (
+            <p className="text-xs text-amber-200" data-testid="focus-checkin-error">
+              {checkin.error}
+            </p>
+          )}
+          {checkin.status === "done" && checkin.achieved === false && (
+            <button
+              type="button"
+              onClick={() => askForHelp(checkin.topic)}
+              data-testid="focus-ask-help"
+              className={`${BUTTON} self-start border-violet-400/50 bg-violet-400/10 text-violet-100 hover:bg-violet-400/20 ${FOCUS_RING}`}
+            >
+              Ask REVA for help
+            </button>
+          )}
+        </div>
+      )}
 
       <p
         role="status"

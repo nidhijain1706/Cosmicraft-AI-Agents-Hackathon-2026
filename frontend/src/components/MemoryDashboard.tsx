@@ -64,7 +64,7 @@ function loadError(error: unknown): string {
 }
 
 export function MemoryDashboard() {
-  const { sessionId, memoryVersion } = useRevaSession();
+  const { sessionId, memoryVersion, clearTranscript, busy } = useRevaSession();
   const titleId = useId();
   const editLabelId = useId();
 
@@ -224,11 +224,22 @@ export function MemoryDashboard() {
 
   async function resetAll() {
     if (resetting) return;
+    if (busy !== null) {
+      // The server saves a reply when it finishes, which would land after the
+      // reset and bring that exchange back on the next reload.
+      setNotice("REVA is still replying. Reset All once the reply has finished.");
+      setConfirmReset(false);
+      return;
+    }
     setResetting(true);
     try {
       const { deleted_count } = await resetMemories(sessionId);
       replaceMemories(() => []);
-      reloadIfLoading();
+      // Reset also clears the personality meters on the server: reload them now
+      // (this also restarts a load that was in flight with old data).
+      setRefreshCount((n) => n + 1);
+      // The stored chat history is gone too, so the transcript starts empty.
+      clearTranscript();
       setEditing(null);
       refocusRef.current = HEADING;
       setNotice(`Cleared ${deleted_count} memor${deleted_count === 1 ? "y" : "ies"}. REVA is starting fresh.`);
