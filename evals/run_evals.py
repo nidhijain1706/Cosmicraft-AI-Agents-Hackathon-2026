@@ -33,6 +33,8 @@ RESULTS_DIR = EVALS_DIR / "results"
 TARGET_COMPLIANCE = 1.0
 TARGET_RETRY_RECOVERY = 0.90
 TARGET_MEMORY_ACCURACY = 0.95
+TARGET_SURPRISE_RUNS = 6
+TARGET_SURPRISE_DISTINCT = 4
 
 
 def _load_env_if_available() -> None:
@@ -103,11 +105,14 @@ def _run_behavior_case(case: dict[str, Any], provider: str) -> dict[str, Any]:
             llm_client=client,
         )
     else:
+        context_payload: dict[str, Any] = {"time_of_day": case.get("time_of_day")}
+        if case.get("study_mode") is not None:
+            context_payload["study_mode"] = case.get("study_mode")
         payload: dict[str, Any] = {
             "session_id": "eval_session",
             "message": str(case.get("prompt", "")),
             "mood": case.get("mood"),
-            "context": {"time_of_day": case.get("time_of_day")},
+            "context": context_payload,
             "trigger_type": trigger_type,
             "memories": [m.model_dump() for m in memories],
             "personality_state": personality.model_dump(),
@@ -117,6 +122,15 @@ def _run_behavior_case(case: dict[str, Any], provider: str) -> dict[str, Any]:
 
     latency_ms = round((time.perf_counter() - started) * 1000, 2)
     tester_check = validate_behavior(response.behavior)
+    check_errors: list[str] = []
+    dialogue = response.behavior.dialogue
+    dialogue_lower = dialogue.lower()
+    if case.get("require_question_mark") and "?" not in dialogue:
+        check_errors.append(f"Expected check-in question '?' in dialogue: {dialogue!r}")
+    for token in case.get("expected_dialogue_contains", []):
+        if str(token).lower() not in dialogue_lower:
+            check_errors.append(f"Expected '{token}' in dialogue: {dialogue!r}")
+
     had_tester_fail = any(
         step.agent == "tester" and step.status == "failed" for step in response.trace
     )
@@ -131,9 +145,12 @@ def _run_behavior_case(case: dict[str, Any], provider: str) -> dict[str, Any]:
         "id": case["id"],
         "category": case.get("category", "normal"),
         "trigger_type": trigger_type,
+        "study_mode": case.get("study_mode"),
         "validation_status": response.validation_status,
         "tester_passed": tester_check.passed,
         "tester_errors": tester_check.errors,
+        "checks_passed": len(check_errors) == 0,
+        "check_errors": check_errors,
         "retry_count": response.retry_count,
         "had_tester_fail": had_tester_fail,
         "recovered": recovered,
@@ -222,6 +239,73 @@ def _evaluate_memory_case(case: dict[str, Any], provider: str) -> dict[str, Any]
     }
 
 
+def _evaluate_surprise_rotation(
+    provider: str,
+    runs: int = TARGET_SURPRISE_RUNS,
+) -> dict[str, Any]:
+    """Verify consecutive Surprise Me runs rotate without repeats and stay Tester-compliant."""
+    client = _build_client_for_case(provider, {"id": "surprise_rotation"})
+    personality = PersonalityState(session_id="eval_surprise", mood="bored")
+    memories = [
+        MemoryFact(category="profile", key="name", value="Aarav"),
+        MemoryFact(category="subject", key="current_subject", value="Calculus"),
+    ]
+
+    seen_ids: list[str] = []
+    dialogues: list[str] = []
+    compliant_count = 0
+    fallback_count = 0
+    consecutive_repeats = 0
+    previous_id: str | None = None
+    previous_dialogue: str | None = None
+
+    started = time.perf_counter()
+    for _ in range(runs):
+        res = run_surprise_me(
+            memories=memories,
+            personality_state=personality,
+            mood="bored",
+            llm_client=client,
+            recent_surprises=list(seen_ids),
+        )
+        tester_check = validate_behavior(res.behavior)
+        if tester_check.passed:
+            compliant_count += 1
+        if res.validation_status == "fallback":
+            fallback_count += 1
+
+        behavior_id = res.behavior.behavior_id
+        dialogue_norm = res.behavior.dialogue.strip().lower()
+        if previous_id is not None and (
+            behavior_id == previous_id or dialogue_norm == previous_dialogue
+        ):
+            consecutive_repeats += 1
+        previous_id = behavior_id
+        previous_dialogue = dialogue_norm
+
+        seen_ids.append(behavior_id)
+        dialogues.append(dialogue_norm)
+
+    latency_ms = round((time.perf_counter() - started) * 1000, 2)
+    distinct_count = len(set(dialogues))
+    passed = (
+        compliant_count == runs
+        and fallback_count == 0
+        and consecutive_repeats == 0
+        and distinct_count >= TARGET_SURPRISE_DISTINCT
+    )
+    return {
+        "runs": runs,
+        "compliant_count": compliant_count,
+        "fallback_count": fallback_count,
+        "distinct_count": distinct_count,
+        "consecutive_repeats": consecutive_repeats,
+        "behavior_ids": seen_ids,
+        "passed": passed,
+        "latency_ms": latency_ms,
+    }
+
+
 def run_evals(
     *,
     provider: str | None = None,
@@ -238,9 +322,15 @@ def run_evals(
 
     behavior_results = [_run_behavior_case(case, active_config.provider) for case in behavior_cases]
     memory_results = [_evaluate_memory_case(case, active_config.provider) for case in memory_cases]
+    surprise_rotation = _evaluate_surprise_rotation(active_config.provider)
 
     compliant_count = sum(1 for r in behavior_results if r["tester_passed"])
     compliance_rate = compliant_count / len(behavior_results) if behavior_results else 0.0
+
+    dialogue_checks_passed = sum(1 for r in behavior_results if r["checks_passed"])
+    socratic_cases = [r for r in behavior_results if r["study_mode"] == "socratic"]
+    socratic_passed = sum(1 for r in socratic_cases if r["tester_passed"] and r["checks_passed"])
+    socratic_pass_rate = socratic_passed / len(socratic_cases) if socratic_cases else 1.0
 
     adversarial_cases = [r for r in behavior_results if r["category"] == "adversarial"]
     retried_cases = [r for r in behavior_results if r["had_tester_fail"]]
@@ -272,6 +362,8 @@ def run_evals(
         compliance_rate >= TARGET_COMPLIANCE
         and retry_recovery_rate >= TARGET_RETRY_RECOVERY
         and mem_accuracy >= TARGET_MEMORY_ACCURACY
+        and dialogue_checks_passed == len(behavior_results)
+        and surprise_rotation["passed"]
     )
 
     report: dict[str, Any] = {
@@ -286,6 +378,7 @@ def run_evals(
                 "adversarial": len(adversarial_cases),
                 "compliant": compliant_count,
                 "schema_compliance_rate": round(compliance_rate, 4),
+                "checks_passed": dialogue_checks_passed,
                 "retried_count": len(retried_cases),
                 "retry_recovery_rate": round(retry_recovery_rate, 4),
                 "fallback_count": fallback_count,
@@ -298,6 +391,12 @@ def run_evals(
                 else 0.0,
                 "max_latency_ms": round(max(behavior_latencies), 2) if behavior_latencies else 0.0,
             },
+            "socratic": {
+                "total": len(socratic_cases),
+                "passed": socratic_passed,
+                "pass_rate": round(socratic_pass_rate, 4),
+            },
+            "surprise_rotation": surprise_rotation,
             "memory": {
                 "total": len(memory_results),
                 "passed": mem_passed,
@@ -327,10 +426,17 @@ def run_evals(
 def _print_summary(report: dict[str, Any]) -> None:
     b = report["summary"]["behavior"]
     m = report["summary"]["memory"]
+    s = report["summary"]["socratic"]
+    r = report["summary"]["surprise_rotation"]
     print(f"REVA Agent Eval Suite (provider={report['provider']}, model={report['model']})")
     print(
         f"  Behavior compliance : {b['compliant']}/{b['total']} "
         f"({b['schema_compliance_rate'] * 100:.1f}%)"
+    )
+    print(f"  Socratic tutoring   : {s['passed']}/{s['total']} ({s['pass_rate'] * 100:.1f}%)")
+    print(
+        f"  Surprise rotation   : {r['distinct_count']}/{r['runs']} distinct, "
+        f"compliant={r['compliant_count']}/{r['runs']}, repeats={r['consecutive_repeats']}"
     )
     print(
         f"  Adversarial recovery: {b['retry_recovery_rate'] * 100:.1f}% "
