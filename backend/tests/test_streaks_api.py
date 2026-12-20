@@ -323,3 +323,132 @@ def test_streaks_validation_reset_and_no_per_request_init_db(
         assert tz_resp.status_code == 200
         assert tz_resp.json()["today_date"] == expected_ist_date
         assert calls == 0
+
+
+def test_earlier_local_date_cannot_inflate_streak_or_rewind_last_goal(
+    api_client: TestClient,
+    temp_db_path: Path,
+) -> None:
+    """Alternating local_date (12-20 -> 12-19 -> 12-20) must never advance streak."""
+    sid = "clock_shifter"
+    d20_first = _run_active_sprint(
+        api_client, temp_db_path, session_id=sid, minutes=60, local_date="2026-12-20"
+    )
+    assert d20_first["reward_summary"]["streak"] == 1
+    assert d20_first["reward_summary"]["daily_goal_just_completed"] is True
+
+    for d in ("2026-12-19", "2026-12-20", "2026-12-19", "2026-12-20"):
+        step = _run_active_sprint(
+            api_client, temp_db_path, session_id=sid, minutes=60, local_date=d
+        )
+        assert step["reward_summary"]["streak"] == 1
+        assert step["reward_summary"]["daily_goal_just_completed"] is False
+        assert step["reward_summary"]["milestone_reached"] is None
+        assert step["reward_summary"]["milestone_bonus_coins"] == 0
+
+    status_resp = api_client.get(
+        "/v1/streaks", params={"session_id": sid, "local_date": "2026-12-20"}
+    ).json()
+    assert status_resp["current_streak"] == 1
+    assert status_resp["last_goal_date"] == "2026-12-20"
+    assert status_resp["claimed_milestones"] == []
+    assert status_resp["today_minutes"] == 180
+
+
+def test_get_streaks_reports_broken_streak_accurately_and_respects_freeze(
+    api_client: TestClient,
+    temp_db_path: Path,
+) -> None:
+    """GET /v1/streaks reports current_streak=0 and streak_broken=True after uncovered gaps."""
+    sid = "gap_checker"
+    for d in ("2026-12-01", "2026-12-02", "2026-12-03"):
+        _run_active_sprint(api_client, temp_db_path, session_id=sid, minutes=60, local_date=d)
+
+    # Next day is still alive.
+    alive = api_client.get(
+        "/v1/streaks", params={"session_id": sid, "local_date": "2026-12-04"}
+    ).json()
+    assert alive["current_streak"] == 3
+    assert alive["streak_broken"] is False
+
+    # Uncovered gap by 2026-12-20 shows current_streak=0, longest_streak=3, streak_broken=True.
+    broken = api_client.get(
+        "/v1/streaks", params={"session_id": sid, "local_date": "2026-12-20"}
+    ).json()
+    assert broken["current_streak"] == 0
+    assert broken["longest_streak"] == 3
+    assert broken["streak_broken"] is True
+    assert broken["next_milestone"] == {"days": 7, "bonus_coins": 120, "days_remaining": 7}
+    assert "comeback bonus" in broken["status_note"].lower()
+
+    # With a freeze available at day 7, a 1-day missed gap stays alive until missed > freezes.
+    sid_freeze = "freeze_checker"
+    for d in range(1, 8):
+        _run_active_sprint(
+            api_client,
+            temp_db_path,
+            session_id=sid_freeze,
+            minutes=60,
+            local_date=f"2026-12-0{d}",
+        )
+    covered = api_client.get(
+        "/v1/streaks", params={"session_id": sid_freeze, "local_date": "2026-12-09"}
+    ).json()
+    assert covered["current_streak"] == 7
+    assert covered["streak_broken"] is False
+
+    uncovered = api_client.get(
+        "/v1/streaks", params={"session_id": sid_freeze, "local_date": "2026-12-10"}
+    ).json()
+    assert uncovered["current_streak"] == 0
+    assert uncovered["streak_broken"] is True
+
+
+def test_optional_local_date_skew_guard_rejects_far_dates(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When REVA_MAX_LOCAL_DATE_SKEW_DAYS=1 is set, far-future/past dates fail with 422."""
+    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "1")
+    far_date = "2030-01-01"
+
+    assert (
+        api_client.get(
+            "/v1/streaks", params={"session_id": "skew_u", "local_date": far_date}
+        ).status_code
+        == 422
+    )
+    assert (
+        api_client.post(
+            "/v1/streaks/rest-day",
+            json={"session_id": "skew_u", "local_date": far_date},
+        ).status_code
+        == 422
+    )
+
+    started = api_client.post(
+        "/v1/focus/start", json={"session_id": "skew_u", "duration_sec": 60}
+    ).json()
+    comp = api_client.post(
+        "/v1/focus/complete",
+        json={
+            "session_id": "skew_u",
+            "focus_id": started["focus_id"],
+            "completed": True,
+            "local_date": far_date,
+        },
+    )
+    assert comp.status_code == 422
+
+    # Valid UTC-today request still works cleanly.
+    today_iso = datetime.now(UTC).date().isoformat()
+    ok = api_client.post(
+        "/v1/focus/complete",
+        json={
+            "session_id": "skew_u",
+            "focus_id": started["focus_id"],
+            "completed": True,
+            "local_date": today_iso,
+        },
+    )
+    assert ok.status_code == 200

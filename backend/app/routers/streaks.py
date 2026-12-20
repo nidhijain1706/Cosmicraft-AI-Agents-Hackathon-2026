@@ -7,7 +7,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.repositories.streaks_repo import RestDayAlreadyClaimedError, StreaksRepository
+from app.repositories.streaks_repo import (
+    LocalDateOutOfRangeError,
+    RestDayAlreadyClaimedError,
+    StreaksRepository,
+)
 from app.schemas.memory import NonBlankStr
 from app.schemas.streaks import RestDayRequest, RestDayResponse, StreakStatusResponse
 
@@ -52,11 +56,17 @@ def get_streak_status(
 ) -> StreakStatusResponse:
     """Return daily study progress, streak counts, freezes, and next milestone."""
     validated_date = _validate_query_local_date(local_date)
-    return repo.get_status(
-        session_id=session_id,
-        local_date=validated_date,
-        timezone_offset_min=timezone_offset_min,
-    )
+    try:
+        return repo.get_status(
+            session_id=session_id,
+            local_date=validated_date,
+            timezone_offset_min=timezone_offset_min,
+        )
+    except LocalDateOutOfRangeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
 
 
 @router.post("/rest-day", response_model=RestDayResponse)
@@ -71,5 +81,10 @@ def claim_weekly_rest_day(
             local_date=payload.local_date,
             timezone_offset_min=payload.timezone_offset_min,
         )
+    except LocalDateOutOfRangeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
     except RestDayAlreadyClaimedError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc

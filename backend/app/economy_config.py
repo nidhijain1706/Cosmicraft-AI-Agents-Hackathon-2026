@@ -233,6 +233,19 @@ def get_coins_per_25m() -> int:
     return COINS_PER_25M
 
 
+def get_max_local_date_skew_days() -> int | None:
+    """Optional max allowed |local_date - utc_today| in days (None disables limit)."""
+    raw = os.getenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+            if parsed >= 0:
+                return parsed
+        except ValueError:
+            pass
+    return None
+
+
 def calculate_sprint_rewards(
     *,
     duration_sec: int,

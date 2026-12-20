@@ -62,6 +62,7 @@ class StreakStatusResponse(BaseModel):
     coins: int
     current_streak: int
     longest_streak: int
+    streak_broken: bool = False
     last_goal_date: str | None = None
     today_date: str
     today_minutes: int

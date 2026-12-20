@@ -86,6 +86,15 @@ class ActivitiesRepository:
         """Finalize a focus sprint atomically and credit active study minutes and coins."""
         target_status = "completed" if completed else "cancelled"
         completed_at = utc_now_iso()
+        resolved_date = (
+            resolve_local_date(
+                local_date=local_date,
+                timezone_offset_min=timezone_offset_min,
+                now_utc=_parse_utc_iso(completed_at),
+            )
+            if completed
+            else None
+        )
 
         with db_session(self._db_path) as conn:
             # Run the conditional UPDATE first so SQLite takes a write lock upfront
@@ -132,11 +141,7 @@ class ActivitiesRepository:
                     duration_sec=int(row["duration_sec"]),
                     elapsed_sec=elapsed_sec,
                 )
-                resolved_date = resolve_local_date(
-                    local_date=local_date,
-                    timezone_offset_min=timezone_offset_min,
-                    now_utc=_parse_utc_iso(completed_at),
-                )
+                assert resolved_date is not None
                 reward_summary = record_study_progress_on_conn(
                     conn,
                     session_id=session_id,
