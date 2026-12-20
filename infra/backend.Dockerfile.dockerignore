@@ -1,0 +1,9 @@
+# Build context is the repo root; the backend image needs only these.
+*
+!backend/pyproject.toml
+!backend/app/**
+!agents/src/**
+!agents/prompts/**
+!agents/tools/**
+**/__pycache__
+**/*.py[cod]
