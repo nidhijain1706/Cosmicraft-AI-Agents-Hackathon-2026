@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.repositories.activities_repo import ActivitiesRepository
 from app.schemas.activities import (
+    FocusCheckinRequest,
+    FocusCheckinResponse,
     FocusCompleteRequest,
     FocusCompleteResponse,
     FocusStartRequest,
@@ -59,6 +61,28 @@ def complete_focus(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Focus session '{payload.focus_id}' not found.",
+        )
+    return result
+
+
+@router.post("/focus/checkin", response_model=FocusCheckinResponse)
+def checkin_focus(
+    payload: FocusCheckinRequest,
+    repo: ActivitiesRepoDep,
+) -> FocusCheckinResponse:
+    """Record a post-sprint goal check-in and update milestone or weak_topic memory."""
+    result = repo.record_focus_checkin(
+        session_id=payload.session_id,
+        focus_id=payload.focus_id,
+        topic=payload.topic,
+        achieved=payload.achieved,
+    )
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"Focus session '{payload.focus_id}' not found for session '{payload.session_id}'."
+            ),
         )
     return result
 
