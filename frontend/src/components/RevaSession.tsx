@@ -10,7 +10,10 @@
  * - the chat transcript and the turn in flight;
  * - the selected mood, sent with every chat and Surprise Me request;
  * - the proactive greeting on load (PRD FR-15);
- * - optional voice I/O (PRD FR-16).
+ * - optional voice I/O (PRD FR-16);
+ * - a "resting pose" the robot holds between behaviors (Focus Mode's
+ *   `focused` eyes, Simon Says flashes) and a memory-changed signal the
+ *   Memory Dashboard listens to.
  *
  * Robot pose changes every keyframe, so it has its own context: the chat
  * transcript does not re-render on each pose change.
@@ -81,6 +84,27 @@ export interface RevaSessionValue {
   /** Read REVA's replies aloud (off by default; muting also silences it). */
   voiceReplies: boolean;
   setVoiceReplies: (on: boolean) => void;
+  /**
+   * Play a behavior on the robot now (Studio previews, celebrations). Silent: no speech.
+   * Ignored while the robot is held (see `holdRobot`).
+   */
+  playBehavior: (behavior: BehaviorJSON) => void;
+  /** Stop the behavior playing, if any. */
+  stopBehavior: () => void;
+  /**
+   * Pose the robot holds whenever no behavior is playing, or `null` for the
+   * normal idle pose. The caller that sets it must clear it when done.
+   */
+  setRestingPose: (pose: RobotPose | null) => void;
+  /**
+   * While held, only the resting pose shows: chat, Surprise Me and Studio
+   * behaviors don't play (their text and voice still do). Simon Says holds the
+   * robot so nothing hides the sequence. The holder must release it.
+   */
+  holdRobot: (held: boolean) => void;
+  /** Bumped whenever stored memories may have changed. */
+  memoryVersion: number;
+  notifyMemoryChanged: () => void;
 }
 
 export interface RevaRobotValue {
@@ -129,8 +153,26 @@ export function RevaSessionProvider({
   const [mood, setMood] = useState<Mood | null>(null);
   const [voiceReplies, setVoiceRepliesState] = useState(false);
   const [latestBehavior, setLatestBehavior] = useState<BehaviorJSON | null>(null);
+  const [restingPose, setRestingPose] = useState<RobotPose | null>(null);
+  // A ref, read synchronously, so a release followed at once by a play works.
+  const robotHeldRef = useRef(false);
+  const [memoryVersion, setMemoryVersion] = useState(0);
 
   const player = useBehaviorPlayer(latestBehavior);
+  const { play: playOnRobot, stop: stopBehavior } = player;
+  const playBehavior = useCallback(
+    (behavior: BehaviorJSON) => {
+      if (!robotHeldRef.current) playOnRobot(behavior);
+    },
+    [playOnRobot],
+  );
+  const holdRobot = useCallback(
+    (held: boolean) => {
+      robotHeldRef.current = held;
+      if (held) stopBehavior();
+    },
+    [stopBehavior],
+  );
   const speech = useWebSpeech();
   const { speak, cancelSpeech } = speech;
 
@@ -146,11 +188,13 @@ export function RevaSessionProvider({
   /** Play a behavior on the robot and, if enabled, read its line aloud. */
   const perform = useCallback(
     (behavior: BehaviorJSON, dialogue: string) => {
-      setLatestBehavior(behavior);
+      if (!robotHeldRef.current) setLatestBehavior(behavior);
       if (voiceRepliesRef.current && !soundSynth.getSnapshot().muted) speak(dialogue || behavior.dialogue);
     },
     [speak],
   );
+
+  const notifyMemoryChanged = useCallback(() => setMemoryVersion((version) => version + 1), []);
 
   const setVoiceReplies = useCallback(
     (on: boolean) => {
@@ -296,7 +340,8 @@ export function RevaSessionProvider({
               updateMessage(replyId, (m) => ({ ...m, status: "error", text: m.text || SERVER_ERROR_REPLY }));
               break;
             case "memory_update":
-              // The Memory Dashboard (PR-11) refreshes from `/v1/memory`.
+              // The Memory Dashboard refetches `/v1/memory` when this changes.
+              notifyMemoryChanged();
               break;
           }
         }
@@ -311,7 +356,7 @@ export function RevaSessionProvider({
         endTurn(controller);
       }
     },
-    [beginTurn, endTurn, mood, perform, sessionId, updateMessage],
+    [beginTurn, endTurn, mood, notifyMemoryChanged, perform, sessionId, updateMessage],
   );
 
   const surprise = useCallback(async () => {
@@ -355,13 +400,38 @@ export function RevaSessionProvider({
       speech,
       voiceReplies,
       setVoiceReplies,
+      playBehavior,
+      stopBehavior,
+      setRestingPose,
+      holdRobot,
+      memoryVersion,
+      notifyMemoryChanged,
     }),
-    [sessionId, messages, busy, mood, sendMessage, surprise, speech, voiceReplies, setVoiceReplies],
+    [
+      sessionId,
+      messages,
+      busy,
+      mood,
+      sendMessage,
+      surprise,
+      speech,
+      voiceReplies,
+      setVoiceReplies,
+      playBehavior,
+      stopBehavior,
+      holdRobot,
+      memoryVersion,
+      notifyMemoryChanged,
+    ],
   );
 
+  // A playing behavior wins; between behaviors the robot rests in the resting
+  // pose if one is set (e.g. `focused` eyes during a focus sprint). While the
+  // robot is held, no new behavior starts, so the resting pose shows.
+  const pose = player.status === "playing" || !restingPose ? player.pose : restingPose;
   // REVA "talks" while a behavior with dialogue plays and while the voice plays.
   const speaking = player.speaking || speech.speaking;
-  const robot = useMemo<RevaRobotValue>(() => ({ pose: player.pose, speaking }), [player.pose, speaking]);
+  const robot = useMemo<RevaRobotValue>(() => ({ pose, speaking }), [pose, speaking]);
 
   return (
     <SessionContext.Provider value={session}>

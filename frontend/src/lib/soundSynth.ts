@@ -47,6 +47,11 @@ const UNLOCK_EVENTS = ["pointerdown", "pointerup", "keydown", "touchend", "click
 
 const FADE_OUT_S = 0.03;
 
+/** `playTone()` bounds: audible, gentle pitches and short notes only. */
+const MIN_TONE_HZ = 50;
+const MAX_TONE_HZ = 4000;
+const MAX_TONE_MS = 2000;
+
 interface Voice {
   bus: GainNode;
   sources: OscillatorNode[];
@@ -220,6 +225,24 @@ export class SoundSynth {
    */
   play = (preset: SoundPreset | string): boolean => {
     if (!isSoundPreset(preset) || preset === "none") return false;
+    return this.playSpecs(RECIPES[preset]);
+  };
+
+  /**
+   * Play one soft sine tone, for example a Simon Says pad. Same rules as
+   * `play()`: replaces the sound playing, never throws, and returns `false`
+   * when muted, locked, blocked, unavailable or given a bad frequency/length.
+   */
+  playTone = (frequencyHz: number, durationMs: number): boolean => {
+    if (!Number.isFinite(frequencyHz) || frequencyHz < MIN_TONE_HZ || frequencyHz > MAX_TONE_HZ) {
+      return false;
+    }
+    if (!Number.isFinite(durationMs) || durationMs <= 0) return false;
+    const dur = Math.min(durationMs, MAX_TONE_MS) / 1000;
+    return this.playSpecs([{ type: "sine", freq: frequencyHz, at: 0, dur, peak: 0.45, attack: 0.02 }]);
+  };
+
+  private playSpecs(specs: readonly ToneSpec[]): boolean {
     if (this.snapshot.muted) return false;
     const { status } = this.snapshot;
     // While `unlocking`, the context accepts scheduling and starts the sound
@@ -237,7 +260,7 @@ export class SoundSynth {
       bus.connect(master);
       const voice: Voice = { bus, sources: [] };
       const t0 = ctx.currentTime + 0.01;
-      for (const spec of RECIPES[preset]) {
+      for (const spec of specs) {
         voice.sources.push(this.scheduleTone(ctx, bus, spec, t0));
       }
       this.voices.add(voice);
@@ -257,7 +280,7 @@ export class SoundSynth {
     } catch {
       return false;
     }
-  };
+  }
 
   /** Fade out and stop everything that is playing. Never throws. */
   stopAll = (): void => {
