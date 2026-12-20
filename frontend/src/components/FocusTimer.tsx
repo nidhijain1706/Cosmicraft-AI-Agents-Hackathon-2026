@@ -297,7 +297,8 @@ export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }
     if (phase !== "running") return;
     setRemainingMs(Math.max(0, endsAtRef.current - Date.now()));
     setPhase("paused");
-    setRestingPose(null);
+    // A break never set the robot's pose (Simon Says may be using it), so leave it alone.
+    if (mode === "focus") setRestingPose(null);
     setNotice({ tone: "info", text: "Paused. Resume when you're ready." });
   }
 

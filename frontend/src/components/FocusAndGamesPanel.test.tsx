@@ -740,6 +740,21 @@ describe("Focus -> Break -> Focus", () => {
     expect(completeFocus).toHaveBeenCalledTimes(1); // only the sprint's own completion
   });
 
+  it("pausing or resuming a break doesn't touch a Simon Says flash on the robot", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.6); // always "excited"
+    await renderPanel();
+    await finishSprint();
+    await click("focus-break");
+    await click("simon-start");
+    await advance(SIMON_LEAD_IN_MS);
+    expect(expression()).toBe("excited");
+
+    await click("focus-pause");
+    expect(expression()).toBe("excited");
+    await click("focus-resume");
+    expect(expression()).toBe("excited");
+  });
+
   it("'Play Simon Says' during a break focuses the game's Start button", async () => {
     await renderPanel();
     await finishSprint();
