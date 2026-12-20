@@ -56,6 +56,8 @@ def complete_focus(
         session_id=payload.session_id,
         focus_id=payload.focus_id,
         completed=payload.completed,
+        local_date=payload.local_date,
+        timezone_offset_min=payload.timezone_offset_min,
     )
     if result is None:
         raise HTTPException(
