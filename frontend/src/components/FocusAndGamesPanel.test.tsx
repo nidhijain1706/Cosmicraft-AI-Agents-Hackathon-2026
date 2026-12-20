@@ -16,15 +16,26 @@ import { SIMON_FLASH_MS, SIMON_GAP_MS, SIMON_LEAD_IN_MS, SIMON_WIN_ROUNDS } from
 import { soundSynth } from "@/lib/soundSynth";
 import { restoreMicPermission, stubMicPermission } from "@/test/fakeSpeech";
 import { render } from "@/test/render";
-import type { FocusCompleteResponse, FocusStartResponse, ProactiveResponse, SimonResultResponse } from "@/types/reva";
+import { BREAK_SECONDS, helpRequestFor } from "@/components/FocusTimer";
+import type {
+  ChatStreamEvent,
+  FocusCheckinResponse,
+  FocusCompleteResponse,
+  FocusStartResponse,
+  ProactiveResponse,
+  SimonResultResponse,
+} from "@/types/reva";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...actual,
     getProactiveGreeting: vi.fn(),
+    getConversationTurns: vi.fn(() => Promise.resolve({ session_id: "student_default", turns: [] })),
     startFocus: vi.fn(),
     completeFocus: vi.fn(),
+    checkinFocus: vi.fn(),
+    streamChat: vi.fn(),
     recordSimonResult: vi.fn(),
   };
 });
@@ -32,6 +43,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const getProactiveGreeting = vi.mocked(api.getProactiveGreeting);
 const startFocus = vi.mocked(api.startFocus);
 const completeFocus = vi.mocked(api.completeFocus);
+const checkinFocus = vi.mocked(api.checkinFocus);
+const streamChat = vi.mocked(api.streamChat);
 const recordSimonResult = vi.mocked(api.recordSimonResult);
 
 const byTestId = <T extends Element = HTMLElement>(id: string) =>
@@ -488,5 +501,349 @@ describe("Focus and Simon Says share the robot", () => {
     expect(byTestId("focus-start").getAttribute("aria-disabled")).toBe("true");
     await click("focus-start");
     expect(startFocus).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sprint goal check-in, Focus -> Break -> Focus and ambient sound (issue #33)
+// ---------------------------------------------------------------------------
+
+const checkedIn = (achieved: boolean): FocusCheckinResponse => ({ focus_id: "foc_1", achieved, memory_updates: [] });
+
+/** Run a 15 s sprint (with `topic`, if given) to the end. */
+async function finishSprint(topic?: string) {
+  startFocus.mockResolvedValueOnce(focusStarted(15));
+  completeFocus.mockResolvedValueOnce(focusCompleted(1));
+  await click("focus-preset-15s");
+  if (topic !== undefined) typeTopic(topic);
+  await click("focus-start");
+  await advance(15_000);
+}
+
+describe("Sprint goal check-in", () => {
+  it("asks about the sprint's topic and saves 'Yes, nailed it!' as achieved", async () => {
+    checkinFocus.mockResolvedValueOnce(checkedIn(true));
+    await renderPanel();
+    await finishSprint("  Eigenvalues ");
+    // Editing the box after the sprint doesn't change what is checked in.
+    typeTopic("Something else");
+
+    const checkin = byTestId("focus-checkin");
+    expect(checkin.getAttribute("role")).toBe("group");
+    expect(checkin.textContent).toContain("Did you finish Eigenvalues?");
+    const before = probe.session!.memoryVersion;
+
+    await click("focus-checkin-yes");
+    expect(checkinFocus).toHaveBeenCalledWith({
+      session_id: "student_default",
+      focus_id: "foc_1",
+      topic: "Eigenvalues",
+      achieved: true,
+    });
+    expect(byTestId("focus-checkin-result").textContent).toBe("Nice work on Eigenvalues! REVA will remember that.");
+    expect(probe.session!.memoryVersion).toBeGreaterThan(before);
+    expect(document.querySelector('[data-testid="focus-ask-help"]')).toBeNull();
+  });
+
+  it("'Still working on it' saves not-achieved and offers help from REVA in Study Mode", async () => {
+    checkinFocus.mockResolvedValueOnce(checkedIn(false));
+    streamChat.mockImplementationOnce(async function* (): AsyncGenerator<ChatStreamEvent> {
+      yield { event: "done", data: { run_id: "run_1", status: "completed" } };
+    });
+    await renderPanel();
+    await finishSprint("Eigenvalues");
+
+    await click("focus-checkin-no");
+    expect(checkinFocus).toHaveBeenCalledWith(expect.objectContaining({ achieved: false, topic: "Eigenvalues" }));
+    expect(byTestId("focus-checkin-result").textContent).toContain("help you review Eigenvalues");
+
+    await click("focus-ask-help");
+    expect(probe.session!.studyMode).toBe(true);
+    expect(streamChat).toHaveBeenCalledTimes(1);
+    const request = streamChat.mock.calls[0][0];
+    expect(request.message).toBe(helpRequestFor("Eigenvalues"));
+    expect(request.message).toBe("I'm stuck on Eigenvalues. Can you help me understand it step by step?");
+    expect(request.context).toMatchObject({ study_mode: "socratic" });
+  });
+
+  it("'Ask REVA for help' waits while REVA is answering another message", async () => {
+    checkinFocus.mockResolvedValueOnce(checkedIn(false));
+    // A chat reply that never finishes keeps REVA busy.
+    streamChat.mockImplementationOnce(async function* (): AsyncGenerator<ChatStreamEvent> {
+      await new Promise(() => {});
+    });
+    await renderPanel();
+    await finishSprint("Eigenvalues");
+    await click("focus-checkin-no");
+    await act(async () => void probe.session!.sendMessage("hello"));
+    expect(probe.session!.busy).toBe("chat");
+
+    await click("focus-ask-help");
+    expect(streamChat).toHaveBeenCalledTimes(1); // only "hello"
+    expect(probe.session!.studyMode).toBe(false);
+    expect(focusStatus()).toBe("REVA is still answering in Chat. Try again in a moment.");
+  });
+
+  it("isn't shown for a sprint without a topic", async () => {
+    await renderPanel();
+    await finishSprint();
+    expect(document.querySelector('[data-testid="focus-checkin"]')).toBeNull();
+    expect(byTestId("focus-break")).not.toBeNull();
+  });
+
+  it("explains when an unsaved (offline) sprint can't be checked in", async () => {
+    startFocus.mockRejectedValueOnce(new ApiError("offline", 0));
+    await renderPanel();
+    await click("focus-preset-15s");
+    typeTopic("Eigenvalues");
+    await click("focus-start");
+    await advance(15_000);
+
+    await click("focus-checkin-yes");
+    expect(checkinFocus).not.toHaveBeenCalled();
+    expect(byTestId("focus-checkin-error").textContent).toContain("wasn't saved");
+  });
+
+  it("lets the student retry when saving the check-in fails", async () => {
+    checkinFocus.mockRejectedValueOnce(new ApiError("boom", 500)).mockResolvedValueOnce(checkedIn(true));
+    await renderPanel();
+    await finishSprint("Eigenvalues");
+
+    await click("focus-checkin-yes");
+    expect(byTestId("focus-checkin-error").textContent).toBe("Couldn't save your check-in. Please try again.");
+    expect(byTestId("focus-checkin-yes")).not.toBeNull();
+
+    await click("focus-checkin-yes");
+    expect(checkinFocus).toHaveBeenCalledTimes(2);
+    expect(byTestId("focus-checkin-result")).not.toBeNull();
+    expect(document.querySelector('[data-testid="focus-checkin-error"]')).toBeNull();
+  });
+
+  it("ignores a second answer while the first is saving", async () => {
+    let resolveCheckin!: (value: FocusCheckinResponse) => void;
+    checkinFocus.mockReturnValueOnce(new Promise((resolve) => (resolveCheckin = resolve)));
+    await renderPanel();
+    await finishSprint("Eigenvalues");
+
+    await click("focus-checkin-yes");
+    expect(byTestId("focus-checkin-no").getAttribute("aria-disabled")).toBe("true");
+    await click("focus-checkin-no");
+    expect(checkinFocus).toHaveBeenCalledTimes(1);
+    await act(async () => resolveCheckin(checkedIn(true)));
+    expect(byTestId("focus-checkin-result").textContent).toContain("Nice work");
+  });
+
+  it("drops a late check-in answer once a new sprint started", async () => {
+    let resolveCheckin!: (value: FocusCheckinResponse) => void;
+    checkinFocus.mockReturnValueOnce(new Promise((resolve) => (resolveCheckin = resolve)));
+    await renderPanel();
+    await finishSprint("Eigenvalues");
+    await click("focus-checkin-no");
+
+    startFocus.mockResolvedValueOnce(focusStarted(15, "foc_2"));
+    await click("focus-start");
+    expect(document.querySelector('[data-testid="focus-checkin"]')).toBeNull();
+    await act(async () => resolveCheckin(checkedIn(false)));
+    expect(document.querySelector('[data-testid="focus-checkin"]')).toBeNull();
+  });
+});
+
+describe("Sprint goal check-in after Reset", () => {
+  it("a save still in flight can't bring the check-in back after Reset", async () => {
+    let resolveCheckin!: (value: FocusCheckinResponse) => void;
+    checkinFocus.mockReturnValueOnce(new Promise((resolve) => (resolveCheckin = resolve)));
+    await renderPanel();
+    await finishSprint("Linear Algebra");
+    await click("focus-checkin-yes");
+    await click("focus-reset");
+    expect(document.querySelector('[data-testid="focus-checkin"]')).toBeNull();
+
+    const before = probe.session!.memoryVersion;
+    await act(async () => resolveCheckin(checkedIn(true)));
+    expect(document.querySelector('[data-testid="focus-checkin"]')).toBeNull();
+    // It was saved, so the Memory Dashboard still refreshes.
+    expect(probe.session!.memoryVersion).toBeGreaterThan(before);
+  });
+
+  it("picking a new preset clears an unanswered check-in", async () => {
+    await renderPanel();
+    await finishSprint("Linear Algebra");
+    expect(byTestId("focus-checkin")).not.toBeNull();
+    await click("focus-preset-25m");
+    expect(document.querySelector('[data-testid="focus-checkin"]')).toBeNull();
+  });
+});
+
+describe("Focus -> Break -> Focus", () => {
+  it("a slow 'sprint saved' reply doesn't replace the break message", async () => {
+    let resolveComplete!: (value: FocusCompleteResponse) => void;
+    startFocus.mockResolvedValueOnce(focusStarted(15));
+    completeFocus.mockReturnValueOnce(new Promise((resolve) => (resolveComplete = resolve)));
+    await renderPanel();
+    await click("focus-preset-15s");
+    await click("focus-start");
+    await advance(15_000);
+    await click("focus-break");
+    const before = probe.session!.memoryVersion;
+
+    await act(async () => resolveComplete(focusCompleted(4)));
+    expect(focusStatus()).toContain("Break time: 5 minutes");
+    expect(probe.session!.memoryVersion).toBeGreaterThan(before);
+  });
+
+  it("offers a 5m break after a sprint, then round 2", async () => {
+    await renderPanel();
+    await finishSprint("Eigenvalues");
+    expect(startFocus).toHaveBeenCalledTimes(1);
+
+    await click("focus-break");
+    expect(clock()).toBe("05:00");
+    expect(byTestId("focus-mode-label").textContent).toBe("Break");
+    expect(byTestId("focus-clock").getAttribute("aria-label")).toBe("Break time left");
+    expect(focusStatus()).toContain("Break time: 5 minutes");
+    // A break isn't a focus sprint: nothing is logged, REVA isn't "focused",
+    // presets are locked, and Simon Says stays playable.
+    expect(startFocus).toHaveBeenCalledTimes(1);
+    expect(expression()).not.toBe("focused");
+    expect(byTestId("focus-preset-25m").getAttribute("aria-disabled")).toBe("true");
+    expect(byTestId("simon-start").getAttribute("aria-disabled")).toBeNull();
+
+    await advance(BREAK_SECONDS * 1000);
+    expect(clock()).toBe("00:00");
+    expect(focusStatus()).toBe("Break's up — ready for round 2?");
+    expect(document.querySelector('[data-testid="focus-break"]')).toBeNull();
+
+    startFocus.mockResolvedValueOnce(focusStarted(15, "foc_2"));
+    await click("focus-next-sprint");
+    expect(startFocus).toHaveBeenLastCalledWith({ session_id: "student_default", duration_sec: 15, topic: "Eigenvalues" });
+    expect(clock()).toBe("00:15");
+    expect(expression()).toBe("focused");
+    expect(document.querySelector('[data-testid="focus-mode-label"]')).toBeNull();
+  });
+
+  it("the break pauses, resumes and resets without touching the server", async () => {
+    await renderPanel();
+    await finishSprint();
+    await click("focus-break");
+    await advance(60_000);
+
+    await click("focus-pause");
+    expect(clock()).toBe("04:00");
+    await click("focus-resume");
+    expect(focusStatus()).toBe("Back to your break.");
+    expect(expression()).not.toBe("focused");
+
+    await click("focus-reset");
+    expect(focusStatus()).toBe("Break ended.");
+    expect(clock()).toBe("00:15");
+    expect(document.querySelector('[data-testid="focus-mode-label"]')).toBeNull();
+    expect(completeFocus).toHaveBeenCalledTimes(1); // only the sprint's own completion
+  });
+
+  it("pausing or resuming a break doesn't touch a Simon Says flash on the robot", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.6); // always "excited"
+    await renderPanel();
+    await finishSprint();
+    await click("focus-break");
+    await click("simon-start");
+    await advance(SIMON_LEAD_IN_MS);
+    expect(expression()).toBe("excited");
+
+    await click("focus-pause");
+    expect(expression()).toBe("excited");
+    await click("focus-resume");
+    expect(expression()).toBe("excited");
+  });
+
+  it("'Play Simon Says' during a break focuses the game's Start button", async () => {
+    await renderPanel();
+    await finishSprint();
+    expect(document.querySelector('[data-testid="focus-break-simon"]')).toBeNull();
+    await click("focus-break");
+
+    await click("focus-break-simon");
+    expect(document.activeElement).toBe(byTestId("simon-start"));
+  });
+
+  it("round 2 waits while a Simon Says game is on", async () => {
+    await renderPanel();
+    await finishSprint();
+    await click("focus-break");
+    await advance(BREAK_SECONDS * 1000);
+    await click("simon-start");
+
+    const next = byTestId("focus-next-sprint");
+    expect(next.getAttribute("aria-disabled")).toBe("true");
+    await click("focus-next-sprint");
+    expect(startFocus).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Ambient focus sound", () => {
+  it("plays only while a focus sprint runs and stops on pause, finish, break and unmount", async () => {
+    const start = vi.spyOn(soundSynth, "startAmbient");
+    const stop = vi.spyOn(soundSynth, "stopAmbient");
+    const view = await renderPanel();
+    const toggle = byTestId("focus-ambient");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+
+    await click("focus-ambient");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(start).not.toHaveBeenCalled(); // nothing plays before a sprint
+
+    startFocus.mockResolvedValueOnce(focusStarted(60));
+    completeFocus.mockResolvedValueOnce(focusCompleted(1));
+    await click("focus-preset-1m");
+    await click("focus-start");
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenLastCalledWith("brown_noise");
+
+    await click("focus-pause");
+    expect(stop).toHaveBeenCalledTimes(1);
+    await click("focus-resume");
+    expect(start).toHaveBeenCalledTimes(2);
+
+    await advance(60_000);
+    expect(stop).toHaveBeenCalledTimes(2);
+
+    await click("focus-break");
+    expect(start).toHaveBeenCalledTimes(2); // silent during the break
+
+    startFocus.mockResolvedValueOnce(focusStarted(60, "foc_2"));
+    await click("focus-reset");
+    await click("focus-start");
+    expect(start).toHaveBeenCalledTimes(3);
+    view.unmount();
+    expect(stop).toHaveBeenCalledTimes(3);
+  });
+
+  it("turning the toggle off mid-sprint stops it, and reset stops it", async () => {
+    const start = vi.spyOn(soundSynth, "startAmbient");
+    const stop = vi.spyOn(soundSynth, "stopAmbient");
+    await renderPanel();
+    startFocus.mockResolvedValue(focusStarted(60));
+    completeFocus.mockResolvedValue(focusCompleted(0, "cancelled"));
+    await click("focus-preset-1m");
+    await click("focus-start");
+    await click("focus-ambient");
+    expect(start).toHaveBeenCalledTimes(1);
+    await click("focus-ambient");
+    expect(stop).toHaveBeenCalledTimes(1);
+
+    await click("focus-ambient");
+    await click("focus-reset");
+    expect(stop).toHaveBeenCalledTimes(2);
+  });
+
+  it("says so when sound is muted", async () => {
+    await renderPanel();
+    act(() => soundSynth.setMuted(true));
+    expect(document.querySelector('[data-testid="focus-ambient-muted"]')).toBeNull();
+    await click("focus-ambient");
+    const hint = byTestId("focus-ambient-muted");
+    expect(hint.textContent).toContain("Unmute");
+    expect(byTestId("focus-ambient").getAttribute("aria-describedby")).toBe(hint.id);
+    act(() => soundSynth.setMuted(false));
+    expect(document.querySelector('[data-testid="focus-ambient-muted"]')).toBeNull();
   });
 });

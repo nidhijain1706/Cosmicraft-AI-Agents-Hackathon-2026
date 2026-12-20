@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MUTE_STORAGE_KEY, SoundSynth, type MuteStorage } from "@/lib/soundSynth";
+import { MUTE_STORAGE_KEY, SoundSynth, fillBrownNoise, type MuteStorage } from "@/lib/soundSynth";
 
 // ---------------------------------------------------------------------------
 // A recording fake of the small Web Audio surface the synth uses.
@@ -53,6 +53,38 @@ class FakeOscillator extends FakeNode {
   }
 }
 
+class FakeBiquad extends FakeNode {
+  type = "lowpass";
+  frequency = new FakeParam();
+}
+
+class FakeBuffer {
+  readonly data: Float32Array;
+  constructor(
+    readonly numberOfChannels: number,
+    readonly length: number,
+    readonly sampleRate: number,
+  ) {
+    this.data = new Float32Array(length);
+  }
+  getChannelData() {
+    return this.data;
+  }
+}
+
+class FakeBufferSource extends FakeNode {
+  buffer: FakeBuffer | null = null;
+  loop = false;
+  startedAt: number | null = null;
+  stoppedAt: number[] = [];
+  start(t: number) {
+    this.startedAt = t;
+  }
+  stop(t: number) {
+    this.stoppedAt.push(t);
+  }
+}
+
 type ResumeBehavior = "run" | "reject" | "stay-suspended" | "pending";
 
 class FakeAudioContext {
@@ -67,6 +99,10 @@ class FakeAudioContext {
   onstatechange: (() => void) | null = null;
   gains: FakeGain[] = [];
   oscillators: FakeOscillator[] = [];
+  buffers: FakeBuffer[] = [];
+  bufferSources: FakeBufferSource[] = [];
+  filters: FakeBiquad[] = [];
+  sampleRate = 1000;
   resumeCalls = 0;
   closed = false;
   releaseResume: (() => void) | null = null;
@@ -84,6 +120,21 @@ class FakeAudioContext {
     const o = new FakeOscillator();
     this.oscillators.push(o);
     return o;
+  }
+  createBuffer(channels: number, length: number, sampleRate: number) {
+    const b = new FakeBuffer(channels, length, sampleRate);
+    this.buffers.push(b);
+    return b;
+  }
+  createBufferSource() {
+    const s = new FakeBufferSource();
+    this.bufferSources.push(s);
+    return s;
+  }
+  createBiquadFilter() {
+    const f = new FakeBiquad();
+    this.filters.push(f);
+    return f;
   }
   resume() {
     this.resumeCalls += 1;
@@ -510,5 +561,172 @@ describe("SoundSynth mute", () => {
     synth.dispose();
     expect(ctx.closed).toBe(true);
     expect(synth.play("chime")).toBe(false);
+  });
+});
+
+describe("SoundSynth ambient focus noise", () => {
+  it("plays looping, low-passed brown noise that fades in, under the master volume", async () => {
+    const { synth, ctx } = await unlockedSynth();
+    expect(synth.startAmbient()).toBe(true);
+    expect(synth.ambientPlaying).toBe(true);
+
+    const source = ctx.bufferSources[0];
+    expect(source.loop).toBe(true);
+    expect(source.startedAt).toBe(ctx.currentTime);
+    expect(source.buffer).toBe(ctx.buffers[0]);
+    expect(ctx.buffers[0].length).toBe(4 * ctx.sampleRate);
+
+    const filter = ctx.filters[0];
+    expect(filter.type).toBe("lowpass");
+    expect(filter.frequency.value).toBe(600);
+    expect(source.connected).toEqual([filter]);
+
+    // Fade in from silence; the ambient gain feeds the master gain.
+    const master = ctx.gains[0];
+    const ambientGain = filter.connected[0] as FakeGain;
+    expect(ambientGain.connected).toEqual([master]);
+    expect(ambientGain.gain.calls[0]).toEqual(["set", 0, ctx.currentTime]);
+    expect(ambientGain.gain.calls[1][0]).toBe("linear");
+    expect(ambientGain.gain.calls[1][2]).toBeGreaterThan(ctx.currentTime);
+  });
+
+  it("is idempotent and keeps playing when effect sounds play over it", async () => {
+    const { synth, ctx } = await unlockedSynth();
+    synth.startAmbient();
+    synth.startAmbient();
+    expect(ctx.bufferSources).toHaveLength(1);
+
+    expect(synth.play("chime")).toBe(true);
+    synth.stopAll();
+    expect(synth.ambientPlaying).toBe(true);
+    expect(ctx.bufferSources[0].stoppedAt).toEqual([]);
+  });
+
+  it("fades out on stopAmbient, then disconnects", async () => {
+    const { synth, ctx } = await unlockedSynth();
+    // After the unlock: `unlockedSynth` waits on a real timer.
+    vi.useFakeTimers();
+    synth.startAmbient();
+    const source = ctx.bufferSources[0];
+    const ambientGain = ctx.filters[0].connected[0] as FakeGain;
+
+    synth.stopAmbient();
+    expect(synth.ambientPlaying).toBe(false);
+    expect(ambientGain.gain.calls.at(-1)?.[0]).toBe("linear");
+    expect(ambientGain.gain.calls.at(-1)?.[1]).toBe(0);
+    expect(source.stoppedAt[0]).toBeGreaterThan(ctx.currentTime);
+    expect(source.disconnected).toBe(false);
+
+    vi.advanceTimersByTime(1000);
+    expect(source.disconnected).toBe(true);
+    expect(ctx.filters[0].disconnected).toBe(true);
+    expect(ambientGain.disconnected).toBe(true);
+  });
+
+  it("holds the live level when stopped mid fade-in (cancelAndHoldAtTime)", async () => {
+    const { synth, ctx } = await unlockedSynth();
+    synth.startAmbient();
+    const param = (ctx.filters[0].connected[0] as FakeGain).gain as FakeParam & {
+      cancelAndHoldAtTime?: (t: number) => void;
+    };
+    param.cancelAndHoldAtTime = (t: number) => {
+      param.calls.push(["hold", t]);
+    };
+    synth.stopAmbient();
+    const tail = param.calls.slice(-2);
+    expect(tail[0]).toEqual(["hold", ctx.currentTime]);
+    expect(tail[1][0]).toBe("linear");
+    // No jump to `.value` (which can be the fade-in target, not the live level).
+    expect(param.calls.filter((c) => c[0] === "set")).toHaveLength(1);
+  });
+
+  it("respects Mute: stops when muted and comes back when unmuted", async () => {
+    const { synth, ctx } = await unlockedSynth();
+    synth.startAmbient();
+    synth.setMuted(true);
+    expect(synth.ambientPlaying).toBe(false);
+    expect(ctx.bufferSources[0].stoppedAt).toHaveLength(1);
+
+    synth.setMuted(false);
+    expect(synth.ambientPlaying).toBe(true);
+    expect(ctx.bufferSources).toHaveLength(2);
+    // The noise is generated once and reused.
+    expect(ctx.buffers).toHaveLength(1);
+  });
+
+  it("doesn't start while muted, and doesn't come back after stopAmbient", async () => {
+    const { synth, ctx } = await unlockedSynth();
+    synth.setMuted(true);
+    expect(synth.startAmbient()).toBe(false);
+    expect(ctx.bufferSources).toHaveLength(0);
+
+    synth.stopAmbient();
+    synth.setMuted(false);
+    expect(synth.ambientPlaying).toBe(false);
+    expect(ctx.bufferSources).toHaveLength(0);
+  });
+
+  it("waits for the autoplay unlock instead of creating audio early", async () => {
+    const synth = new SoundSynth({ getAudioContextClass: ctorOf, storage: null });
+    const target = new EventTarget();
+    synth.attach(target);
+    expect(synth.startAmbient()).toBe(false);
+    expect(FakeAudioContext.instances).toHaveLength(0);
+
+    target.dispatchEvent(new Event("pointerdown"));
+    await flush();
+    expect(synth.getSnapshot().status).toBe("ready");
+    expect(synth.ambientPlaying).toBe(true);
+  });
+
+  it("stops at once when audio gets blocked, and on dispose", async () => {
+    const { synth, ctx } = await unlockedSynth();
+    synth.startAmbient();
+    ctx.state = "suspended";
+    ctx.onstatechange?.();
+    expect(synth.getSnapshot().status).toBe("blocked");
+    expect(synth.ambientPlaying).toBe(false);
+    expect(ctx.bufferSources[0].stoppedAt).toEqual([0]);
+
+    const second = await unlockedSynth();
+    second.synth.startAmbient();
+    second.synth.dispose();
+    expect(second.synth.ambientPlaying).toBe(false);
+    expect(second.ctx.bufferSources[0].disconnected).toBe(true);
+  });
+
+  it("returns false instead of throwing when Web Audio fails", async () => {
+    const { synth, ctx } = await unlockedSynth();
+    ctx.createBufferSource = () => {
+      throw new Error("boom");
+    };
+    expect(synth.startAmbient()).toBe(false);
+    expect(synth.ambientPlaying).toBe(false);
+  });
+});
+
+describe("fillBrownNoise", () => {
+  it("makes a seamless loop that stays within [-0.9, 0.9]", () => {
+    let seed = 1;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    const data = new Float32Array(4000);
+    fillBrownNoise(data, random);
+    const peak = Math.max(...data.map(Math.abs));
+    expect(peak).toBeCloseTo(0.9, 5);
+    // The end meets the start, so looping doesn't click.
+    expect(Math.abs(data[data.length - 1] - data[0])).toBeLessThan(1e-6);
+    // Brown noise is smooth: neighbouring samples are close.
+    const maxStep = Math.max(...data.slice(1).map((v, i) => Math.abs(v - data[i])));
+    expect(maxStep).toBeLessThan(0.2);
+  });
+
+  it("handles empty and one-sample buffers", () => {
+    expect(() => fillBrownNoise(new Float32Array(0))).not.toThrow();
+    const one = new Float32Array(1);
+    fillBrownNoise(one, () => 1);
+    expect(Number.isFinite(one[0])).toBe(true);
   });
 });

@@ -25,6 +25,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...actual,
     getProactiveGreeting: vi.fn(),
+    getConversationTurns: vi.fn(() => Promise.resolve({ session_id: "student_default", turns: [] })),
     streamChat: vi.fn(),
     listMemories: vi.fn(),
     updateMemory: vi.fn(),
@@ -270,6 +271,9 @@ describe("Memory Dashboard", () => {
     expect(byTestId("memory-name")).not.toBeNull();
 
     resetMemories.mockResolvedValueOnce({ session_id: "student_default", deleted_count: 3 });
+    // After a reset the server sends back default personality meters.
+    const freshPersonality: PersonalityState = { ...PERSONALITY, mood: "curious", energy: 50, playfulness: 50, warmth: 50 };
+    listMemories.mockResolvedValueOnce(listed([], freshPersonality));
     await click(byTestId("memory-reset"));
     await click(byTestId("memory-reset-confirm"));
     expect(resetMemories).toHaveBeenCalledWith("student_default");
@@ -277,6 +281,44 @@ describe("Memory Dashboard", () => {
     expect(byTestId("memory-name")).toBeNull();
     expect(status()).toBe("Cleared 3 memories. REVA is starting fresh.");
     expect(document.activeElement?.tagName).toBe("H2");
+    // The meters are reloaded at once, not left showing the old personality.
+    expect(listMemories).toHaveBeenCalledTimes(2);
+    expect(byTestId("personality-mood")!.textContent).toBe("curious");
+    expect(byTestId("meter-energy")!.getAttribute("aria-valuenow")).toBe("50");
+  });
+
+  it("Reset All also clears the chat transcript", async () => {
+    await renderDashboard();
+    expect(probe.session!.messages).toHaveLength(1); // the greeting placeholder
+    resetMemories.mockResolvedValueOnce({ session_id: "student_default", deleted_count: 3 });
+    listMemories.mockResolvedValueOnce(listed([]));
+    await click(byTestId("memory-reset"));
+    await click(byTestId("memory-reset-confirm"));
+    expect(probe.session!.messages).toEqual([]);
+  });
+
+  it("Reset All waits while REVA is still replying", async () => {
+    // A reply that never finishes keeps REVA busy.
+    streamChat.mockImplementationOnce(async function* () {
+      await new Promise(() => {});
+    });
+    await renderDashboard();
+    await act(async () => void probe.session!.sendMessage("hello"));
+    expect(probe.session!.busy).toBe("chat");
+
+    await click(byTestId("memory-reset"));
+    await click(byTestId("memory-reset-confirm"));
+    expect(resetMemories).not.toHaveBeenCalled();
+    expect(status()).toBe("REVA is still replying. Reset All once the reply has finished.");
+    expect(byTestId("memory-name")).not.toBeNull();
+  });
+
+  it("a failed Reset All keeps the chat transcript", async () => {
+    await renderDashboard();
+    resetMemories.mockRejectedValueOnce(new ApiError("offline", 0));
+    await click(byTestId("memory-reset"));
+    await click(byTestId("memory-reset-confirm"));
+    expect(probe.session!.messages).toHaveLength(1);
   });
 
   it("keeps memories when Reset All fails", async () => {

@@ -10,6 +10,10 @@
  *
  * Starting a new sound first fades out the one still playing (about 30 ms),
  * so interrupted behaviors never stack or click.
+ *
+ * Ambient focus noise (`startAmbient()`) is a separate, looping layer: effect
+ * sounds play over it without stopping it. It follows the same rules: it only
+ * plays while audio is unlocked and unmuted, and it fades in and out.
  */
 
 import { SOUND_PRESETS, type SoundPreset } from "@/types/reva";
@@ -51,6 +55,48 @@ const FADE_OUT_S = 0.03;
 const MIN_TONE_HZ = 50;
 const MAX_TONE_HZ = 4000;
 const MAX_TONE_MS = 2000;
+
+/** Ambient noise colours `startAmbient()` can synthesize. */
+export type AmbientMode = "brown_noise";
+
+/** Length of the looped noise buffer. Its ends are matched, so the loop doesn't click. */
+const AMBIENT_LOOP_S = 4;
+const AMBIENT_FADE_IN_S = 1.5;
+const AMBIENT_FADE_OUT_S = 0.4;
+/** Ambient level before the master volume: a quiet bed under REVA's sounds. */
+const AMBIENT_LEVEL = 0.25;
+/** Brown noise is already dark; the low-pass takes off the remaining hiss. */
+const AMBIENT_LOWPASS_HZ = 600;
+
+interface AmbientVoice {
+  source: AudioBufferSourceNode;
+  filter: BiquadFilterNode;
+  gain: GainNode;
+}
+
+/**
+ * Fill `data` with brown noise (integrated white noise), then remove its drift
+ * so the last sample meets the first and the loop is seamless. Peaks at 0.9.
+ */
+export function fillBrownNoise(data: Float32Array, random: () => number = Math.random): void {
+  const length = data.length;
+  if (length === 0) return;
+  let last = 0;
+  for (let i = 0; i < length; i += 1) {
+    last = (last + 0.02 * (random() * 2 - 1)) / 1.02;
+    data[i] = last;
+  }
+  const drift = length > 1 ? (data[length - 1] - data[0]) / (length - 1) : 0;
+  let peak = 0;
+  for (let i = 0; i < length; i += 1) {
+    data[i] -= drift * i;
+    peak = Math.max(peak, Math.abs(data[i]));
+  }
+  if (peak > 0) {
+    const scale = 0.9 / peak;
+    for (let i = 0; i < length; i += 1) data[i] *= scale;
+  }
+}
 
 interface Voice {
   bus: GainNode;
@@ -141,6 +187,11 @@ export class SoundSynth {
 
   private unlockTarget: EventTarget | null = null;
   private attachCount = 0;
+
+  /** Ambient noise the app wants, or `null`. Kept while muted or locked. */
+  private ambientMode: AmbientMode | null = null;
+  private ambient: AmbientVoice | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
 
   constructor(options: SoundSynthOptions = {}) {
     this.getCtor = options.getAudioContextClass ?? defaultAudioContextClass;
@@ -319,6 +370,125 @@ export class SoundSynth {
     this.voices.clear();
   };
 
+  // -- Ambient focus noise ---------------------------------------------------
+
+  /**
+   * Start the looping ambient noise, fading in. Returns `true` if it is
+   * playing now. While muted, locked or blocked it waits and starts once audio
+   * is unlocked and unmuted, until `stopAmbient()`. Never throws.
+   */
+  startAmbient = (mode: AmbientMode = "brown_noise"): boolean => {
+    this.ambientMode = mode;
+    return this.syncAmbient();
+  };
+
+  /** Fade out and stop the ambient noise, and stop waiting to start it. */
+  stopAmbient = (): void => {
+    this.ambientMode = null;
+    this.fadeOutAmbient();
+  };
+
+  /** Whether ambient noise is audible right now (for tests and diagnostics). */
+  get ambientPlaying(): boolean {
+    return this.ambient !== null;
+  }
+
+  /** Start or stop the ambient layer to match what is wanted and allowed. */
+  private syncAmbient(): boolean {
+    const ctx = this.ctx;
+    const master = this.master;
+    if (!this.ambientMode || this.snapshot.muted || this.snapshot.status !== "ready" || !ctx || !master) {
+      this.fadeOutAmbient();
+      return false;
+    }
+    if (this.ambient) return true;
+
+    try {
+      if (!this.noiseBuffer) {
+        const buffer = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * AMBIENT_LOOP_S)), ctx.sampleRate);
+        fillBrownNoise(buffer.getChannelData(0));
+        this.noiseBuffer = buffer;
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuffer;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = AMBIENT_LOWPASS_HZ;
+      const gain = ctx.createGain();
+      const now = ctx.currentTime;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(AMBIENT_LEVEL, now + AMBIENT_FADE_IN_S);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(master);
+      source.start(now);
+      this.ambient = { source, filter, gain };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private fadeOutAmbient(): void {
+    const voice = this.ambient;
+    if (!voice) return;
+    this.ambient = null;
+    const ctx = this.ctx;
+    let delayS = 0;
+    try {
+      if (ctx) {
+        const now = ctx.currentTime;
+        const gain = voice.gain.gain;
+        // Hold the level reached so far (it may still be fading in), then fade
+        // from there. `.value` can report the target, not the live level.
+        if (typeof gain.cancelAndHoldAtTime === "function") {
+          gain.cancelAndHoldAtTime(now);
+        } else {
+          gain.cancelScheduledValues(now);
+          gain.setValueAtTime(gain.value, now);
+        }
+        gain.linearRampToValueAtTime(0, now + AMBIENT_FADE_OUT_S);
+        voice.source.stop(now + AMBIENT_FADE_OUT_S + 0.02);
+        delayS = AMBIENT_FADE_OUT_S + 0.1;
+      } else {
+        voice.source.stop(0);
+      }
+    } catch {
+      // Already stopped.
+    }
+    const disconnect = () => {
+      for (const node of [voice.source, voice.filter, voice.gain]) {
+        try {
+          node.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      }
+    };
+    if (delayS > 0) setTimeout(disconnect, delayS * 1000);
+    else disconnect();
+  }
+
+  /** Stop the ambient layer at once, without a fade (blocked or disposed audio). */
+  private discardAmbient(): void {
+    const voice = this.ambient;
+    if (!voice) return;
+    this.ambient = null;
+    try {
+      voice.source.stop(0);
+    } catch {
+      // Already stopped.
+    }
+    for (const node of [voice.source, voice.filter, voice.gain]) {
+      try {
+        node.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }
+  }
+
   // -- Mute ------------------------------------------------------------------
 
   setMuted = (muted: boolean): void => {
@@ -330,6 +500,8 @@ export class SoundSynth {
     } catch {
       // Quota or privacy mode: keep the in-memory value.
     }
+    // Muting fades the ambient layer out; unmuting brings it back if still wanted.
+    this.syncAmbient();
     this.emit();
   };
 
@@ -343,6 +515,9 @@ export class SoundSynth {
   /** Stop audio, drop listeners and close the context. */
   dispose = (): void => {
     this.stopAll();
+    this.ambientMode = null;
+    this.discardAmbient();
+    this.noiseBuffer = null;
     this.removeUnlockListeners();
     this.attachCount = 0;
     const ctx = this.ctx;
@@ -374,6 +549,7 @@ export class SoundSynth {
    */
   private markBlocked(): void {
     this.discardVoices();
+    this.discardAmbient();
     this.setStatus("blocked");
   }
 
@@ -491,6 +667,8 @@ export class SoundSynth {
   private setStatus(status: AudioStatus) {
     if (status === this.snapshot.status) return;
     this.snapshot = { ...this.snapshot, status };
+    // Ambient noise wanted before the unlock starts once audio is ready.
+    this.syncAmbient();
     this.emit();
   }
 
