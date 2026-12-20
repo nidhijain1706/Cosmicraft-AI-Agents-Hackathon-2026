@@ -94,7 +94,17 @@ def _row_to_turn(row: sqlite3.Row) -> ConversationTurn:
 class MemoryRepository:
     """Persistence repository backing Memory CRUD, personality state, and conversation history."""
 
-    _SESSION_TABLES = ("conversation_turns", "personality_state", "game_scores", "focus_sessions")
+    _SESSION_TABLES = (
+        "conversation_turns",
+        "personality_state",
+        "game_scores",
+        "focus_sessions",
+        "student_wallet",
+        "owned_items",
+        "equipped_items",
+        "streak_state",
+        "coin_transactions",
+    )
 
     def __init__(self, db_path: str | Path | None = None, *, initialize: bool = True) -> None:
         self._db_path = get_db_path(db_path)

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, model_serializer
 
 from app.schemas.memory import MemoryFact, NonBlankStr
+from app.schemas.streaks import OptionalLocalDateStr, RewardSummary, TimezoneOffsetMin
 
 MAX_FOCUS_DURATION_SEC = 4 * 3600
 MAX_TOPIC_LENGTH = 120
@@ -51,6 +52,8 @@ class FocusCompleteRequest(BaseModel):
     session_id: NonBlankStr
     focus_id: NonBlankStr
     completed: bool
+    local_date: OptionalLocalDateStr = None
+    timezone_offset_min: TimezoneOffsetMin = None
 
 
 class FocusCompleteResponse(BaseModel):
@@ -60,6 +63,15 @@ class FocusCompleteResponse(BaseModel):
     status: str
     completed_sprints_total: int
     memory_updates: list[MemoryFact] = Field(default_factory=list)
+    reward_summary: RewardSummary | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize_backward_compatible(self, handler: Any) -> dict[str, Any]:
+        """Omit reward_summary when None so cancelled/legacy callers see exact baseline JSON."""
+        data: dict[str, Any] = handler(self)
+        if self.reward_summary is None:
+            data.pop("reward_summary", None)
+        return data
 
 
 class FocusCheckinRequest(BaseModel):

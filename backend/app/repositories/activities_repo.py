@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 from app.db import db_session, get_db_path, init_db
+from app.economy_config import calculate_sprint_rewards
 from app.repositories.memory_repo import upsert_memory_on_conn, utc_now_iso
+from app.repositories.streaks_repo import record_study_progress_on_conn, resolve_local_date
 from app.schemas.activities import (
     FocusCheckinResponse,
     FocusCompleteResponse,
@@ -14,6 +17,18 @@ from app.schemas.activities import (
     SimonResultResponse,
 )
 from app.schemas.memory import MemoryCategory, MemoryFact
+from app.schemas.streaks import RewardSummary
+
+
+def _parse_utc_iso(value: str) -> datetime:
+    """Parse an ISO-8601 UTC timestamp string into an aware datetime."""
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def _elapsed_seconds(started_at: str, completed_at: str) -> float:
+    """Compute non-negative elapsed seconds between sprint start and completion."""
+    return max(0.0, (_parse_utc_iso(completed_at) - _parse_utc_iso(started_at)).total_seconds())
 
 
 class ActivitiesRepository:
@@ -65,9 +80,21 @@ class ActivitiesRepository:
         session_id: str,
         focus_id: str,
         completed: bool,
+        local_date: str | None = None,
+        timezone_offset_min: int | None = None,
     ) -> FocusCompleteResponse | None:
-        """Finalize a focus sprint atomically and upsert study sprint stats when completed."""
+        """Finalize a focus sprint atomically and credit active study minutes and coins."""
         target_status = "completed" if completed else "cancelled"
+        completed_at = utc_now_iso()
+        resolved_date = (
+            resolve_local_date(
+                local_date=local_date,
+                timezone_offset_min=timezone_offset_min,
+                now_utc=_parse_utc_iso(completed_at),
+            )
+            if completed
+            else None
+        )
 
         with db_session(self._db_path) as conn:
             # Run the conditional UPDATE first so SQLite takes a write lock upfront
@@ -78,19 +105,17 @@ class ActivitiesRepository:
                 SET status = ?, completed_at = ?
                 WHERE id = ? AND session_id = ? AND status = 'in_progress'
                 """,
-                (target_status, utc_now_iso(), focus_id, session_id),
+                (target_status, completed_at, focus_id, session_id),
             )
             transitioned = cursor.rowcount == 1
-            if transitioned:
-                final_status = target_status
-            else:
-                row = conn.execute(
-                    "SELECT status FROM focus_sessions WHERE id = ? AND session_id = ?",
-                    (focus_id, session_id),
-                ).fetchone()
-                if row is None:
-                    return None
-                final_status = str(row["status"])
+            row = conn.execute(
+                "SELECT status, duration_sec, started_at FROM focus_sessions "
+                "WHERE id = ? AND session_id = ?",
+                (focus_id, session_id),
+            ).fetchone()
+            if row is None:
+                return None
+            final_status = target_status if transitioned else str(row["status"])
 
             total_row = conn.execute(
                 "SELECT COUNT(*) FROM focus_sessions WHERE session_id = ? AND status = 'completed'",
@@ -99,6 +124,7 @@ class ActivitiesRepository:
             completed_sprints_total = int(total_row[0]) if total_row is not None else 0
 
             memory_updates: list[MemoryFact] = []
+            reward_summary: RewardSummary | None = None
             if transitioned and completed:
                 memory_updates.append(
                     upsert_memory_on_conn(
@@ -110,12 +136,28 @@ class ActivitiesRepository:
                         confidence=1.0,
                     )
                 )
+                elapsed_sec = _elapsed_seconds(str(row["started_at"]), completed_at)
+                minutes_added, coins_earned = calculate_sprint_rewards(
+                    duration_sec=int(row["duration_sec"]),
+                    elapsed_sec=elapsed_sec,
+                )
+                if resolved_date is None:  # completed=True always resolves a date above
+                    raise RuntimeError("local date was not resolved for a completed sprint")
+                reward_summary = record_study_progress_on_conn(
+                    conn,
+                    session_id=session_id,
+                    focus_id=focus_id,
+                    minutes_added=minutes_added,
+                    coins_earned=coins_earned,
+                    target_date=resolved_date,
+                )
 
         return FocusCompleteResponse(
             focus_id=focus_id,
             status=final_status,
             completed_sprints_total=completed_sprints_total,
             memory_updates=memory_updates,
+            reward_summary=reward_summary,
         )
 
     def record_focus_checkin(

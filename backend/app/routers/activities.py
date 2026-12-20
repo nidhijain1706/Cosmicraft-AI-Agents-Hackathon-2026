@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.repositories.activities_repo import ActivitiesRepository
+from app.repositories.streaks_repo import LocalDateOutOfRangeError
 from app.schemas.activities import (
     FocusCheckinRequest,
     FocusCheckinResponse,
@@ -52,11 +53,19 @@ def complete_focus(
     repo: ActivitiesRepoDep,
 ) -> FocusCompleteResponse:
     """Mark a focus sprint completed or cancelled and update focus_stat memories."""
-    result = repo.complete_focus(
-        session_id=payload.session_id,
-        focus_id=payload.focus_id,
-        completed=payload.completed,
-    )
+    try:
+        result = repo.complete_focus(
+            session_id=payload.session_id,
+            focus_id=payload.focus_id,
+            completed=payload.completed,
+            local_date=payload.local_date,
+            timezone_offset_min=payload.timezone_offset_min,
+        )
+    except LocalDateOutOfRangeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
     if result is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

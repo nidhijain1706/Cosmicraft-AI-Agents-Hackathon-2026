@@ -73,6 +73,53 @@ CREATE TABLE IF NOT EXISTS conversation_turns (
 
 CREATE INDEX IF NOT EXISTS idx_conversation_turns_session
     ON conversation_turns (session_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS student_wallet (
+    session_id TEXT PRIMARY KEY,
+    coins INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS owned_items (
+    session_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    purchased_at TEXT NOT NULL,
+    PRIMARY KEY (session_id, item_id)
+);
+
+CREATE TABLE IF NOT EXISTS equipped_items (
+    session_id TEXT NOT NULL,
+    slot TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    equipped_at TEXT NOT NULL,
+    PRIMARY KEY (session_id, slot)
+);
+
+CREATE TABLE IF NOT EXISTS streak_state (
+    session_id TEXT PRIMARY KEY,
+    current_streak INTEGER NOT NULL DEFAULT 0,
+    longest_streak INTEGER NOT NULL DEFAULT 0,
+    last_goal_date TEXT,
+    today_date TEXT,
+    today_minutes INTEGER NOT NULL DEFAULT 0,
+    freezes_available INTEGER NOT NULL DEFAULT 0,
+    last_rest_date TEXT,
+    claimed_milestones TEXT NOT NULL DEFAULT '[]',
+    comeback_last_broken_date TEXT,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS coin_transactions (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    delta INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    reference_id TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_coin_transactions_session
+    ON coin_transactions (session_id, created_at DESC);
 """
 
 
