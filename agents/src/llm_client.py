@@ -446,8 +446,7 @@ def _mock_store_reaction(
             )
         else:
             dialogue = (
-                f"{greeting_prefix}You have enough coins for the {item_name} "
-                "whenever you want it!"
+                f"{greeting_prefix}You have enough coins for the {item_name} whenever you want it!"
             )
         return _make_mock_behavior(
             behavior_id="beh_mock_store_nudge_01",
@@ -518,8 +517,7 @@ def _mock_streak_reaction(
             condition="streak_milestone",
             mood_tag="excited",
             dialogue=(
-                f"{greeting_prefix}Day {m_days}! What a milestone{bonus_part} "
-                "I'm so proud of you!"
+                f"{greeting_prefix}Day {m_days}! What a milestone{bonus_part} I'm so proud of you!"
             ),
             keyframes=[
                 _kf("excited", -12, "#F59E0B", "fanfare", 550),

@@ -234,9 +234,7 @@ def _normalize_streak_event(event: dict[str, Any]) -> tuple[dict[str, Any], str,
     normalized["kind"] = kind
 
     trigger = (
-        TriggerType.PROACTIVE_MEMORY
-        if kind in _STREAK_PROACTIVE_KINDS
-        else TriggerType.FOCUS_TIMER
+        TriggerType.PROACTIVE_MEMORY if kind in _STREAK_PROACTIVE_KINDS else TriggerType.FOCUS_TIMER
     )
     streak_days = normalized.get("current_streak")
     today_min = normalized.get("today_minutes")
