@@ -794,10 +794,507 @@ Records a *Simon Says* game outcome and upserts high score / last game memory fa
 
 ## 6. Standard Error Responses
 
-- **`404 Not Found`:** Returned when a referenced resource (`memory_id`, `focus_id`) does not exist (including `POST /v1/focus/complete` and `POST /v1/focus/checkin` when `focus_id` is missing for `session_id`):
+- **`400 Bad Request`:** Returned when a valid request cannot be completed due to business rules (e.g., `POST /v1/store/buy` when wallet coins are insufficient):
+  ```json
+  {
+    "detail": "Need 40 more coins to unlock Star Helmet.",
+    "coins_needed": 40,
+    "coins": 80,
+    "price": 120
+  }
+  ```
+- **`403 Forbidden`:** Returned when attempting to equip an item the session does not own (`POST /v1/store/equip`):
+  ```json
+  {
+    "detail": "Item 'helm_star' is not owned by session 'student_default'."
+  }
+  ```
+- **`404 Not Found`:** Returned when a referenced resource (`memory_id`, `focus_id`, `item_id`) does not exist (including `POST /v1/focus/complete` and `POST /v1/focus/checkin` when `focus_id` is missing for `session_id`):
   ```json
   {
     "detail": "Focus session 'foc_missing' not found for session 'student_default'."
   }
   ```
-- **`422 Unprocessable Entity`:** FastAPI/Pydantic automatic validation error when required fields are missing or out of bounds (e.g., `score < 0`, missing `session_id` on `DELETE /v1/memory`, `GET /v1/turns` with `limit < 1` or `limit > 100`, or `POST /v1/focus/checkin` with missing `achieved` or `topic > 120` chars).
+- **`409 Conflict`:** Returned on duplicate purchase attempts (`POST /v1/store/buy` for an already owned item — students are never charged twice) or when a Weekly Rest Day has already been claimed within the 7-day window (`POST /v1/streaks/rest-day`):
+  ```json
+  {
+    "detail": "Item 'helm_star' is already owned by session 'student_default'."
+  }
+  ```
+- **`422 Unprocessable Entity`:** FastAPI/Pydantic automatic validation error when required fields are missing or out of bounds (e.g., `score < 0`, missing `session_id` on `DELETE /v1/memory`, `GET /v1/turns` with `limit < 1` or `limit > 100`, `POST /v1/focus/checkin` with missing `achieved` or `topic > 120` chars, or an invalid `WearableSlot` on `POST /v1/store/unequip`).
+
+---
+
+## 7. REVA Store, Wardrobe & Coin Economy
+
+All store state is scoped by `session_id` (`student_default` by default) and persisted in SQLite (`student_wallet`, `owned_items`, `equipped_items`, `coin_transactions`). Calling `DELETE /v1/memory?session_id=...` clears the session's wallet, owned/equipped items, coin ledger, and streak state atomically alongside memories and turns (while still returning `"deleted_count"` for memories).
+
+### 7.1 Shared Store Enums & Schemas
+
+#### `WearableSlot` & `StoreCategory`
+
+| Type | Allowed Values | Rules |
+| :--- | :--- | :--- |
+| **`WearableSlot`** (6) | `"head"`, `"face"`, `"back"`, `"body"`, `"color"`, `"world"` | Strictly **1 active item per slot**. Equipping (or buying) a new item in a slot automatically replaces any previously equipped item in that slot. |
+| **`StoreCategory`** (5) | `"helmets"`, `"outfits"`, `"accessories"`, `"colors"`, `"world"` | UI filter categories. `"accessories"` covers both `"face"` and `"back"` slots. |
+| **`StoreBadge`** (3) | `"starter"`, `"rare"`, `"legendary"` | Rarity/progression badge shown on Store cards. |
+
+#### `StoreItem`
+```json
+{
+  "id": "helm_star",
+  "name": "Star Helmet",
+  "description": "Sleek space visor helmet with a glowing cosmic crest.",
+  "category": "helmets",
+  "slot": "head",
+  "price": 120,
+  "asset_key": "star_helmet",
+  "color_hex": null,
+  "badge": "rare"
+}
+```
+- `color_hex` (`string | null`): 6-digit hex color (e.g., `"#A78BFA"`) for `"color"` slot theme overrides; `null` for non-color items.
+
+#### Starter Catalog & Pricing Alignment
+Catalog items are tuned directly to the 60-minute daily streak milestones so early items unlock quickly and rare items reward multi-week consistency:
+
+| Example Item ID | Name | Category | Slot | Price (Coins) | Milestone Target | Badge |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `face_star_visor` | Star Visor | `"accessories"` | `"face"` | `50` | 3-day milestone (`50` bonus) | `"starter"` |
+| `color_nebula_violet` | Nebula Violet Theme | `"colors"` | `"color"` | `60` | ~1–2 days + 3-day milestone | `"starter"` |
+| `helm_star` | Star Helmet | `"helmets"` | `"head"` | `120` | 7-day milestone (`120` bonus) | `"rare"` |
+| `back_study_jetpack` | Study Jetpack | `"accessories"` | `"back"` | `200` | 12-day milestone (`200` bonus) | `"rare"` |
+| `body_scholar_jacket` | Scholar Jacket | `"outfits"` | `"body"` | `240` | ~12–21 day progression | `"rare"` |
+| `world_desk_plant` | Cozy Desk Plant | `"world"` | `"world"` | `150` | Early world backdrop | `"starter"` |
+| `body_galaxy_suit` | Galaxy Suit | `"outfits"` | `"body"` | `600` | 30-day milestone (`600` bonus) | `"legendary"` |
+| `world_aura_observatory` | Aura Observatory | `"world"` | `"world"` | `600` | 30-day milestone (`600` bonus) | `"legendary"` |
+
+*(Exact catalog items live in the backend central economy config; every item must supply all `StoreItem` fields and valid `slot` / `category` / `badge` values.)*
+
+#### Optional Inline `ReactionPayload`
+Store and Focus/Streak endpoints may include an optional `reaction` object generated by `RevaService` + `agents/` (falling back safely to `SAFE_FALLBACK_BEHAVIOR` or `null` when offline):
+```json
+{
+  "dialogue": "Ooh, the Star Helmet! I love it—thank you!",
+  "validation_status": "passed",
+  "behavior": {
+    "behavior_id": "beh_store_buy_01",
+    "name": "store_purchase_celebration",
+    "version": "1.0",
+    "trigger": {
+      "type": "proactive_memory",
+      "condition": "store_purchase"
+    },
+    "mood_tag": "excited",
+    "dialogue": "Ooh, the Star Helmet! I love it—thank you!",
+    "keyframes": [
+      {
+        "eyes": "excited",
+        "tilt_deg": -8,
+        "color": "#F59E0B",
+        "sound": "fanfare",
+        "duration_ms": 600
+      }
+    ]
+  }
+}
+```
+
+### 7.2 Store Endpoints
+
+### `GET /v1/store/catalog`
+Returns the full Store catalog alongside category and slot metadata.
+
+**Response (`200 OK`):**
+```json
+{
+  "items": [
+    {
+      "id": "helm_star",
+      "name": "Star Helmet",
+      "description": "Sleek space visor helmet with a glowing cosmic crest.",
+      "category": "helmets",
+      "slot": "head",
+      "price": 120,
+      "asset_key": "star_helmet",
+      "color_hex": null,
+      "badge": "rare"
+    }
+  ],
+  "categories": ["helmets", "outfits", "accessories", "colors", "world"],
+  "slots": ["head", "face", "back", "body", "color", "world"]
+}
+```
+
+### `GET /v1/store/state`
+Returns the student's current coin balance, unlocked wardrobe (`owned_items`), and currently equipped item ID per slot.
+
+**Query Parameters:**
+- `session_id` (`string`, optional, default `"student_default"`)
+
+**Response (`200 OK`):**
+```json
+{
+  "session_id": "student_default",
+  "coins": 140,
+  "owned_items": ["face_star_visor", "helm_star"],
+  "equipped_items": {
+    "head": "helm_star",
+    "face": "face_star_visor",
+    "back": null,
+    "body": null,
+    "color": null,
+    "world": null
+  }
+}
+```
+
+### `POST /v1/store/buy`
+Atomically purchases an item: verifies existence (`404`), ensures not already owned (`409` — never pay twice), verifies `coins >= item.price` (`400` with `coins_needed`), deducts coins, records ownership + transaction ledger, equips into `item.slot` (replacing any prior item in that slot), and returns updated state plus optional celebration `reaction`.
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "item_id": "helm_star"
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "session_id": "student_default",
+  "coins": 20,
+  "owned_items": ["face_star_visor", "helm_star"],
+  "equipped_items": {
+    "head": "helm_star",
+    "face": "face_star_visor",
+    "back": null,
+    "body": null,
+    "color": null,
+    "world": null
+  },
+  "purchased_item": {
+    "id": "helm_star",
+    "name": "Star Helmet",
+    "description": "Sleek space visor helmet with a glowing cosmic crest.",
+    "category": "helmets",
+    "slot": "head",
+    "price": 120,
+    "asset_key": "star_helmet",
+    "color_hex": null,
+    "badge": "rare"
+  },
+  "replaced_item_id": null,
+  "reaction": null
+}
+```
+- **Errors:**
+  - `404 Not Found`: unknown `item_id`.
+  - `409 Conflict`: item is already in `owned_items` (prevents double-charging).
+  - `400 Bad Request`: insufficient coins (`{ "detail": "...", "coins_needed": int, "coins": int, "price": int }`).
+
+### `POST /v1/store/equip`
+Equips an **already owned** item at **0 coin cost** (`equipped_items[item.slot] = item_id`), replacing any previous item in that slot.
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "item_id": "helm_star"
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "session_id": "student_default",
+  "coins": 20,
+  "owned_items": ["face_star_visor", "helm_star"],
+  "equipped_items": {
+    "head": "helm_star",
+    "face": "face_star_visor",
+    "back": null,
+    "body": null,
+    "color": null,
+    "world": null
+  },
+  "equipped_item_id": "helm_star",
+  "replaced_item_id": null,
+  "reaction": null
+}
+```
+- **Errors:**
+  - `404 Not Found`: unknown `item_id`.
+  - `403 Forbidden`: student does not own `item_id`.
+
+### `POST /v1/store/unequip`
+Clears an active slot (`equipped_items[slot] = null`). The item remains in `owned_items` so the student can re-wear it anytime for free.
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "slot": "head"
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "session_id": "student_default",
+  "coins": 20,
+  "owned_items": ["face_star_visor", "helm_star"],
+  "equipped_items": {
+    "head": null,
+    "face": "face_star_visor",
+    "back": null,
+    "body": null,
+    "color": null,
+    "world": null
+  },
+  "slot": "head",
+  "unequipped_item_id": "helm_star"
+}
+```
+
+### `POST /v1/store/react` *(Optional Agent Nudge/Reaction Endpoint)*
+Generates an on-demand REVA `ReactionPayload` for Store events such as clicking or previewing a locked item (`"too_expensive_nudge"`) without mutating wallet or wardrobe state.
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "kind": "too_expensive_nudge",
+  "item_id": "helm_star"
+}
+```
+- `kind` (`"purchase" | "too_expensive_nudge" | "equip"`): Reaction event type.
+
+**Response (`200 OK`):** Returns a `ReactionPayload` (`{ dialogue, validation_status, behavior }`).
+
+---
+
+## 8. Focus Coins, Daily 60m Goal & Streak Milestones
+
+### 8.1 Economy & Milestone Configuration Table
+
+| Setting | Default Value | Rule / Purpose |
+| :--- | :--- | :--- |
+| **`DAILY_GOAL_MINUTES`** | `60` | Daily focused study target; accumulates across multiple completed sessions in the same local calendar day (`today_date`). |
+| **`COINS_PER_25M`** | `20` | Standard Pomodoro reward (`25` min -> `+20` coins). Scaled proportionally for other valid completed durations (`REVA_ALLOW_DEMO_FAST_COINS=true` allows short live-demo presets to earn demo coins cleanly). |
+| **Anti-Cheat Active Study Guard** | Enabled by default | Only valid `in_progress -> completed` focus sprints earn minutes and coins. Credited seconds use real elapsed duration `min(duration_sec, now - started_at)` (unless `REVA_ALLOW_DEMO_FAST_COINS=true`). Cancelled, missing, or already-completed sessions earn `0`. |
+| **`COMEBACK_BONUS_COINS`** | `15` | Encouraging one-time bonus awarded once when a student restarts after an uncovered streak break. |
+| **`REST_DAY_WINDOW_DAYS`** | `7` | Students may activate 1 protected **Weekly Rest Day** per 7-day window without breaking their streak. |
+
+#### One-Time Streak Milestones (`STREAK_MILESTONES`)
+Claimed milestones are stored in `claimed_milestones` (`int[]`) per session so bonus coins and freezes are **strictly one-time** (never farmable by breaking and re-reaching a milestone).
+
+| Streak Days | Bonus Coins | Extra Unlock |
+| :--- | :--- | :--- |
+| `3` | `+50` | — |
+| `7` | `+120` | `+1` Streak Freeze (`freezes_available`) |
+| `12` | `+200` | — |
+| `21` | `+350` | — |
+| `30` | `+600` | — |
+| `50` | `+1000` | — |
+| `100` | `+2500` | — |
+
+#### Missing-a-Day Policy
+- Reaching `today_minutes >= DAILY_GOAL_MINUTES` (`60`) on a local calendar day marks that day complete (**at most once per calendar date**).
+- Continuity from `last_goal_date` to `today_date`:
+  1. Same date (`last_goal_date == today_date`): streak already counted today (`current_streak` unchanged; extra minutes/coins still accrue).
+  2. Consecutive day (`today_date - last_goal_date == 1 day`): increments `current_streak` by `1`.
+  3. Missed day(s): covered if a Weekly Rest Day (`last_rest_date`) bridges the gap or by automatically consuming `freezes_available` (1 freeze per uncovered missed day). If uncovered, `current_streak` resets to `1` and awards `COMEBACK_BONUS_COINS` (`+15`) once for that break (`comeback_bonus: 15`).
+
+### 8.2 Local Timezone Midnight Rules
+- Clients should send `local_date` (`YYYY-MM-DD` in the student's browser local timezone, e.g., `Intl.DateTimeFormat("en-CA").format(new Date())`) and optionally `timezone_offset_min` (`int`, offset from UTC in minutes) on `POST /v1/focus/complete`, `GET /v1/streaks`, and `POST /v1/streaks/rest-day`.
+- If `local_date` is provided, the backend uses it as the authoritative calendar date (so an 11:50 PM sprint stays on the student's local day instead of shifting at UTC midnight). If `local_date` is omitted and `timezone_offset_min` is provided, the backend derives `local_date`; if both are omitted, it defaults to server UTC `YYYY-MM-DD` for full backward compatibility.
+
+### 8.3 Focus Completion Extension & Streak Endpoints
+
+### `POST /v1/focus/complete` *(Extended for Coins & Streaks)*
+Preserves all existing fields in Section 5 (`focus_id`, `status`, `completed_sprints_total`, `memory_updates`) and adds optional local-timezone inputs and `reward_summary`.
+
+**Extended Request:**
+```json
+{
+  "session_id": "student_default",
+  "focus_id": "foc_01JSprint",
+  "completed": true,
+  "local_date": "2026-12-20",
+  "timezone_offset_min": 330
+}
+```
+- `local_date` (`string | null`, optional): `YYYY-MM-DD` in the student's local timezone.
+- `timezone_offset_min` (`int | null`, optional): Minutes offset from UTC (used only if `local_date` is omitted).
+
+**Extended Response (`200 OK`):**
+```json
+{
+  "focus_id": "foc_01JSprint",
+  "status": "completed",
+  "completed_sprints_total": 3,
+  "memory_updates": [
+    {
+      "id": "mem_01JFoc",
+      "session_id": "student_default",
+      "category": "focus_stat",
+      "key": "completed_focus_sprints",
+      "value": "3",
+      "confidence": 1.0,
+      "updated_at": "2026-12-20T12:05:00Z"
+    }
+  ],
+  "reward_summary": {
+    "coins_earned": 20,
+    "total_coins": 140,
+    "minutes_added": 25,
+    "today_minutes": 60,
+    "daily_goal_minutes": 60,
+    "daily_goal_just_completed": true,
+    "streak": 7,
+    "longest_streak": 7,
+    "milestone_reached": 7,
+    "milestone_bonus_coins": 120,
+    "freeze_earned": 1,
+    "freezes_available": 1,
+    "comeback_bonus": 0,
+    "next_milestone": {
+      "days": 12,
+      "bonus_coins": 200,
+      "days_remaining": 5
+    },
+    "reaction": null
+  }
+}
+```
+- When `completed: false` (sprint cancelled), `reward_summary` either is `null` or reports `coins_earned: 0`, `minutes_added: 0`, and unchanged streak state.
+
+### `GET /v1/streaks`
+Returns the student's coin wallet summary, daily 60-minute progress, freeze & rest-day availability, claimed milestones, and next milestone target.
+
+**Query Parameters:**
+- `session_id` (`string`, optional, default `"student_default"`)
+- `local_date` (`string | null`, optional, `YYYY-MM-DD`)
+- `timezone_offset_min` (`int | null`, optional)
+
+**Response (`200 OK`):**
+```json
+{
+  "session_id": "student_default",
+  "coins": 140,
+  "current_streak": 7,
+  "longest_streak": 7,
+  "last_goal_date": "2026-12-20",
+  "today_date": "2026-12-20",
+  "today_minutes": 42,
+  "daily_goal_minutes": 60,
+  "freezes_available": 1,
+  "rest_day_available_this_week": true,
+  "last_rest_date": null,
+  "claimed_milestones": [3, 7],
+  "next_milestone": {
+    "days": 12,
+    "bonus_coins": 200,
+    "days_remaining": 5
+  },
+  "status_note": "18 minutes more and today counts!"
+}
+```
+- `next_milestone` is `null` once all milestones (`100` days) have been claimed.
+
+### `POST /v1/streaks/rest-day`
+Marks `local_date` (today) as the student's protected **Weekly Rest Day** so missing today's 60-minute goal does not break `current_streak`. Allowed once per `REST_DAY_WINDOW_DAYS` (`7` days).
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "local_date": "2026-12-20",
+  "timezone_offset_min": 330
+}
+```
+
+**Response (`200 OK`):**
+Returns the updated `GET /v1/streaks` payload shape (`rest_day_available_this_week: false`, `last_rest_date: "2026-12-20"`, informative `status_note`) plus optional `reaction` (`ReactionPayload | null`).
+- **Errors:** `409 Conflict` if a Weekly Rest Day was already used within the last 7 days.
+
+---
+
+## 9. Layered SVG Dress-Up Coordinates & Agent Reaction Context
+
+### 9.1 Shared SVG Coordinate Space & Z-Order Layering
+
+`frontend/src/components/RevaRobot.tsx` renders REVA inside a fixed coordinate box so every wearable overlay aligns across breakpoints and naturally inherits CSS head-tilt and breathing animations:
+
+- **`VIEW_BOX`:** `"-28 0 456 460"` (`preserveAspectRatio="xMidYMax meet"`). Base character geometry spans `x = 0..400`, `y = 0..460`; `±28` horizontal padding keeps cat ears, headphones, and helmets inside view at full `±25°` tilt.
+- **Anchor Landmarks (`RevaRobot.tsx`):**
+  - Horizontal center: `x = 200`
+  - Aura center: `(200, 205)`
+  - Eye centers: left `(155, 208)`, right `(245, 208)`
+  - Brows baseline: `y = 170`
+  - Mouth center: `translate(200, 258)`
+  - Torso / shoulder region: `y = 330..460`
+
+#### Required Layer Render Order (Bottom to Top)
+
+1. **`world` slot** — Stage backdrop elements behind REVA (e.g., Cozy Desk Plant, Starry Window, Aura Observatory) inside the stage / `<svg>` backdrop.
+2. **REVA Aura & Speaking Pulse** — Radial glow and `data-part="aura-pulse"`.
+3. **`back` slot** — Wings, cape, or study jetpack rendered inside `.body` (`data-part="body"`) **behind** `<Body />`.
+4. **REVA Body Shell** — `<Body />` torso, shoulder pads, and heart-R chest plate (tinted by **`color` slot** theme override when equipped).
+5. **`body` slot** — Jackets, outfits, or Galaxy Suit rendered inside `.body` **over** `<Body />`.
+6. **REVA Head & Hair Base** — Inside `.head` (`data-part="head"`): `<HairBack />`, `<Headband />`, skin oval, face details, `blush`, `Eye`s, brows, `mouth`, `<HairFront />`, `<Headphones />`.
+7. **`face` slot** — Glasses or holographic visor rendered inside `.head` **over** eyes/hair-front so it tilts with REVA's head.
+8. **`head` slot** — Helmets, beanies, or Space Helmet rendered **topmost** inside `.head` **over** `<Headband />` / hair.
+
+#### Temporary Preview vs. Permanent Wardrobe
+- **Preview (`previewItems`):** Frontend-only ephemeral overlay rendered on top of `equippedItems` with a visible `"Previewing, not bought yet"` badge on the robot stage. Clicking **Cancel preview** or leaving the **Store** tab immediately clears `previewItems` with zero backend mutations.
+- **Permanent Wardrobe (`owned_items` / `equipped_items`):** Persisted in backend SQLite via `/v1/store/*` and restored across page reloads.
+
+### 9.2 Optional Agent Context & Reaction Entrypoints (`agents/` + `RevaService`)
+
+**Strict `BehaviorJSON` Compatibility:** `BehaviorJSON` (`agents/src/schemas.py`) keeps `extra="forbid"`, the 10 `EyePreset` values, the 7 `SoundPreset` values, and the 7 `TriggerType` values completely unchanged.
+
+#### Optional `extra_context` for `run_turn`, `stream_turn`, and `run_proactive_greeting`
+`RevaService` may pass lightweight read-only snapshots alongside memories so REVA naturally references coins, worn outfits, and streak progress without modifying `ChatRequest` schemas:
+- **`store_context`**:
+  ```json
+  {
+    "coins": 90,
+    "worn_items": [
+      { "slot": "head", "item_id": "helm_star", "name": "Star Helmet" }
+    ],
+    "nearest_item": {
+      "id": "back_study_jetpack",
+      "name": "Study Jetpack",
+      "price": 200,
+      "coins_needed": 110
+    }
+  }
+  ```
+- **`streak_context`**:
+  ```json
+  {
+    "current_streak": 6,
+    "longest_streak": 6,
+    "today_minutes": 42,
+    "daily_goal_minutes": 60,
+    "freezes_available": 0,
+    "next_milestone": {
+      "days": 7,
+      "bonus_coins": 120,
+      "days_remaining": 1
+    }
+  }
+  ```
+
+#### Dedicated Orchestrator Reaction Functions (`agents/src/orchestrator.py`)
+Both entrypoints remain pure Python (zero FastAPI/HTTP/SQLite imports in `agents/src/`), run `AuthorAgent -> TesterAgent` (up to 3 retries + `SAFE_FALLBACK_BEHAVIOR`), and return `{ run_id, dialogue, validation_status, retry_count, behavior, trace }`:
+
+1. **`run_store_reaction(event, memories, personality_state)`**
+   - `event.kind`: `"purchase" | "too_expensive_nudge" | "equip"`
+   - Optional `event` fields: `item_name`, `slot`, `price`, `coins`, `coins_needed`
+2. **`run_streak_reaction(event, memories, personality_state)`**
+   - `event.kind`: `"daily_progress" | "goal_completed" | "milestone_reached" | "streak_comeback" | "rest_day"`
+   - Optional `event` fields: `current_streak`, `today_minutes`, `daily_goal_minutes`, `coins_earned`, `milestone_days`, `milestone_bonus`, `freeze_earned`, `comeback_bonus`, `next_milestone_days`
