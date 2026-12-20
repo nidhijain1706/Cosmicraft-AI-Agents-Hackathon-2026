@@ -47,6 +47,11 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/layout/` | `RobotPane` (left) and `WorkspaceTabs` (right) |
 | `src/components/RevaSession.tsx` | `RevaSessionProvider`: one robot player, the chat transcript, mood, proactive greeting, Surprise Me and voice, shared by both panes |
 | `src/components/ChatPanel.tsx` | Chat tab: streamed replies with live agent progress, composer, optional dictation |
+| `src/components/StudioPanel.tsx` | REVA Studio tab: prompt to `POST /v1/studio/generate`, agent trace (PASS/FAIL, retry reasons), BehaviorJSON copy/download |
+| `src/components/FocusAndGamesPanel.tsx` | Focus & Games tab: `FocusTimer` and `SimonSaysGame`, one at a time |
+| `src/components/FocusTimer.tsx` | Focus sprint countdown (25m, 5m, 1m, 15s presets) that holds REVA in focused eyes |
+| `src/components/SimonSaysGame.tsx` | Simon Says on REVA's eyes, aura and tones; game rules in `src/lib/simonSays.ts` |
+| `src/components/MemoryDashboard.tsx` | Memory tab: mood meters, grouped memories, inline edit, delete, Reset All |
 | `src/components/MoodAndTriggerBar.tsx` | Mood pills, Surprise Me, voice replies and Mute under the robot |
 | `src/lib/useWebSpeech.ts` | Optional Web Speech dictation and read-aloud; degrades gracefully when unsupported or denied |
 | `src/lib/timeOfDay.ts` | Browser-local time of day sent with greetings and chat |
@@ -54,7 +59,7 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/MuteToggle.tsx` | Accessible Mute/Unmute button for REVA's sounds |
 | `src/lib/keyframePlayer.ts` | `useBehaviorPlayer`: plays `BehaviorJSON` keyframes in order and returns to idle |
 | `src/lib/soundSynth.ts` | Zero-dependency Web Audio synth for the 6 sound presets |
-| `src/lib/sampleBehaviors.ts` | Tester-valid sample behaviors (PRD sample, safe fallback, expression tour) |
+| `src/lib/sampleBehaviors.ts` | Tester-valid sample behaviors (PRD sample, safe fallback, expression tour, focus and Simon reactions) |
 | `src/app/robot-lab/` | Developer preview at `/robot-lab`: all 10 expressions and playback controls |
 | `src/types/reva.ts` | Shared types mirroring [`../docs/API_CONTRACTS.md`](../docs/API_CONTRACTS.md) |
 | `src/lib/api.ts` | Typed fetch helpers for every documented endpoint, plus `streamChat()` for SSE |
@@ -97,6 +102,7 @@ In the app, don't create another player: components inside `RevaSessionProvider`
 import { useRevaRobot, useRevaSession } from "@/components/RevaSession";
 
 const { messages, busy, mood, setMood, sendMessage, surprise } = useRevaSession();
+const { playBehavior, setRestingPose, memoryVersion, notifyMemoryChanged } = useRevaSession();
 const { pose, speaking } = useRevaRobot(); // what the robot is showing right now
 ```
 
@@ -114,6 +120,22 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
   is unreachable, REVA says so in the chat instead of failing.
 - Voice is optional (PRD FR-16): the mic needs Chrome, Edge or Safari, and the button explains
   itself when unsupported or blocked. Voice replies are off by default, and Mute silences them.
+
+### Studio, Focus & Games, Memory
+
+- **REVA Studio** shows every agent step from the response's `trace`. A failed Tester step lists
+  its errors as the retry reason; the badge shows `retry_count`. The approved behavior plays on
+  REVA and can be copied or downloaded as `<behavior_id>.json`. Ctrl/Cmd+Enter generates.
+- **Focus Mode** counts down from a deadline, so it stays accurate in a background tab. While it
+  runs, `setRestingPose` holds REVA in focused eyes; at zero REVA celebrates and the sprint is
+  logged. Reset cancels it on the server. Offline, the timer still works but isn't saved.
+- **Simon Says**: REVA shows a growing sequence (eyes, aura, tone); repeat it with the pads or
+  keys 1 to 4. Reach round 5 to win. Results go to `/v1/games/simon/result`; Stop records nothing.
+  Focus and Simon Says can't run at the same time because both drive the robot.
+- **Memory Dashboard** reloads whenever a chat turn, sprint or game reports new memories
+  (`memoryVersion`). Edits can't be blank; Reset All asks for confirmation first.
+- The mock LLM (`LLM_PROVIDER=mock`) always passes the Tester on the first try, so Studio shows
+  a retry only with a real LLM that drafts something unsafe (for example "disco strobe party").
 
 ## Guidelines
 

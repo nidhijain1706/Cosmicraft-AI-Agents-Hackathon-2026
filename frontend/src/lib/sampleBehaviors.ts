@@ -52,3 +52,48 @@ export const EXPRESSION_TOUR_BEHAVIOR: BehaviorJSON = {
     { eyes: "wink", tilt_deg: -6, color: "#34D399", sound: "chime", duration_ms: 900 },
   ],
 };
+
+/** Played when a Focus Mode sprint finishes (PRD FR-11). */
+export const FOCUS_COMPLETE_BEHAVIOR: BehaviorJSON = {
+  behavior_id: "beh_focus_complete_01",
+  name: "focus_sprint_celebration",
+  version: "1.0",
+  trigger: { type: "focus_timer", condition: "sprint_completed" },
+  mood_tag: "excited",
+  dialogue: "Sprint complete! Great focus. Take a little breather.",
+  keyframes: [
+    { eyes: "excited", tilt_deg: -10, color: "#F59E0B", sound: "fanfare", duration_ms: 700 },
+    { eyes: "happy", tilt_deg: 12, color: "#34D399", sound: "chime", duration_ms: 700 },
+    { eyes: "wink", tilt_deg: 0, color: "#38BDF8", sound: "none", duration_ms: 600 },
+  ],
+};
+
+/** Played when the student wins a Simon Says game (PRD FR-12). */
+export const SIMON_WIN_BEHAVIOR: BehaviorJSON = {
+  behavior_id: "beh_simon_win_01",
+  name: "simon_says_victory",
+  version: "1.0",
+  trigger: { type: "user_chat", condition: "simon_says_won" },
+  mood_tag: "excited",
+  dialogue: "You beat me at Simon Says! Rematch?",
+  keyframes: [
+    { eyes: "excited", tilt_deg: 10, color: "#F59E0B", sound: "fanfare", duration_ms: 700 },
+    { eyes: "happy", tilt_deg: -10, color: "#F472B6", sound: "none", duration_ms: 600 },
+    { eyes: "wink", tilt_deg: 0, color: "#34D399", sound: "chirp", duration_ms: 600 },
+  ],
+};
+
+/** Played when the student misses a step in Simon Says. */
+export const SIMON_LOSS_BEHAVIOR: BehaviorJSON = {
+  behavior_id: "beh_simon_loss_01",
+  name: "simon_says_good_try",
+  version: "1.0",
+  trigger: { type: "user_chat", condition: "simon_says_lost" },
+  mood_tag: "encouraging",
+  dialogue: "So close! Want to try again?",
+  keyframes: [
+    { eyes: "sad", tilt_deg: 6, color: "#60A5FA", sound: "sigh", duration_ms: 800 },
+    { eyes: "curious", tilt_deg: -6, color: "#A78BFA", sound: "none", duration_ms: 600 },
+    { eyes: "happy", tilt_deg: 0, color: "#34D399", sound: "chirp", duration_ms: 600 },
+  ],
+};

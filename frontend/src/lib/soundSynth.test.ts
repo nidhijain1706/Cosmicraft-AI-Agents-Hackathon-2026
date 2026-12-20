@@ -397,6 +397,58 @@ describe("SoundSynth presets", () => {
   });
 });
 
+describe("SoundSynth tones", () => {
+  it("plays one enveloped sine at the requested pitch and length", async () => {
+    const { synth, ctx } = await unlockedSynth();
+    expect(synth.playTone(440, 500)).toBe(true);
+    expect(ctx.oscillators).toHaveLength(1);
+    const [osc] = ctx.oscillators;
+    expect(osc.type).toBe("sine");
+    expect(osc.frequency.calls[0]).toEqual(["set", 440, osc.startedAt]);
+    expect(osc.stoppedAt[0]).toBeCloseTo((osc.startedAt as number) + 0.5 + 0.02);
+    const env = osc.connected[0] as FakeGain;
+    expect(env.gain.calls[0]).toEqual(["set", 0.0001, osc.startedAt]);
+  });
+
+  it("replaces the sound already playing", async () => {
+    const { synth, ctx } = await unlockedSynth();
+    synth.play("chime");
+    synth.playTone(330, 300);
+    expect(synth.activeVoiceCount).toBe(1);
+    expect(ctx.oscillators.slice(0, 4).every((o) => o.onended === null)).toBe(true);
+  });
+
+  it("caps long tones at 2 seconds", async () => {
+    const { synth, ctx } = await unlockedSynth();
+    synth.playTone(440, 60_000);
+    const [osc] = ctx.oscillators;
+    expect(osc.stoppedAt[0]).toBeCloseTo((osc.startedAt as number) + 2 + 0.02);
+  });
+
+  it.each([
+    [0, 300],
+    [-440, 300],
+    [Number.NaN, 300],
+    [20_000, 300],
+    [440, 0],
+    [440, Number.POSITIVE_INFINITY],
+  ])("rejects frequency %s Hz for %s ms", async (hz, ms) => {
+    const { synth, ctx } = await unlockedSynth();
+    expect(synth.playTone(hz, ms)).toBe(false);
+    expect(ctx.oscillators).toHaveLength(0);
+  });
+
+  it("stays silent while muted or before audio is unlocked", async () => {
+    const locked = new SoundSynth({ getAudioContextClass: ctorOf, storage: null });
+    expect(locked.playTone(440, 300)).toBe(false);
+
+    const { synth, ctx } = await unlockedSynth();
+    synth.setMuted(true);
+    expect(synth.playTone(440, 300)).toBe(false);
+    expect(ctx.oscillators).toHaveLength(0);
+  });
+});
+
 describe("SoundSynth mute", () => {
   it("silences playing sounds, blocks new ones and persists the choice", async () => {
     const storage = memoryStorage();
