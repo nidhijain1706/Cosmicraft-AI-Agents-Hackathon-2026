@@ -7,7 +7,9 @@ import inspect
 import logging
 import os
 import sys
+import threading
 import time
+from collections import OrderedDict, deque
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,6 +38,13 @@ from app.schemas.chat import (
 logger = logging.getLogger(__name__)
 
 _VALID_MEMORY_CATEGORIES = frozenset(category.value for category in MemoryCategory)
+_SOCRATIC_STUDY_MODES = frozenset({"socratic", "study", "tutor", "true", "on"})
+_PROACTIVE_MEMORY_LIMIT = 50
+_MAX_SURPRISE_SESSIONS = 256
+_MAX_RECENT_SURPRISES = 6
+
+_surprise_lock = threading.Lock()
+_surprise_state: OrderedDict[str, tuple[int, deque[str]]] = OrderedDict()
 
 _PROVIDER_KEY_ENV: dict[str, str] = {
     "google": "GOOGLE_API_KEY",
@@ -224,6 +233,7 @@ class OrchestratorTurnPayload(BaseModel):
     session_id: str
     message: str
     mood: str | None = None
+    study_mode: str | bool | None = None
     context: dict[str, Any] = Field(default_factory=dict)
     trigger_type: str = "user_chat"
     memories: list[dict[str, Any]] = Field(default_factory=list)
@@ -353,6 +363,109 @@ def _safe_fallback_behavior(dialogue: str) -> BehaviorJSON:
     return SAFE_FALLBACK_BEHAVIOR.model_copy(update={"dialogue": dialogue})
 
 
+def _extract_study_mode(context: dict[str, Any] | None) -> str | bool | None:
+    """Normalize optional context['study_mode'] without failing on unknown values."""
+    if not isinstance(context, dict) or "study_mode" not in context:
+        return None
+    raw = context.get("study_mode")
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        normalized = raw.strip().lower()
+        if not normalized:
+            return None
+        if normalized in _SOCRATIC_STUDY_MODES:
+            return "socratic"
+        return "concise"
+    # Unknown/non-string values safely fall back to concise mode per API_CONTRACTS.md.
+    return "concise"
+
+
+def _accepts_kwarg(fn: Callable[..., Any], name: str) -> bool:
+    """Return True if callable accepts keyword argument `name` (explicitly or via **kwargs)."""
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    for param in sig.parameters.values():
+        if param.kind == inspect.Parameter.VAR_KEYWORD:
+            return True
+        if param.name == name and param.kind in (
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        ):
+            return True
+    return False
+
+
+def _filter_supported_kwargs(
+    fn: Callable[..., Any],
+    kwargs: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Keep only keyword arguments accepted by `fn` for backward compatibility."""
+    if not kwargs:
+        return {}
+    return {k: v for k, v in kwargs.items() if _accepts_kwarg(fn, k)}
+
+
+def _reserve_surprise_slot(session_id: str) -> tuple[int, list[str]]:
+    """Atomically reserve the next per-session Surprise rotation index and recent IDs."""
+    with _surprise_lock:
+        if session_id in _surprise_state:
+            next_index, recent = _surprise_state[session_id]
+            _surprise_state.move_to_end(session_id)
+        else:
+            if len(_surprise_state) >= _MAX_SURPRISE_SESSIONS:
+                _surprise_state.popitem(last=False)
+            next_index = 0
+            recent = deque(maxlen=_MAX_RECENT_SURPRISES)
+        recent_snapshot = list(recent)
+        _surprise_state[session_id] = (next_index + 1, recent)
+        return next_index, recent_snapshot
+
+
+def _record_surprise_id(session_id: str, behavior_id: str) -> None:
+    """Record a delivered Surprise behavior ID so consecutive calls rotate cleanly."""
+    clean_id = behavior_id.strip()
+    if not clean_id:
+        return
+    with _surprise_lock:
+        entry = _surprise_state.get(session_id)
+        if entry is None:
+            return
+        _next_index, recent = entry
+        try:
+            recent.remove(clean_id)
+        except ValueError:
+            pass
+        recent.append(clean_id)
+        _surprise_state.move_to_end(session_id)
+
+
+def _memory_priority_rank(memory: MemoryFact) -> int:
+    """Rank memories so weak_topic and goal lead proactive greetings and recall quizzes."""
+    key = memory.key.lower()
+    category = str(getattr(memory.category, "value", memory.category)).lower()
+    if key == "weak_topic":
+        return 0
+    if category == MemoryCategory.GOAL.value or key in {"goal", "exam_date"}:
+        return 1
+    if key == "name":
+        return 2
+    if category == MemoryCategory.SUBJECT.value:
+        return 3
+    if category == MemoryCategory.GAME_RESULT.value:
+        return 4
+    return 5
+
+
+def _prioritize_study_memories(memories: list[MemoryFact]) -> list[MemoryFact]:
+    """Return a copy of memories stably ordered with study/recall targets first."""
+    return sorted(memories, key=_memory_priority_rank)
+
+
 class RevaService:
     """Orchestration service connecting SQLite memory, agents, and fallback handling."""
 
@@ -399,6 +512,7 @@ class RevaService:
         fallback_dialogue: str,
         personality_state: PersonalityState,
         fallback_fn_name: str | None = None,
+        kwargs: dict[str, Any] | None = None,
     ) -> _NormalizedOrchestratorResult:
         """Invoke an orchestrator entrypoint or return SAFE_FALLBACK_BEHAVIOR on failure."""
         short_circuit_reason = self._should_short_circuit_fallback()
@@ -419,9 +533,10 @@ class RevaService:
                 personality_state=personality_state,
             )
 
+        supported_kwargs = _filter_supported_kwargs(target_fn, kwargs)
         started = time.perf_counter()
         try:
-            raw_result = await self._invoke_callable(target_fn, *args)
+            raw_result = await self._invoke_callable(target_fn, *args, **supported_kwargs)
             return self._normalize_result(raw_result, fallback_dialogue=fallback_dialogue)
         except Exception as exc:
             elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -587,10 +702,12 @@ class RevaService:
     def _load_session_context(
         self,
         session_id: str,
+        *,
+        memory_limit: int = 10,
     ) -> tuple[list[MemoryFact], PersonalityState, list[dict[str, Any]]]:
         """Load top memories, personality state, and recent turns for a session."""
         try:
-            raw_memories = self._repo.get_top_memories(session_id=session_id, limit=10)
+            raw_memories = self._repo.get_top_memories(session_id=session_id, limit=memory_limit)
             memories = [_to_memory_fact(m, session_id) for m in raw_memories]
         except Exception:
             logger.warning("Failed to load memories for session %s.", session_id, exc_info=True)
@@ -614,6 +731,32 @@ class RevaService:
 
         return memories, personality, turns
 
+    @staticmethod
+    def _build_chat_turn_payload(
+        request: ChatRequest,
+        memories: list[MemoryFact],
+        personality: PersonalityState,
+        turns: list[dict[str, Any]],
+    ) -> tuple[OrchestratorTurnPayload, dict[str, Any] | None]:
+        """Build an OrchestratorTurnPayload and optional study_mode kwargs for chat turns."""
+        study_mode = _extract_study_mode(request.context)
+        payload_context = dict(request.context or {})
+        if study_mode is not None:
+            payload_context["study_mode"] = study_mode
+        payload = OrchestratorTurnPayload(
+            session_id=request.session_id,
+            message=request.message,
+            mood=request.mood,
+            study_mode=study_mode,
+            context=payload_context,
+            trigger_type="user_chat",
+            memories=[m.model_dump() for m in memories],
+            personality_state=personality.model_dump(),
+            recent_turns=turns,
+        )
+        turn_kwargs = {"study_mode": study_mode} if study_mode is not None else None
+        return payload, turn_kwargs
+
     async def run_chat(self, request: ChatRequest) -> ChatResponse:
         """Execute a synchronous chat turn with persistence and graceful fallback."""
         run_id = _new_run_id()
@@ -624,19 +767,11 @@ class RevaService:
             "I'm right here with you! My cloud brain is taking a breather, "
             "so let's keep going together."
         )
-        payload = OrchestratorTurnPayload(
-            session_id=request.session_id,
-            message=request.message,
-            mood=request.mood,
-            context=request.context,
-            trigger_type="user_chat",
-            memories=[m.model_dump() for m in memories],
-            personality_state=personality.model_dump(),
-            recent_turns=turns,
-        )
+        payload, turn_kwargs = self._build_chat_turn_payload(request, memories, personality, turns)
         normalized = await self._run_with_fallback(
             fn_name="run_turn",
             args=(payload,),
+            kwargs=turn_kwargs,
             fallback_dialogue=fallback_dialogue,
             personality_state=personality,
         )
@@ -688,21 +823,15 @@ class RevaService:
             for step in normalized.trace:
                 yield ("agent_step", step.model_dump())
         else:
-            payload = OrchestratorTurnPayload(
-                session_id=request.session_id,
-                message=request.message,
-                mood=request.mood,
-                context=request.context,
-                trigger_type="user_chat",
-                memories=[m.model_dump() for m in memories],
-                personality_state=personality.model_dump(),
-                recent_turns=turns,
+            payload, turn_kwargs = self._build_chat_turn_payload(
+                request, memories, personality, turns
             )
             try:
                 async with asyncio.timeout(self._llm_timeout_sec):
                     stream_fn = getattr(self._orchestrator, "stream_turn", None)
                     if stream_fn is not None:
-                        stream_obj = stream_fn(payload)
+                        stream_kwargs = _filter_supported_kwargs(stream_fn, turn_kwargs)
+                        stream_obj = stream_fn(payload, **stream_kwargs)
                         if inspect.isawaitable(stream_obj):
                             stream_obj = await stream_obj
 
@@ -732,7 +861,8 @@ class RevaService:
                     if normalized is None:
                         run_fn = getattr(self._orchestrator, "run_turn", None)
                         if run_fn is not None:
-                            raw_result = await self._invoke_callable(run_fn, payload)
+                            run_kwargs = _filter_supported_kwargs(run_fn, turn_kwargs)
+                            raw_result = await self._invoke_callable(run_fn, payload, **run_kwargs)
                             normalized = self._normalize_result(
                                 raw_result, fallback_dialogue=fallback_dialogue
                             )
@@ -837,16 +967,19 @@ class RevaService:
     ) -> ProactiveResponse:
         """Generate a memory-driven proactive greeting or first-time onboarding prompt."""
         memories, personality, _turns = await asyncio.to_thread(
-            self._load_session_context, session_id
+            self._load_session_context,
+            session_id,
+            memory_limit=_PROACTIVE_MEMORY_LIMIT,
         )
-        is_returning = len(memories) > 0
+        prioritized_memories = _prioritize_study_memories(memories)
+        is_returning = len(prioritized_memories) > 0
         resolved_time = time_of_day or _infer_time_of_day()
-        fallback_dialogue = _build_proactive_fallback_dialogue(memories, is_returning)
+        fallback_dialogue = _build_proactive_fallback_dialogue(prioritized_memories, is_returning)
 
         normalized = await self._run_with_fallback(
             fn_name="run_proactive_greeting",
             args=(
-                [m.model_dump() for m in memories],
+                [m.model_dump() for m in prioritized_memories],
                 personality.model_dump(),
                 resolved_time,
             ),
@@ -861,7 +994,7 @@ class RevaService:
             except Exception:
                 logger.warning("Skipping malformed referenced memory %r", item)
         if not normalized.referenced_memories:
-            referenced = memories[:5]
+            referenced = prioritized_memories[:5]
         final_personality = (
             _to_personality_state(normalized.personality_state, session_id)
             if normalized.personality_state is not None
@@ -884,18 +1017,28 @@ class RevaService:
         memories, personality, _turns = await asyncio.to_thread(
             self._load_session_context, request.session_id
         )
+        rotation_index, recent_surprises = _reserve_surprise_slot(request.session_id)
         fallback_dialogue = (
             "Quick brain-break riddle: What has keys but opens no locks? (A keyboard—or a piano!)"
         )
+        surprise_kwargs: dict[str, Any] = {
+            "recent_surprises": recent_surprises,
+            "rotation_index": rotation_index,
+        }
+        if request.mood is not None:
+            surprise_kwargs["mood"] = request.mood
         normalized = await self._run_with_fallback(
             fn_name="run_surprise_me",
             args=(
                 [m.model_dump() for m in memories],
                 personality.model_dump(),
             ),
+            kwargs=surprise_kwargs,
             fallback_dialogue=fallback_dialogue,
             personality_state=personality,
         )
+        if normalized.validation_status != "fallback":
+            _record_surprise_id(request.session_id, normalized.behavior.behavior_id)
 
         _, final_personality = await asyncio.to_thread(
             self._persist_turn_outcomes,
@@ -934,13 +1077,51 @@ def _build_proactive_fallback_dialogue(
     memories: list[MemoryFact],
     is_returning: bool,
 ) -> str:
-    """Construct a friendly offline proactive greeting from stored memories."""
+    """Construct a friendly offline proactive greeting prioritizing weak_topic and goal."""
     if not is_returning:
         return "Hi! I'm REVA, your study buddy. What's your name and what are we tackling today?"
 
-    name_fact = next((m.value for m in memories if m.key == "name"), None)
-    subject_fact = next((m.value for m in memories if m.key == "current_subject"), None)
+    name_fact = next((m.value for m in memories if m.key.lower() == "name"), None)
+    weak_topic = next((m.value for m in memories if m.key.lower() == "weak_topic"), None)
+    subject_fact = next(
+        (
+            m.value
+            for m in memories
+            if m.key.lower() == "current_subject"
+            or (
+                str(getattr(m.category, "value", m.category)).lower()
+                == MemoryCategory.SUBJECT.value
+                and m.key.lower() != "weak_topic"
+            )
+        ),
+        None,
+    )
+    goal_fact = next(
+        (
+            m.value
+            for m in memories
+            if str(getattr(m.category, "value", m.category)).lower() == MemoryCategory.GOAL.value
+            or m.key.lower() in {"goal", "exam_date"}
+        ),
+        None,
+    )
+
     greeting = f"Welcome back, {name_fact}!" if name_fact else "Welcome back!"
-    if subject_fact:
-        return f"{greeting} Ready to dive back into {subject_fact}?"
-    return f"{greeting} Ready for a focused study sprint or a quick brain break?"
+    parts: list[str] = [greeting]
+    if weak_topic:
+        parts.append(f"Want a quick 60-second recall quiz on {weak_topic} to lock it in?")
+    if subject_fact and (not weak_topic or subject_fact.lower() != weak_topic.lower()):
+        if weak_topic:
+            parts.append(f"We can also pick up {subject_fact} right after.")
+        else:
+            parts.append(
+                f"Ready to dive back into {subject_fact}? Want a quick 60-second recall quiz?"
+            )
+    if goal_fact:
+        if weak_topic or subject_fact:
+            parts.append(f"(Keeping your {goal_fact} in mind!)")
+        else:
+            parts.append(f"Your {goal_fact} is coming up—want a quick 60-second recall quiz?")
+    if len(parts) == 1:
+        parts.append("Ready for a focused study sprint or a quick brain break?")
+    return " ".join(parts)
