@@ -1,12 +1,67 @@
+# REVA: frontend (:3000) + backend (:8000) + SQLite on a named volume.
+#
+#   docker compose -f infra/docker-compose.yml up --build
+#
+# See infra/README.md for configuration, persistence and resetting.
+name: reva
+
 services:
   backend:
-    image: python:3.11-slim
-    working_dir: /app/backend
-    volumes:
-      - ../:/app
+    build:
+      context: ..
+      dockerfile: infra/backend.Dockerfile
     ports:
-      - "8000:8000"
+      # Local machine only: the API has no auth and can spend LLM credits.
+      - "127.0.0.1:8000:8000"
     env_file:
-      - ../.env
-    command: >
-      sh -c "pip install -e '.[dev]' && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+      # Optional: API keys and LLM_PROVIDER. Without it the backend runs the
+      # offline mock LLM.
+      - path: ../.env
+        required: false
+    environment:
+      # Always on the named volume, whatever .env says.
+      SQLITE_DB_PATH: /app/backend/data/reva.db
+    volumes:
+      - reva_data:/app/backend/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: on-failure
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: infra/frontend.Dockerfile
+      args:
+        # Where the browser reaches the backend; baked in at build time.
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3000').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: on-failure
+
+volumes:
+  # SQLite memories live here and survive restarts and rebuilds.
+  # `docker compose -f infra/docker-compose.yml down -v` deletes them.
+  reva_data:
