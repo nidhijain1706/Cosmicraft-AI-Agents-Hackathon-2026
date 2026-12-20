@@ -118,6 +118,22 @@ All trait meters are integers in `[0, 100]`.
 - `agent`: `"memory"` | `"personality"` | `"author"` | `"tester"` | `"orchestrator"`
 - `status`: `"running"` | `"passed"` | `"failed"` | `"fallback"` | `"completed"`
 
+### 1.4 Canonical `MemoryFact` Keys & Spaced-Repetition Conventions
+
+To keep `agents/`, `backend/`, and `frontend/` aligned without extra schema migrations, all tracks share these canonical `(category, key)` conventions:
+
+| `category` | `key` | Written By | Purpose / Used By |
+| :--- | :--- | :--- | :--- |
+| `"profile"` | `"name"` | `MemoryAgent` / Memory UI | Student display name for personalized replies and proactive greetings. |
+| `"subject"` | `"current_subject"` | `MemoryAgent` / Memory UI | Current topic the student is studying. |
+| `"subject"` | `"weak_topic"` | `MemoryAgent` / `POST /v1/focus/checkin` | Topic the student struggled with (confused turn or `achieved: false`); prioritized for 60-second spaced-repetition quizzes. |
+| `"preference"` | `"user_preference"` | `MemoryAgent` | Study style or format preference (e.g., `"flashcards"`). |
+| `"goal"` | `"exam_date"` | `MemoryAgent` | Upcoming exam or target milestone date. |
+| `"focus_stat"` | `"completed_focus_sprints"` | `POST /v1/focus/complete` | Total completed focus sprints (`string` integer). |
+| `"focus_stat"` | `"last_completed_goal"` | `POST /v1/focus/checkin` | Latest achieved sprint goal (`achieved: true`) for encouraging follow-ups. |
+| `"game_result"` | `"last_simon_says"` | `POST /v1/games/simon/result` | Latest *Simon Says* outcome summary. |
+| `"game_result"` | `"simon_high_score"` | `POST /v1/games/simon/result` | Highest *Simon Says* score (`string` integer). |
+
 ---
 
 ## 2. System Endpoint
@@ -151,12 +167,16 @@ Runs the synchronous multi-agent loop (`Memory read -> Personality -> Author <->
   "message": "Hi, I'm Aarav. I'm studying Linear Algebra tonight and feeling tired.",
   "mood": "tired",
   "context": {
-    "time_of_day": "night"
+    "time_of_day": "night",
+    "study_mode": "socratic"
   }
 }
 ```
 - `mood` (`string | null`, optional): Explicit user mood pill/slider value (e.g., `"focused"`, `"bored"`, `"tired"`, `"happy"`, `"stressed"`).
-- `context` (`object`, optional): Additional client metadata (e.g., `time_of_day`, `active_tab`).
+- `context` (`object`, optional): Additional client metadata:
+  - `time_of_day` (`string | null`, optional): `"morning"` | `"afternoon"` | `"evening"` | `"night"`.
+  - `active_tab` (`string | null`, optional): Active workspace tab (e.g., `"chat"`).
+  - `study_mode` (`"socratic" | "concise" | null`, optional): Controls REVA's tutoring style. `"socratic"` requests bite-sized, level-aware explanations (~5–6 short lines) ending with a friendly check-in question; `"concise"`, `null`, or omitted preserves existing 1–3 sentence companion replies (100% backward-compatible with PR #16–#28 clients). Unknown values safely fall back to concise mode.
 
 **Response (`200 OK`):**
 ```json
@@ -361,6 +381,8 @@ Runs a plain-English behavior prompt from REVA Studio through the `Author <-> Te
 ### `GET /v1/proactive`
 Generates a session-start greeting grounded in stored memories (or a first-time onboarding prompt when memory is empty).
 
+- **Spaced-Repetition Quiz Convention:** When the session has `weak_topic` (`category: "subject"`), `current_subject`, or `goal` memories (alongside `name` and `last_simon_says`), `GET /v1/proactive` prioritizes `weak_topic` / `goal` and may proactively offer a quick 60-second recall quiz or study refresher while keeping the response schema unchanged.
+
 **Query Parameters:**
 - `session_id` (`string`, default `"student_default"`)
 - `time_of_day` (`string | null`, optional): Client local time-of-day hint (`"morning"`, `"afternoon"`, `"evening"`, `"night"`). Defaults to server-inferred time of day when omitted.
@@ -478,6 +500,40 @@ Invokes the agent pipeline with `trigger_type: "surprise_me"` to invent an unexp
   }
 }
 ```
+
+### `GET /v1/turns`
+Returns persisted chat history (`conversation_turns`) for a session in **chronological order (oldest-first)** so the frontend can hydrate transcripts across page reloads.
+
+**Query Parameters:**
+- `session_id` (`string`, optional, default `"student_default"`): Non-blank session identifier.
+- `limit` (`int`, optional, default `30`): Maximum number of recent turns to return, bounded in `[1, 100]`.
+
+**Response (`200 OK`):**
+```json
+{
+  "session_id": "student_default",
+  "turns": [
+    {
+      "id": "turn_01JUser1",
+      "session_id": "student_default",
+      "role": "user",
+      "content": "Can you explain eigenvalues simply?",
+      "mood": "curious",
+      "created_at": "2026-12-20T10:15:00Z"
+    },
+    {
+      "id": "turn_01JReva1",
+      "session_id": "student_default",
+      "role": "assistant",
+      "content": "Think of an eigenvector as a direction that only stretches, never rotates, when a matrix acts on it. Want to try a 1-line check-in?",
+      "mood": "curious",
+      "created_at": "2026-12-20T10:15:03Z"
+    }
+  ]
+}
+```
+- Empty or unknown sessions return `200 OK` with `"turns": []`.
+- Returns `422 Unprocessable Entity` if `session_id` is blank or `limit` is outside `[1, 100]`.
 
 ---
 
@@ -658,6 +714,46 @@ Marks a focus sprint as completed or cancelled and updates persistent study stre
 }
 ```
 
+### `POST /v1/focus/checkin`
+Records the student's post-sprint goal check-in on a focus session in `focus_sessions` and updates persistent study memories:
+- When `achieved: true`: upserts a milestone memory (`category: "focus_stat"`, `key: "last_completed_goal"`, `value: topic` or `"Completed focus sprint"`).
+- When `achieved: false` and `topic` is non-empty: upserts `weak_topic` (`category: "subject"`, `key: "weak_topic"`, `value: topic`) so REVA proactively offers spaced-repetition help in chat and session greetings.
+
+Returns `404 Not Found` if `focus_id` does not exist for `session_id`.
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "focus_id": "foc_01JSprint",
+  "topic": "Linear Algebra",
+  "achieved": false
+}
+```
+- `session_id` (`string`, required): Non-blank session identifier.
+- `focus_id` (`string`, required): Non-blank focus sprint identifier returned by `POST /v1/focus/start`.
+- `topic` (`string | null`, optional): Study topic for the check-in (`max_length: 120`, blank treated as `null`).
+- `achieved` (`bool`, required): Whether the student completed their goal for the sprint.
+
+**Response (`200 OK`):**
+```json
+{
+  "focus_id": "foc_01JSprint",
+  "achieved": false,
+  "memory_updates": [
+    {
+      "id": "mem_01JWeak",
+      "session_id": "student_default",
+      "category": "subject",
+      "key": "weak_topic",
+      "value": "Linear Algebra",
+      "confidence": 0.9,
+      "updated_at": "2026-12-20T12:06:00Z"
+    }
+  ]
+}
+```
+
 ### `POST /v1/games/simon/result`
 Records a *Simon Says* game outcome and upserts high score / last game memory facts so `GET /v1/proactive` can reference them in future sessions.
 
@@ -698,10 +794,10 @@ Records a *Simon Says* game outcome and upserts high score / last game memory fa
 
 ## 6. Standard Error Responses
 
-- **`404 Not Found`:** Returned when a referenced resource (`memory_id`, `focus_id`) does not exist:
+- **`404 Not Found`:** Returned when a referenced resource (`memory_id`, `focus_id`) does not exist (including `POST /v1/focus/complete` and `POST /v1/focus/checkin` when `focus_id` is missing for `session_id`):
   ```json
   {
-    "detail": "Memory record 'mem_missing' not found."
+    "detail": "Focus session 'foc_missing' not found for session 'student_default'."
   }
   ```
-- **`422 Unprocessable Entity`:** FastAPI/Pydantic automatic validation error when required fields are missing or out of bounds (e.g., `score < 0`, missing `session_id` on `DELETE /v1/memory`).
+- **`422 Unprocessable Entity`:** FastAPI/Pydantic automatic validation error when required fields are missing or out of bounds (e.g., `score < 0`, missing `session_id` on `DELETE /v1/memory`, `GET /v1/turns` with `limit < 1` or `limit > 100`, or `POST /v1/focus/checkin` with missing `achieved` or `topic > 120` chars).
