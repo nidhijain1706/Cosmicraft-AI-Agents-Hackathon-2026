@@ -133,6 +133,141 @@ def _extract_study_mode(request: Any) -> str | bool | None:
     return None
 
 
+def _read_optional_dict(request: Any, key: str) -> dict[str, Any] | None:
+    """Read a mapping from request top-level or nested `request.context`."""
+    if request is None:
+        return None
+    if isinstance(request, dict):
+        val = request.get(key)
+        ctx = request.get("context")
+    else:
+        val = getattr(request, key, None)
+        ctx = getattr(request, "context", None)
+    if val is None and isinstance(ctx, dict):
+        val = ctx.get(key)
+    return dict(val) if isinstance(val, dict) and val else None
+
+
+def _extract_extra_context(
+    request: Any = None,
+    *,
+    store_context: dict[str, Any] | None = None,
+    streak_context: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Build optional `extra_context` for turns and proactive greetings."""
+    extra: dict[str, Any] = {}
+    resolved_store = (
+        dict(store_context)
+        if isinstance(store_context, dict) and store_context
+        else _read_optional_dict(request, "store_context")
+    )
+    resolved_streak = (
+        dict(streak_context)
+        if isinstance(streak_context, dict) and streak_context
+        else _read_optional_dict(request, "streak_context")
+    )
+    if resolved_store:
+        extra["store_context"] = resolved_store
+    if resolved_streak:
+        extra["streak_context"] = resolved_streak
+    return extra or None
+
+
+def _prepare_reaction_inputs(
+    memories: list[Any] | None,
+    personality_state: PersonalityState | dict[str, Any] | None,
+) -> tuple[list[MemoryFact], PersonalityState]:
+    """Coerce memories and personality state consistently across non-chat triggers."""
+    parsed_memories = _coerce_memories(memories)
+    session_id = next((m.session_id for m in parsed_memories if m.session_id), None)
+    parsed_personality = _coerce_personality(personality_state, session_id=session_id)
+    return parsed_memories, parsed_personality
+
+
+_STORE_REACTION_KINDS = {"purchase", "too_expensive_nudge", "equip"}
+_STREAK_REACTION_KINDS = {
+    "daily_progress",
+    "goal_completed",
+    "milestone_reached",
+    "streak_comeback",
+    "rest_day",
+}
+_STREAK_PROACTIVE_KINDS = {"streak_comeback", "rest_day"}
+
+
+def _is_plain_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _normalize_store_event(event: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    raw_kind = str(event.get("kind") or "purchase").strip().lower()
+    kind = raw_kind if raw_kind in _STORE_REACTION_KINDS else "purchase"
+    normalized = {k: v for k, v in event.items() if v is not None}
+    normalized["kind"] = kind
+
+    if (
+        "coins_needed" not in normalized
+        and _is_plain_int(normalized.get("price"))
+        and _is_plain_int(normalized.get("coins"))
+    ):
+        normalized["coins_needed"] = max(0, int(normalized["price"]) - int(normalized["coins"]))
+
+    item_name = str(normalized.get("item_name") or "new item").strip()
+    if kind == "purchase":
+        intent = f"Student just bought '{item_name}' for REVA! Celebrate warmly and thank them."
+    elif kind == "equip":
+        intent = f"Student equipped '{item_name}' on REVA. React playfully to wearing it."
+    else:
+        needed = normalized.get("coins_needed")
+        needed_note = f" ({needed} coins needed)" if _is_plain_int(needed) else ""
+        intent = (
+            f"Student wants '{item_name}'{needed_note} but needs more study coins. "
+            "Encourage them warmly with how close they are."
+        )
+    return normalized, intent
+
+
+def _normalize_streak_event(event: dict[str, Any]) -> tuple[dict[str, Any], str, TriggerType]:
+    raw_kind = str(event.get("kind") or "daily_progress").strip().lower()
+    kind = raw_kind if raw_kind in _STREAK_REACTION_KINDS else "daily_progress"
+    normalized = {k: v for k, v in event.items() if v is not None}
+    normalized["kind"] = kind
+
+    trigger = (
+        TriggerType.PROACTIVE_MEMORY
+        if kind in _STREAK_PROACTIVE_KINDS
+        else TriggerType.FOCUS_TIMER
+    )
+    streak_days = normalized.get("current_streak")
+    today_min = normalized.get("today_minutes")
+    goal_min = normalized.get("daily_goal_minutes") or 60
+    milestone_days = normalized.get("milestone_days")
+
+    if kind == "goal_completed":
+        intent = f"Student completed today's {goal_min}-minute study goal (Day {streak_days})."
+    elif kind == "milestone_reached":
+        intent = (
+            f"Student reached a {milestone_days or streak_days}-day study streak milestone! "
+            "Celebrate bonus coins and rewards."
+        )
+    elif kind == "streak_comeback":
+        intent = (
+            "Student returned after missing a study day and earned a comeback bonus. "
+            "Encourage gently without shaming."
+        )
+    elif kind == "rest_day":
+        intent = (
+            f"Student activated their weekly protected rest day (Day {streak_days}). "
+            "Support healthy balance."
+        )
+    else:
+        intent = (
+            f"Student made focus study progress ({today_min} of {goal_min} minutes today). "
+            "Encourage finishing today's goal."
+        )
+    return normalized, intent, trigger
+
+
 def _make_step(
     *,
     step_index: int,
@@ -386,6 +521,8 @@ def run_turn(
     llm_client: LLMClient | None = None,
     deadline_sec: float = PIPELINE_DEADLINE_SEC,
     study_mode: str | bool | None = None,
+    store_context: dict[str, Any] | None = None,
+    streak_context: dict[str, Any] | None = None,
 ) -> OrchestratorResponse:
     """Execute one full multi-agent turn synchronously and return OrchestratorResponse."""
     (
@@ -399,6 +536,9 @@ def run_turn(
         recent_turns,
     ) = _extract_request_fields(request)
     resolved_study_mode = study_mode if study_mode is not None else _extract_study_mode(request)
+    extra_context = _extract_extra_context(
+        request, store_context=store_context, streak_context=streak_context
+    )
 
     return _consume_pipeline(
         _iter_pipeline_events(
@@ -415,6 +555,7 @@ def run_turn(
             recent_turns=recent_turns,
             deadline_sec=deadline_sec,
             study_mode=resolved_study_mode,
+            extra_context=extra_context,
         )
     )
 
@@ -425,6 +566,8 @@ async def stream_turn(
     llm_client: LLMClient | None = None,
     deadline_sec: float = PIPELINE_DEADLINE_SEC,
     study_mode: str | bool | None = None,
+    store_context: dict[str, Any] | None = None,
+    streak_context: dict[str, Any] | None = None,
 ) -> AsyncIterator[AgentTraceStep | OrchestratorResponse]:
     """Stream AgentTraceStep events in real time, ending with the full OrchestratorResponse."""
     (
@@ -438,6 +581,9 @@ async def stream_turn(
         recent_turns,
     ) = _extract_request_fields(request)
     resolved_study_mode = study_mode if study_mode is not None else _extract_study_mode(request)
+    extra_context = _extract_extra_context(
+        request, store_context=store_context, streak_context=streak_context
+    )
 
     gen = _iter_pipeline_events(
         session_id=session_id,
@@ -453,6 +599,7 @@ async def stream_turn(
         recent_turns=recent_turns,
         deadline_sec=deadline_sec,
         study_mode=resolved_study_mode,
+        extra_context=extra_context,
     )
 
     while True:
@@ -468,11 +615,11 @@ def run_proactive_greeting(
     time_of_day: str | None = None,
     *,
     llm_client: LLMClient | None = None,
+    store_context: dict[str, Any] | None = None,
+    streak_context: dict[str, Any] | None = None,
 ) -> OrchestratorResponse:
     """Generate a personalized returning-user greeting or first-visit onboarding opener."""
-    parsed_memories = _coerce_memories(memories)
-    session_id = next((m.session_id for m in parsed_memories if m.session_id), None)
-    parsed_personality = _coerce_personality(personality_state, session_id=session_id)
+    parsed_memories, parsed_personality = _prepare_reaction_inputs(memories, personality_state)
 
     has_quiz_memory = any(
         m.key.lower() == "weak_topic" or m.category in {"subject", "goal"} for m in parsed_memories
@@ -506,6 +653,9 @@ def run_proactive_greeting(
             extract_new_memories=False,
             llm_client=llm_client,
             memory_limit=5,
+            extra_context=_extract_extra_context(
+                None, store_context=store_context, streak_context=streak_context
+            ),
         )
     )
 
@@ -520,9 +670,7 @@ def run_surprise_me(
     rotation_index: int | None = None,
 ) -> OrchestratorResponse:
     """Run the validated multi-agent pipeline with trigger_type='surprise_me'."""
-    parsed_memories = _coerce_memories(memories)
-    session_id = next((m.session_id for m in parsed_memories if m.session_id), None)
-    parsed_personality = _coerce_personality(personality_state, session_id=session_id)
+    parsed_memories, parsed_personality = _prepare_reaction_inputs(memories, personality_state)
 
     extra_context: dict[str, Any] = {}
     if recent_surprises is not None:
@@ -546,5 +694,74 @@ def run_surprise_me(
             llm_client=llm_client,
             memory_limit=6,
             extra_context=extra_context or None,
+        )
+    )
+
+
+def run_store_reaction(
+    event: dict[str, Any],
+    memories: list[Any] | None = None,
+    personality_state: PersonalityState | dict[str, Any] | None = None,
+    *,
+    llm_client: LLMClient | None = None,
+    deadline_sec: float = PIPELINE_DEADLINE_SEC,
+) -> OrchestratorResponse:
+    """Generate a Tester-validated celebration or coin nudge for a Store interaction."""
+    parsed_memories, parsed_personality = _prepare_reaction_inputs(memories, personality_state)
+    normalized_event, intent = _normalize_store_event(event)
+    mood_hint = "excited" if normalized_event["kind"] == "purchase" else "encouraging"
+
+    return _consume_pipeline(
+        _iter_pipeline_events(
+            session_id=parsed_personality.session_id,
+            intent=intent,
+            user_msg="",
+            user_mood=mood_hint,
+            time_of_day=None,
+            trigger_type=TriggerType.PROACTIVE_MEMORY,
+            memories=parsed_memories,
+            personality_state=parsed_personality,
+            extract_new_memories=False,
+            llm_client=llm_client,
+            memory_limit=4,
+            deadline_sec=deadline_sec,
+            extra_context={"store_event": normalized_event},
+        )
+    )
+
+
+def run_streak_reaction(
+    event: dict[str, Any],
+    memories: list[Any] | None = None,
+    personality_state: PersonalityState | dict[str, Any] | None = None,
+    *,
+    llm_client: LLMClient | None = None,
+    deadline_sec: float = PIPELINE_DEADLINE_SEC,
+) -> OrchestratorResponse:
+    """Generate a Tester-validated celebration or supportive nudge for a Streak event."""
+    parsed_memories, parsed_personality = _prepare_reaction_inputs(memories, personality_state)
+    normalized_event, intent, trigger = _normalize_streak_event(event)
+    kind = normalized_event["kind"]
+    mood_hint = (
+        "excited"
+        if kind in {"goal_completed", "milestone_reached"}
+        else ("calm" if kind == "rest_day" else "encouraging")
+    )
+
+    return _consume_pipeline(
+        _iter_pipeline_events(
+            session_id=parsed_personality.session_id,
+            intent=intent,
+            user_msg="",
+            user_mood=mood_hint,
+            time_of_day=None,
+            trigger_type=trigger,
+            memories=parsed_memories,
+            personality_state=parsed_personality,
+            extract_new_memories=False,
+            llm_client=llm_client,
+            memory_limit=4,
+            deadline_sec=deadline_sec,
+            extra_context={"streak_event": normalized_event},
         )
     )

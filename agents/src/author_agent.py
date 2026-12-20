@@ -97,7 +97,16 @@ def _is_socratic_study_mode(study_mode: str | bool | None, intent: str) -> bool:
     return bool(_STUDY_INTENT_PATTERN.search(intent))
 
 
-def _build_system_prompt(trigger: TriggerType, *, socratic: bool = False) -> str:
+_REWARD_CONTEXT_KEYS = ("store_context", "streak_context", "store_event", "streak_event")
+_EXTRA_USER_PAYLOAD_KEYS = ("recent_surprises", *_REWARD_CONTEXT_KEYS)
+
+
+def _build_system_prompt(
+    trigger: TriggerType,
+    *,
+    socratic: bool = False,
+    include_rewards: bool = False,
+) -> str:
     parts = [
         _load_prompt("personality_system.md"),
         _load_prompt("author_system.md"),
@@ -106,6 +115,8 @@ def _build_system_prompt(trigger: TriggerType, *, socratic: bool = False) -> str
         parts.append(_load_prompt("study_tutor.md"))
     if trigger == TriggerType.SURPRISE_ME:
         parts.append(_load_prompt("surprise_me.md"))
+    if include_rewards:
+        parts.append(_load_prompt("rewards_companion.md"))
     return "\n\n---\n\n".join(parts)
 
 
@@ -127,11 +138,18 @@ def draft_behavior(
     socratic = resolved_trigger == TriggerType.USER_CHAT and _is_socratic_study_mode(
         study_mode, intent
     )
+    include_rewards = bool(
+        extra_context and any(extra_context.get(key) for key in _REWARD_CONTEXT_KEYS)
+    )
 
     memory_dicts = [{"category": m.category, "key": m.key, "value": m.value} for m in memories]
     personality_dict = personality.model_dump(mode="json")
 
-    system_prompt = _build_system_prompt(resolved_trigger, socratic=socratic)
+    system_prompt = _build_system_prompt(
+        resolved_trigger,
+        socratic=socratic,
+        include_rewards=include_rewards,
+    )
     user_payload: dict[str, Any] = {
         "intent": intent,
         "trigger_type": resolved_trigger.value,
@@ -162,8 +180,9 @@ def draft_behavior(
         call_context["study_mode"] = "socratic" if socratic else "concise"
     if extra_context:
         call_context.update(extra_context)
-        if extra_context.get("recent_surprises"):
-            user_payload["recent_surprises"] = extra_context["recent_surprises"]
+        for key in _EXTRA_USER_PAYLOAD_KEYS:
+            if extra_context.get(key):
+                user_payload[key] = extra_context[key]
 
     try:
         raw = client.generate_json(
