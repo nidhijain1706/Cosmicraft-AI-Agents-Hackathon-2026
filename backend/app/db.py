@@ -41,7 +41,9 @@ CREATE TABLE IF NOT EXISTS focus_sessions (
     topic TEXT,
     status TEXT NOT NULL,
     started_at TEXT NOT NULL,
-    completed_at TEXT
+    completed_at TEXT,
+    goal_achieved INTEGER,
+    checked_in_at TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_focus_sessions_session
@@ -107,9 +109,21 @@ def db_session(db_path: str | Path | None = None) -> Iterator[sqlite3.Connection
         conn.close()
 
 
+_FOCUS_SESSION_MIGRATIONS: tuple[tuple[str, str], ...] = (
+    ("goal_achieved", "INTEGER"),
+    ("checked_in_at", "TEXT"),
+)
+
+
 def init_db(db_path: str | Path | None = None) -> str:
-    """Initialize all REVA SQLite tables and indexes idempotently."""
+    """Initialize all REVA SQLite tables, indexes, and idempotent column migrations."""
     resolved = get_db_path(db_path)
     with db_session(resolved) as conn:
         conn.executescript(SCHEMA_SQL)
+        existing_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(focus_sessions)").fetchall()
+        }
+        for column_name, column_type in _FOCUS_SESSION_MIGRATIONS:
+            if column_name not in existing_columns:
+                conn.execute(f"ALTER TABLE focus_sessions ADD COLUMN {column_name} {column_type}")
     return resolved

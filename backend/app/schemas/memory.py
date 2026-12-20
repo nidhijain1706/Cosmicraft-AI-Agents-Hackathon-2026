@@ -113,3 +113,10 @@ class MemoryResetResponse(BaseModel):
 
     session_id: str
     deleted_count: int
+
+
+class TurnsListResponse(BaseModel):
+    """Response payload for GET /v1/turns."""
+
+    session_id: str
+    turns: list[ConversationTurn] = Field(default_factory=list)

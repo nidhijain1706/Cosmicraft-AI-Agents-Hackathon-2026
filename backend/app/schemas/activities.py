@@ -62,6 +62,23 @@ class FocusCompleteResponse(BaseModel):
     memory_updates: list[MemoryFact] = Field(default_factory=list)
 
 
+class FocusCheckinRequest(BaseModel):
+    """Request payload for POST /v1/focus/checkin."""
+
+    session_id: NonBlankStr
+    focus_id: NonBlankStr
+    topic: OptionalTopic = None
+    achieved: bool
+
+
+class FocusCheckinResponse(BaseModel):
+    """Response payload for POST /v1/focus/checkin."""
+
+    focus_id: str
+    achieved: bool
+    memory_updates: list[MemoryFact] = Field(default_factory=list)
+
+
 class SimonResultRequest(BaseModel):
     """Request payload for POST /v1/games/simon/result."""
 

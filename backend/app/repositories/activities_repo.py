@@ -8,6 +8,7 @@ from uuid import uuid4
 from app.db import db_session, get_db_path, init_db
 from app.repositories.memory_repo import upsert_memory_on_conn, utc_now_iso
 from app.schemas.activities import (
+    FocusCheckinResponse,
     FocusCompleteResponse,
     FocusStartResponse,
     SimonResultResponse,
@@ -114,6 +115,65 @@ class ActivitiesRepository:
             focus_id=focus_id,
             status=final_status,
             completed_sprints_total=completed_sprints_total,
+            memory_updates=memory_updates,
+        )
+
+    def record_focus_checkin(
+        self,
+        *,
+        session_id: str,
+        focus_id: str,
+        topic: str | None = None,
+        achieved: bool,
+    ) -> FocusCheckinResponse | None:
+        """Record sprint goal check-in and upsert milestone or weak_topic memory."""
+        with db_session(self._db_path) as conn:
+            row = conn.execute(
+                "SELECT id, topic FROM focus_sessions WHERE id = ? AND session_id = ?",
+                (focus_id, session_id),
+            ).fetchone()
+            if row is None:
+                return None
+
+            stored_topic = row["topic"].strip() if isinstance(row["topic"], str) else ""
+            resolved_topic = topic if topic is not None else (stored_topic or None)
+
+            conn.execute(
+                """
+                UPDATE focus_sessions
+                SET goal_achieved = ?, checked_in_at = ?
+                WHERE id = ? AND session_id = ?
+                """,
+                (1 if achieved else 0, utc_now_iso(), focus_id, session_id),
+            )
+
+            memory_updates: list[MemoryFact] = []
+            if achieved:
+                memory_updates.append(
+                    upsert_memory_on_conn(
+                        conn,
+                        session_id=session_id,
+                        category=MemoryCategory.FOCUS_STAT,
+                        key="last_completed_goal",
+                        value=resolved_topic or "Completed focus sprint",
+                        confidence=1.0,
+                    )
+                )
+            elif resolved_topic is not None:
+                memory_updates.append(
+                    upsert_memory_on_conn(
+                        conn,
+                        session_id=session_id,
+                        category=MemoryCategory.SUBJECT,
+                        key="weak_topic",
+                        value=resolved_topic,
+                        confidence=0.9,
+                    )
+                )
+
+        return FocusCheckinResponse(
+            focus_id=focus_id,
+            achieved=achieved,
             memory_updates=memory_updates,
         )
 
