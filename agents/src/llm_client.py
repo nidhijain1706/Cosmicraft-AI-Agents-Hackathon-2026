@@ -374,6 +374,275 @@ def _pick_rotating_surprise(
     }
 
 
+def _as_int(value: Any, default: int = 0) -> int:
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    return default
+
+
+def _kf(
+    eyes: str,
+    tilt_deg: float,
+    color: str,
+    sound: str = "none",
+    duration_ms: int = 500,
+) -> dict[str, Any]:
+    return {
+        "eyes": eyes,
+        "tilt_deg": tilt_deg,
+        "color": color,
+        "sound": sound,
+        "duration_ms": duration_ms,
+    }
+
+
+def _make_mock_behavior(
+    *,
+    behavior_id: str,
+    name: str,
+    trigger_type: str,
+    condition: str,
+    mood_tag: str,
+    dialogue: str,
+    keyframes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    return {
+        "behavior_id": behavior_id,
+        "name": name,
+        "version": "1.0",
+        "trigger": {"type": trigger_type, "condition": condition},
+        "mood_tag": mood_tag,
+        "dialogue": dialogue,
+        "keyframes": keyframes,
+    }
+
+
+def _mock_store_reaction(
+    event: dict[str, Any],
+    *,
+    greeting_prefix: str,
+    trigger_type: str,
+) -> dict[str, Any]:
+    kind = str(event.get("kind") or "purchase").strip().lower()
+    item_name = str(event.get("item_name") or "new item").strip()
+
+    if kind == "too_expensive_nudge":
+        price = _as_int(event.get("price"))
+        coins = _as_int(event.get("coins"))
+        needed = _as_int(event.get("coins_needed"), max(0, price - coins))
+        if needed <= 20 and needed > 0:
+            dialogue = (
+                f"{greeting_prefix}You're only {needed} coins away from the {item_name}—"
+                "study 25 minutes and it's yours!"
+            )
+        elif needed > 0:
+            dialogue = (
+                f"{greeting_prefix}You need {needed} more coins for the {item_name}. "
+                "Each 25-minute sprint earns +20 coins—you'll get it soon!"
+            )
+        else:
+            dialogue = (
+                f"{greeting_prefix}You have enough coins for the {item_name} whenever you want it!"
+            )
+        return _make_mock_behavior(
+            behavior_id="beh_mock_store_nudge_01",
+            name="store_coin_nudge",
+            trigger_type=trigger_type,
+            condition="store_too_expensive_nudge",
+            mood_tag="encouraging",
+            dialogue=dialogue,
+            keyframes=[
+                _kf("curious", -8, "#38BDF8", "chirp", 450),
+                _kf("happy", 6, "#34D399", "none", 550),
+            ],
+        )
+
+    if kind == "equip":
+        return _make_mock_behavior(
+            behavior_id="beh_mock_store_equip_01",
+            name="store_equip_reaction",
+            trigger_type=trigger_type,
+            condition="store_equip",
+            mood_tag="playful",
+            dialogue=(
+                f"{greeting_prefix}Looking cozy in my {item_name}! Ready for our next sprint?"
+            ),
+            keyframes=[
+                _kf("wink", -8, "#A78BFA", "boop", 450),
+                _kf("happy", 6, "#34D399", "none", 550),
+            ],
+        )
+
+    return _make_mock_behavior(
+        behavior_id="beh_mock_store_buy_01",
+        name="store_purchase_celebration",
+        trigger_type=trigger_type,
+        condition="store_purchase",
+        mood_tag="excited",
+        dialogue=f"{greeting_prefix}Ooh, I love the {item_name}! Thank you so much!",
+        keyframes=[
+            _kf("excited", -10, "#F59E0B", "fanfare", 500),
+            _kf("happy", 10, "#34D399", "chime", 600),
+        ],
+    )
+
+
+def _mock_streak_reaction(
+    event: dict[str, Any],
+    *,
+    greeting_prefix: str,
+    trigger_type: str,
+) -> dict[str, Any]:
+    kind = str(event.get("kind") or "daily_progress").strip().lower()
+    streak = _as_int(event.get("current_streak"))
+    today_min = _as_int(event.get("today_minutes"))
+    goal_min = _as_int(event.get("daily_goal_minutes"), 60) or 60
+    coins_earned = _as_int(event.get("coins_earned"))
+    next_days = _as_int(event.get("next_milestone_days"))
+
+    if kind == "milestone_reached":
+        m_days = _as_int(event.get("milestone_days"), streak)
+        m_bonus = _as_int(event.get("milestone_bonus"))
+        freeze = _as_int(event.get("freeze_earned"))
+        freeze_part = f" and +{freeze} Streak Freeze" if freeze > 0 else ""
+        bonus_part = f" (+{m_bonus} bonus coins{freeze_part}!)" if m_bonus > 0 else ""
+        return _make_mock_behavior(
+            behavior_id="beh_mock_streak_milestone_01",
+            name="streak_milestone_celebration",
+            trigger_type=trigger_type,
+            condition="streak_milestone",
+            mood_tag="excited",
+            dialogue=(
+                f"{greeting_prefix}Day {m_days}! What a milestone{bonus_part} I'm so proud of you!"
+            ),
+            keyframes=[
+                _kf("excited", -12, "#F59E0B", "fanfare", 550),
+                _kf("wink", 8, "#EC4899", "chime", 450),
+                _kf("happy", 0, "#34D399", "none", 500),
+            ],
+        )
+
+    if kind == "goal_completed":
+        near_note = (
+            f" One more day and we hit {next_days} days!"
+            if next_days and streak + 1 == next_days
+            else ""
+        )
+        coin_note = f"+{coins_earned} coins! " if coins_earned > 0 else ""
+        day_label = f"Day {streak}" if streak > 0 else "Today's goal"
+        return _make_mock_behavior(
+            behavior_id="beh_mock_streak_goal_01",
+            name="daily_goal_completed",
+            trigger_type=trigger_type,
+            condition="streak_goal_completed",
+            mood_tag="excited",
+            dialogue=(
+                f"{greeting_prefix}{coin_note}{day_label} complete—all {goal_min} minutes "
+                f"locked in!{near_note}"
+            ),
+            keyframes=[
+                _kf("excited", -8, "#34D399", "fanfare", 500),
+                _kf("happy", 8, "#38BDF8", "chime", 600),
+            ],
+        )
+
+    if kind == "streak_comeback":
+        comeback = _as_int(event.get("comeback_bonus"), 15)
+        return _make_mock_behavior(
+            behavior_id="beh_mock_streak_comeback_01",
+            name="streak_comeback_support",
+            trigger_type=trigger_type,
+            condition="streak_comeback",
+            mood_tag="encouraging",
+            dialogue=(
+                f"{greeting_prefix}No worries—everyone misses a day sometimes! "
+                f"Let's start again together with a +{comeback} coin comeback bonus."
+            ),
+            keyframes=[
+                _kf("happy", -6, "#60A5FA", "chime", 500),
+                _kf("curious", 6, "#34D399", "none", 550),
+            ],
+        )
+
+    if kind == "rest_day":
+        streak_note = f"Day {streak} streak is" if streak > 0 else "streak progress is"
+        return _make_mock_behavior(
+            behavior_id="beh_mock_streak_rest_01",
+            name="streak_rest_day",
+            trigger_type=trigger_type,
+            condition="streak_rest_day",
+            mood_tag="calm",
+            dialogue=(
+                f"{greeting_prefix}Resting helps learning stick! Your {streak_note} safely "
+                "protected today—take a real breather."
+            ),
+            keyframes=[
+                _kf("happy", -4, "#34D399", "chime", 550),
+                _kf("neutral", 0, "#60A5FA", "none", 500),
+            ],
+        )
+
+    remaining = max(0, goal_min - today_min)
+    coin_note = f"+{coins_earned} coins! " if coins_earned > 0 else ""
+    if remaining > 0:
+        progress_msg = (
+            f"You're at {today_min} of {goal_min} minutes today—"
+            f"just {remaining} minutes more and today counts!"
+        )
+    else:
+        progress_msg = f"You hit all {goal_min} minutes today—awesome focus!"
+    return _make_mock_behavior(
+        behavior_id="beh_mock_streak_progress_01",
+        name="streak_daily_progress",
+        trigger_type=trigger_type,
+        condition="streak_daily_progress",
+        mood_tag="encouraging",
+        dialogue=f"{greeting_prefix}{coin_note}{progress_msg}",
+        keyframes=[
+            _kf("happy", -6, "#38BDF8", "chime", 450),
+            _kf("curious", 6, "#34D399", "none", 550),
+        ],
+    )
+
+
+def _format_ambient_reward_hint(
+    store_context: Any,
+    streak_context: Any,
+    *,
+    compact: bool = False,
+) -> str:
+    """Turn optional store_context / streak_context snapshots into a brief natural clause."""
+    hints: list[str] = []
+    if isinstance(streak_context, dict) and streak_context:
+        days = _as_int(streak_context.get("current_streak"))
+        today_m = _as_int(streak_context.get("today_minutes"))
+        goal_m = _as_int(streak_context.get("daily_goal_minutes"), 60) or 60
+        if days > 0:
+            hints.append(f"Day {days} streak ({today_m} of {goal_m}m today)")
+        elif today_m > 0:
+            hints.append(f"{today_m} of {goal_m} minutes today")
+    if isinstance(store_context, dict) and store_context:
+        worn = store_context.get("worn_items")
+        nearest = store_context.get("nearest_item")
+        if isinstance(worn, list) and worn and not compact:
+            first = worn[0]
+            name = first.get("name") if isinstance(first, dict) else str(first)
+            if name:
+                hints.append(f"loving the {name}")
+        if (
+            isinstance(nearest, dict)
+            and _as_int(nearest.get("coins_needed")) > 0
+            and nearest.get("name")
+        ):
+            needed = _as_int(nearest["coins_needed"])
+            hints.append(f"{needed} coins away from {nearest['name']}")
+    return "; ".join(hints)
+
+
 def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
     """Generate a deterministic, memory- and feedback-aware BehaviorJSON dict."""
     intent = str(context.get("intent", "")).strip()
@@ -383,6 +652,10 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
     mood = str(personality.get("mood", "curious")) if isinstance(personality, dict) else "curious"
     memories = context.get("memories", [])
     tester_feedback = context.get("tester_feedback")
+    store_event = context.get("store_event")
+    streak_event = context.get("streak_event")
+    store_context = context.get("store_context")
+    streak_context = context.get("streak_context")
 
     student_name = ""
     subject = ""
@@ -421,8 +694,51 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
     if trigger_type == "surprise_me":
         return _pick_rotating_surprise(context, greeting_prefix, topic_label)
 
+    if tester_feedback:
+        dialogue = f"{greeting_prefix}Adjusted that animation so it's smooth and eye-safe for you!"
+        return {
+            "behavior_id": "beh_mock_repaired_01",
+            "name": "repaired_safe_reaction",
+            "version": "1.0",
+            "trigger": {"type": trigger_type, "condition": "tester_retry_repair"},
+            "mood_tag": mood,
+            "dialogue": dialogue,
+            "keyframes": [
+                {
+                    "eyes": "curious",
+                    "tilt_deg": -10,
+                    "color": "#38BDF8",
+                    "sound": "chime",
+                    "duration_ms": 450,
+                },
+                {
+                    "eyes": "happy",
+                    "tilt_deg": 10,
+                    "color": "#34D399",
+                    "sound": "none",
+                    "duration_ms": 550,
+                },
+            ],
+        }
+
+    if isinstance(store_event, dict) and store_event:
+        return _mock_store_reaction(
+            store_event,
+            greeting_prefix=greeting_prefix,
+            trigger_type=trigger_type,
+        )
+
+    if isinstance(streak_event, dict) and streak_event:
+        return _mock_streak_reaction(
+            streak_event,
+            greeting_prefix=greeting_prefix,
+            trigger_type=trigger_type,
+        )
+
+    ambient_hint = _format_ambient_reward_hint(store_context, streak_context)
+
     if trigger_type == "proactive_memory":
-        if student_name or subject or weak_topic or exam_goal or game_note:
+        if student_name or subject or weak_topic or exam_goal or game_note or ambient_hint:
             parts: list[str] = [f"Welcome back, {student_name or 'friend'}!"]
             if game_note:
                 parts.append(f"Last Simon Says: {game_note}—want a rematch?")
@@ -435,6 +751,8 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
                 parts.append(f"Your {exam_goal} is coming up—want a 60-second recall quiz?")
             elif exam_goal:
                 parts.append(f"(Keeping your {exam_goal} in mind!)")
+            if ambient_hint:
+                parts.append(f"Plus: {ambient_hint}!")
             dialogue = " ".join(parts)
         else:
             dialogue = "Hi there! I'm REVA, your study buddy—what are we tackling today?"
@@ -463,39 +781,16 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
             ],
         }
 
-    if tester_feedback:
-        dialogue = f"{greeting_prefix}Adjusted that animation so it's smooth and eye-safe for you!"
-        return {
-            "behavior_id": "beh_mock_repaired_01",
-            "name": "repaired_safe_reaction",
-            "version": "1.0",
-            "trigger": {"type": trigger_type, "condition": "tester_retry_repair"},
-            "mood_tag": mood,
-            "dialogue": dialogue,
-            "keyframes": [
-                {
-                    "eyes": "curious",
-                    "tilt_deg": -10,
-                    "color": "#38BDF8",
-                    "sound": "chime",
-                    "duration_ms": 450,
-                },
-                {
-                    "eyes": "happy",
-                    "tilt_deg": 10,
-                    "color": "#34D399",
-                    "sound": "none",
-                    "duration_ms": 550,
-                },
-            ],
-        }
+    compact_hint = _format_ambient_reward_hint(store_context, streak_context, compact=True)
+    hint_suffix = f" ({compact_hint})" if compact_hint else ""
 
     if study_mode == "socratic" and trigger_type == "user_chat":
         focus_topic = topic_label or "this concept"
         level_note = f" (keeping it {grade_or_level}-friendly)" if grade_or_level else ""
         style_note = f" using {explanation_style}" if explanation_style else ""
         dialogue = (
-            f"{greeting_prefix}Let's unpack {focus_topic} step by step{level_note}{style_note}:\n"
+            f"{greeting_prefix}Let's unpack {focus_topic} step by step"
+            f"{level_note}{style_note}{hint_suffix}:\n"
             "1. Start with the core intuition—what is the main input and what changes?\n"
             "2. Trace one tiny concrete example before memorizing any formula.\n"
             "3. Spot the boundary case so nothing catches you off guard.\n"
@@ -539,14 +834,16 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
         color = "#60A5FA"
         sound = "chime"
         dialogue = (
-            f"{greeting_prefix}Take a quick breath—let's break this into one tiny 5-minute step."
+            f"{greeting_prefix}Take a quick breath—let's break this into one tiny "
+            f"5-minute step.{hint_suffix}"
         )
     elif any(word in lowered for word in ("bored", "fun", "game", "joke")):
         eyes = "wink"
         color = "#F59E0B"
         sound = "chirp"
         dialogue = (
-            f"{greeting_prefix}Sounds like brain-break time—want a quick riddle or challenge?"
+            f"{greeting_prefix}Sounds like brain-break time—want a quick riddle "
+            f"or challenge?{hint_suffix}"
         )
     else:
         subject_note = f" on {subject}" if subject else ""
@@ -554,7 +851,8 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
         color = "#38BDF8"
         sound = "boop"
         dialogue = (
-            f"{greeting_prefix}I'm with you{subject_note}! Let's work through this step by step."
+            f"{greeting_prefix}I'm with you{subject_note}! Let's work through this "
+            f"step by step.{hint_suffix}"
         )
 
     return {
