@@ -9,6 +9,7 @@
 import { parseSseStream } from "@/lib/sse";
 import {
   DEFAULT_SESSION_ID,
+  type BreakConfigResponse,
   type ChatRequest,
   type ChatStreamEvent,
   type ChatStreamEventName,
@@ -351,6 +352,10 @@ export const getStreakStatus = (
     query: { session_id: sessionId, local_date: day?.local_date, timezone_offset_min: day?.timezone_offset_min },
     signal,
   });
+
+/** The Study card's Break window: break lengths and the break-over song. */
+export const getBreakConfig = (signal?: AbortSignal) =>
+  apiFetch<BreakConfigResponse>("/v1/breaks/config", { signal });
 
 /** Protect today as the Weekly Rest Day. Rejects with `ApiError` 409 if one was used in the last 7 days. */
 export const activateRestDay = (request: RestDayRequest, signal?: AbortSignal) =>

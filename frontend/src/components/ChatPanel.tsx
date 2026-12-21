@@ -15,7 +15,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
-import { MOODS, useRevaSession, type ChatMessage } from "@/components/RevaSession";
+import { useRevaSession, type ChatMessage } from "@/components/RevaSession";
 import type { AgentStepStatus, AgentTraceStep } from "@/types/reva";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
@@ -229,7 +229,7 @@ const MIC_UNSUPPORTED = "Voice input isn't supported in this browser. You can st
 const STICKY_SCROLL_PX = 48;
 
 export function ChatPanel() {
-  const { messages, busy, mood, sendMessage, speech, studyMode, setStudyMode } = useRevaSession();
+  const { messages, busy, sendMessage, speech, studyMode, setStudyMode } = useRevaSession();
   const [draft, setDraft] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -299,7 +299,6 @@ export function ChatPanel() {
   const { micStatus, micError } = speech;
   const micBlocked = micStatus === "unsupported" || micStatus === "denied";
   const micHint = micStatus === "unsupported" ? MIC_UNSUPPORTED : micError;
-  const moodLabel = MOODS.find((m) => m.value === mood)?.label;
   const listening = micStatus === "listening";
 
   function handleMic() {
@@ -321,7 +320,9 @@ export function ChatPanel() {
         onScroll={handleScroll}
         role="log"
         aria-label="Conversation with REVA"
-        className="flex max-h-[60vh] min-h-64 flex-1 flex-col gap-6 overflow-y-auto pr-1 lg:max-h-none"
+        // `relative`: the messages' screen-reader labels (sr-only, absolutely
+        // positioned) stay inside the log instead of stretching the page's scroll.
+        className="relative flex max-h-[60vh] min-h-64 flex-1 flex-col gap-6 overflow-y-auto pr-1 lg:max-h-none"
         data-testid="chat-log"
       >
         {messages.length === 0 ? (
@@ -351,7 +352,7 @@ export function ChatPanel() {
       </div>
 
       <form onSubmit={handleSubmit} className="flex shrink-0 flex-col gap-2" aria-label="Message REVA">
-        <div className="flex items-center gap-2 rounded-[30px] bg-tb-cloud p-2 pl-5 focus-within:outline-2 focus-within:outline-tb-cobalt">
+        <div className="flex items-center gap-2 rounded-[30px] bg-tb-cloud p-2 pl-5 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-tb-cobalt">
           <label htmlFor={inputId} className="sr-only">
             Message REVA
           </label>
@@ -424,8 +425,7 @@ export function ChatPanel() {
           >
             {micHint ?? ""}
           </p>
-          <div className="flex items-center gap-3">
-            {moodLabel && <p data-testid="chat-mood">Mood: {moodLabel}</p>}
+          <div className="flex items-center gap-2">
             <button
               type="button"
               aria-pressed={studyMode}
@@ -454,3 +454,4 @@ export function ChatPanel() {
     </div>
   );
 }
+

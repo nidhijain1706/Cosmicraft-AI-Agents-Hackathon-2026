@@ -562,6 +562,19 @@ export interface FocusRewardSummary {
 }
 
 /** Response of `GET /v1/streaks`. */
+/** GET /v1/breaks/config: what the Study card's Break window offers. */
+export interface BreakConfigResponse {
+  durations_minutes: number[];
+  /** Played (with REVA dancing) when the break is over, via YouTube's embedded player. */
+  song: {
+    title: string;
+    artist: string;
+    youtube_id: string;
+    /** Where the song starts in the video, in seconds (Gangnam Style: 69, i.e. 1:09). */
+    start_seconds: number;
+  };
+}
+
 export interface StreakStatusResponse {
   session_id: string;
   coins: number;
@@ -574,6 +587,8 @@ export interface StreakStatusResponse {
   today_date: string;
   today_minutes: number;
   daily_goal_minutes: number;
+  /** Coins a completed 25-minute focus sprint earns (server setting, default 20). */
+  coins_per_25_minutes: number;
   freezes_available: number;
   rest_day_available_this_week: boolean;
   last_rest_date: string | null;

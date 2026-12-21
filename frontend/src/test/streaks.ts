@@ -12,6 +12,7 @@ export function streakStatus(overrides: Partial<StreakStatusResponse> = {}): Str
     today_date: "2026-12-20",
     today_minutes: 42,
     daily_goal_minutes: 60,
+    coins_per_25_minutes: 20,
     freezes_available: 0,
     rest_day_available_this_week: true,
     last_rest_date: null,

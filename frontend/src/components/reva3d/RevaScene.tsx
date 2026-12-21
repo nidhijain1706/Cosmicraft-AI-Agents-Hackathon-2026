@@ -23,6 +23,8 @@ export interface RevaSceneProps {
   wave?: number;
   nod?: number;
   squash?: number;
+  /** Do the horse-riding dance while true. */
+  dancing?: boolean;
   /** Hold still: no idle motion, render only on change. */
   still: boolean;
   /** Camera framing. `bust` crops to head and chest. */
@@ -74,6 +76,11 @@ function Rig(props: RevaSceneProps) {
     seen.current.squash = props.squash;
     invalidate();
   }, [rig, invalidate, props.squash]);
+
+  useEffect(() => {
+    rig.dance(Boolean(props.dancing));
+    invalidate();
+  }, [rig, invalidate, props.dancing]);
 
   useFrame((_, dt) => {
     elapsed.current += Math.min(dt, 0.1);

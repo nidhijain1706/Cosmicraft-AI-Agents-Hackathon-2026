@@ -357,3 +357,34 @@ def test_agents_package_remains_pure_python_without_http_imports() -> None:
                 assert node.module.split(".")[0] not in forbidden, (
                     f"Forbidden import {node.module} in {py_file.name}"
                 )
+
+
+@pytest.mark.parametrize(
+    ("message", "study_mode", "eyes", "needle"),
+    [
+        ("Hype me up! Give me a quick pep talk to keep studying.", None, "excited", "let's go"),
+        (
+            "Quiz me with a quick 60-second recall quiz on photosynthesis.",
+            "socratic",
+            "thinking",
+            "Question 1",
+        ),
+    ],
+)
+def test_mock_replies_to_the_study_card_hype_and_quiz_buttons(
+    message: str, study_mode: str | None, eyes: str, needle: str
+) -> None:
+    """Offline (mock) REVA answers Hype me and Quiz me in kind, and the Tester passes it."""
+    request: dict[str, Any] = {
+        "session_id": "study_card_buttons",
+        "message": message,
+        "memories": [MemoryFact(category="subject", key="current_subject", value="Photosynthesis")],
+    }
+    if study_mode:
+        request["context"] = {"study_mode": study_mode}
+    res = run_turn(request, llm_client=_mock_client())
+    assert res.validation_status == "passed"
+    assert TesterAgent().validate(res.behavior).passed is True
+    assert res.behavior.keyframes[0].eyes == eyes
+    assert needle in res.behavior.dialogue
+    assert "Photosynthesis" in res.behavior.dialogue

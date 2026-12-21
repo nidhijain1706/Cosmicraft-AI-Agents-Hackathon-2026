@@ -726,6 +726,20 @@ Records a *Simon Says* game outcome and upserts high score / last game memory fa
   ```
 - **`422 Unprocessable Entity`:** FastAPI/Pydantic automatic validation error when required fields are missing or out of bounds (e.g., `score < 0`, missing `session_id` on `DELETE /v1/memory`, `GET /v1/turns` with `limit < 1` or `limit > 100`, `POST /v1/focus/checkin` with missing `achieved` or `topic > 120` chars, or an invalid `WearableSlot` on `POST /v1/store/unequip`).
 
+### `GET /v1/breaks/config`
+Settings for the Study card's **Break** window: the break lengths the student can pick and the song that plays (while REVA does the horse-riding dance) when the break is over. The frontend has the same defaults built in, so a break still works if this call fails.
+
+**Response `200 OK`:**
+```json
+{
+  "durations_minutes": [2, 5, 10, 15],
+  "song": { "title": "Gangnam Style", "artist": "PSY", "youtube_id": "9bZkp7q19f0", "start_seconds": 69 }
+}
+```
+- The song plays in YouTube's embedded player (the official video), so it needs an internet connection; the window says so if it can't load.
+- `start_seconds` is where the song starts in the video: `69` (1:09) for Gangnam Style; `REVA_BREAK_SONG_START_SECONDS` changes it.
+- `REVA_BREAK_SONG_YOUTUBE_ID` (with optional `REVA_BREAK_SONG_TITLE` and `REVA_BREAK_SONG_ARTIST`) swaps the song, e.g. if the video is blocked on a network. A value that is not an 11-character YouTube id is ignored.
+
 ---
 
 ## 7. REVA Store, Wardrobe & Coin Economy
@@ -1220,6 +1234,7 @@ Returns the student's coin wallet summary, daily 60-minute progress, freeze & re
   "today_date": "2026-12-20",
   "today_minutes": 42,
   "daily_goal_minutes": 60,
+  "coins_per_25_minutes": 20,
   "freezes_available": 1,
   "rest_day_available_this_week": true,
   "last_rest_date": null,
@@ -1233,6 +1248,7 @@ Returns the student's coin wallet summary, daily 60-minute progress, freeze & re
 }
 ```
 - `next_milestone` is `null` once all milestones (`100` days) have been claimed.
+- `coins_per_25_minutes` is what a completed 25-minute focus sprint earns (`REVA_COINS_PER_25M`, default `20`). The Study card shows it on **Start focus** ("+20 coins") and shows `today_minutes` of `daily_goal_minutes` as **Today's mission**.
 
 ### `POST /v1/streaks/rest-day`
 Marks `local_date` (today) as the student's protected **Weekly Rest Day** so missing today's 60-minute goal does not break `current_streak`. Allowed once per `REST_DAY_WINDOW_DAYS` (`7` days).

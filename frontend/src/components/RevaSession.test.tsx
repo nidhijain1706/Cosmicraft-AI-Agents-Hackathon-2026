@@ -11,6 +11,7 @@ import { SessionReva } from "@/test/SessionReva";
 import { StudyBuddy } from "@/components/app/StudyBuddy";
 import { QUICK_REPLIES, quickRepliesFor } from "@/components/ChatPanel";
 import {
+  MOODS,
   RevaSessionProvider,
   describeRequestError,
   greetingTopic,
@@ -230,7 +231,8 @@ async function renderApp(greeting: Promise<ProactiveResponse> = Promise.resolve(
   const view = render(
     <RevaSessionProvider>
       <SessionReva />
-      <StudyBuddy />
+      <SessionControls />
+      <StudyBuddy actions={{ startSprint: () => {} }} />
       <ChatPanel />
     </RevaSessionProvider>,
   );
@@ -386,8 +388,8 @@ describe("streaming chat", () => {
     type("second");
     expect(input().value).toBe("second");
     expect(sendButton().disabled).toBe(true);
-    expect(byTestId("buddy-surprise")!.getAttribute("aria-disabled")).toBe("true");
-    await act(async () => byTestId<HTMLButtonElement>("buddy-surprise")!.click());
+    expect(byTestId("surprise-button")!.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => byTestId<HTMLButtonElement>("surprise-button")!.click());
     expect(triggerSurprise).not.toHaveBeenCalled();
     await act(async () => pressEnter());
     expect(streamChat).toHaveBeenCalledTimes(1);
@@ -395,7 +397,7 @@ describe("streaming chat", () => {
     await stream.send(behaviorEvent("one"));
     await stream.send(DONE);
     expect(sendButton().disabled).toBe(false);
-    expect(byTestId("buddy-surprise")!.hasAttribute("aria-disabled")).toBe(false);
+    expect(byTestId("surprise-button")!.hasAttribute("aria-disabled")).toBe(false);
   });
 
   it("ignores a second turn started in the same tick (double Enter, Send + Surprise)", async () => {
@@ -528,7 +530,7 @@ describe("streaming chat", () => {
     expect(document.activeElement).toBe(input());
 
     await act(async () => {}); // turn still in flight
-    const surprise = byTestId<HTMLButtonElement>("buddy-surprise")!;
+    const surprise = byTestId<HTMLButtonElement>("surprise-button")!;
     surprise.focus();
     expect(surprise.getAttribute("aria-disabled")).toBe("true");
     expect(document.activeElement).toBe(surprise); // focusable even while unavailable
@@ -554,7 +556,7 @@ describe("streaming chat", () => {
     Object.defineProperty(log, "scrollTop", { configurable: true, get: () => top, set: (v: number) => (top = v) });
 
     triggerSurprise.mockResolvedValueOnce(surpriseResponse("A riddle while you were away"));
-    await act(async () => byTestId<HTMLButtonElement>("buddy-surprise")!.click());
+    await act(async () => byTestId<HTMLButtonElement>("surprise-button")!.click());
     expect(top).toBe(0);
 
     height = 900; // the tab is shown again
@@ -576,52 +578,68 @@ describe("streaming chat", () => {
 // Mood pills (FR-13) and Surprise Me (FR-14)
 // ---------------------------------------------------------------------------
 
+/**
+ * The app no longer shows Mood or Surprise me buttons, but the session still
+ * carries the mood with every request and can run Surprise Me (the backend's
+ * FR-13 and FR-14). These test-only controls drive them.
+ */
+function SessionControls() {
+  const { busy, mood, setMood, surprise } = useRevaSession();
+  return (
+    <div>
+      {MOODS.map(({ value, label }) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={mood === value}
+          data-testid={`mood-${value}`}
+          onClick={() => setMood(mood === value ? null : value)}
+        >
+          {label}
+        </button>
+      ))}
+      <button
+        type="button"
+        aria-disabled={busy !== null || undefined}
+        data-testid="surprise-button"
+        onClick={() => {
+          if (busy === null) void surprise();
+        }}
+      >
+        {busy === "surprise" ? "Thinking…" : "Surprise me"}
+      </button>
+    </div>
+  );
+}
+
 describe("mood and Surprise Me", () => {
-  it("mood pills are toggle buttons whose value goes with chat", async () => {
+  it("the chosen mood goes with chat, and choosing it again clears it", async () => {
     await renderApp();
-    act(() => byTestId<HTMLButtonElement>("buddy-tab-mood")!.click());
-    const tired = byTestId<HTMLButtonElement>("buddy-mood-tired")!;
-    const happy = byTestId<HTMLButtonElement>("buddy-mood-happy")!;
-    expect(tired.tagName).toBe("BUTTON");
-    expect(tired.getAttribute("aria-pressed")).toBe("false");
-
-    act(() => tired.click());
-    expect(tired.getAttribute("aria-pressed")).toBe("true");
-    expect(byTestId("chat-mood")!.textContent).toBe("Mood: Tired");
-
-    act(() => happy.click());
-    expect(tired.getAttribute("aria-pressed")).toBe("false");
-    expect(happy.getAttribute("aria-pressed")).toBe("true");
-
+    act(() => byTestId<HTMLButtonElement>("mood-happy")!.click());
     useStream();
     await send("hi");
     expect(lastChatRequest().mood).toBe("happy");
 
-    act(() => happy.click());
-    expect(happy.getAttribute("aria-pressed")).toBe("false");
-    expect(byTestId("chat-mood")).toBeNull();
+    act(() => byTestId<HTMLButtonElement>("mood-happy")!.click());
+    expect(byTestId("mood-happy")!.getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("lists exactly the five PRD moods", async () => {
-    await renderApp();
-    act(() => byTestId<HTMLButtonElement>("buddy-tab-mood")!.click());
-    const labels = [...document.querySelectorAll('[data-testid^="buddy-mood-"]')].map((el) => el.textContent);
-    expect(labels).toEqual(["Focused", "Bored", "Tired", "Happy", "Stressed"]);
+  it("knows exactly the five PRD moods", () => {
+    expect(MOODS.map((m) => m.label)).toEqual(["Focused", "Bored", "Tired", "Happy", "Stressed"]);
   });
 
   it("Surprise Me sends the mood, shows the reply in chat and animates REVA", async () => {
     await renderApp();
-    act(() => byTestId<HTMLButtonElement>("buddy-tab-mood")!.click());
-    act(() => byTestId<HTMLButtonElement>("buddy-mood-bored")!.click());
+    act(() => byTestId<HTMLButtonElement>("mood-bored")!.click());
     const pending = deferred<SurpriseResponse>();
     triggerSurprise.mockReturnValueOnce(pending.promise);
 
-    await act(async () => byTestId<HTMLButtonElement>("buddy-surprise")!.click());
+    await act(async () => byTestId<HTMLButtonElement>("surprise-button")!.click());
     expect(triggerSurprise).toHaveBeenCalledWith(
       { session_id: "student_default", mood: "bored" },
       expect.any(AbortSignal),
     );
-    expect(byTestId("buddy-surprise")!.textContent).toBe("Thinking…");
+    expect(byTestId("surprise-button")!.textContent).toBe("Thinking…");
     expect(sendButton().disabled).toBe(true);
     expect(userMessages().at(-1)!.textContent).toContain("Surprise me!");
 
@@ -629,25 +647,23 @@ describe("mood and Surprise Me", () => {
     expect(lastReva().dataset.kind).toBe("surprise");
     expect(lastReva().textContent).toContain("Riddle time!");
     expect(expression()).toBe("wink");
-    expect(byTestId("buddy-surprise")!.textContent).toBe("Surprise me");
+    expect(byTestId("surprise-button")!.textContent).toBe("Surprise me");
   });
 
   it("Surprise Me failure is shown in chat, not thrown", async () => {
     await renderApp();
     triggerSurprise.mockRejectedValueOnce(new ApiError("down", 0));
-    await act(async () => byTestId<HTMLButtonElement>("buddy-surprise")!.click());
+    await act(async () => byTestId<HTMLButtonElement>("surprise-button")!.click());
     expect(lastReva().dataset.status).toBe("error");
-    expect(byTestId("buddy-surprise")!.hasAttribute("aria-disabled")).toBe(false);
+    expect(byTestId("surprise-button")!.hasAttribute("aria-disabled")).toBe(false);
   });
 
-  it("keeps a mute toggle next to Surprise me", async () => {
+  it("the Study page shows no Mood or Surprise me buttons", async () => {
     await renderApp();
-    const mute = byTestId<HTMLButtonElement>("buddy-mute")!;
-    expect(mute.parentElement!.contains(byTestId("buddy-surprise"))).toBe(true);
-    expect(mute.getAttribute("aria-pressed")).toBe("false");
-    act(() => mute.click());
-    expect(mute.getAttribute("aria-pressed")).toBe("true");
-    act(() => mute.click());
+    for (const part of [byTestId("chat-panel")!, byTestId("study-buddy")!]) {
+      const labels = [...part.querySelectorAll("button")].map((b) => b.textContent ?? "");
+      expect(labels.some((label) => /mood|surprise/i.test(label))).toBe(false);
+    }
   });
 });
 
@@ -808,7 +824,8 @@ async function renderWithHistory(
     <RevaSessionProvider>
       <SessionProbe />
       <SessionReva />
-      <StudyBuddy />
+      <SessionControls />
+      <StudyBuddy actions={{ startSprint: () => {} }} />
       <ChatPanel />
     </RevaSessionProvider>,
   );
