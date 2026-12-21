@@ -23,16 +23,12 @@ export type WearableArt = Pick<StoreItem, "asset_key" | "color_hex">;
 export type RobotWearables = Partial<Record<WearableSlot, WearableArt>>;
 
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
-const SHELL_EDGE = "#A8B5C6";
 
 // ---------------------------------------------------------------------------
 // head
 // ---------------------------------------------------------------------------
 
 function ScholarBeanie() {
-  const earTip = (
-    <path d="M100,72 Q96,44 103,30 Q134,40 156,60 Z" fill="#F1F5F9" stroke={SHELL_EDGE} strokeWidth="2" />
-  );
   return (
     <g>
       <path
@@ -52,9 +48,6 @@ function ScholarBeanie() {
       {/* Folded brim. */}
       <path d="M80,148 Q200,168 320,148 L322,178 Q200,200 78,178 Z" fill="#9A3412" stroke="#7C2D12" strokeWidth="2" />
       <path d="M96,164 Q200,182 304,164" fill="none" stroke="#FDBA74" strokeWidth="2" strokeDasharray="6 6" />
-      {/* The cat ears poke out through the cutouts. */}
-      {earTip}
-      <g transform="matrix(-1 0 0 1 400 0)">{earTip}</g>
     </g>
   );
 }
