@@ -57,13 +57,12 @@ async function mount(topic: string | null = null) {
 const sentMessages = () => vi.mocked(api.streamChat).mock.calls.map(([request]) => request);
 
 describe("StudyBuddy", () => {
-  it("shows a live REVA in a plain cobalt ring, with its name and status", async () => {
+  it("shows a live REVA with no ring around it, with its name and status", async () => {
     await mount();
     expect(robot().getAttribute("role")).toBe("img");
     expect(robot().getAttribute("data-eyes")).toBe("neutral");
     const stage = byTestId("buddy-stage")!;
-    expect(stage.className).toContain("border-tb-cobalt");
-    expect(stage.className).not.toContain("bg-tb-sunflower");
+    expect(stage.className).not.toMatch(/border|rounded-full|bg-tb-sunflower/);
     expect(byTestId("buddy-status")!.textContent).toContain("REVA");
     expect(byTestId("buddy-status")!.textContent).toContain("Looks neutral");
     // The old controls are gone.

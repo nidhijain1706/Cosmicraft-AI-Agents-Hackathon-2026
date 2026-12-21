@@ -59,7 +59,7 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/StorePanel.tsx` | Store tab: coin balance, category filters, item cards, free combo Preview, Buy (with confirmation), Wear, Remove |
 | `src/lib/useStore.ts` | Store state used by `RevaSessionProvider`: wallet, wardrobe, preview and the wearables REVA shows |
 | `src/components/wearables/` | SVG drawings of every Store item, layered on `RevaRobot` slot by slot |
-| `src/components/app/StudyBuddy.tsx` | The Study card beside the chat (40/60 split): REVA in a blue ring, voice replies and Sound, Today's mission (GET /v1/streaks), Start focus (+coins), and Hype me / Quiz me (POST /v1/chat) / Break (Simon Says). Mood and Surprise Me live under the chat box |
+| `src/components/app/StudyBuddy.tsx` | The Study card beside the chat (40/60 split): REVA (no ring), voice replies and Sound, Today's mission (GET /v1/streaks), Start focus (+coins), and Hype me / Quiz me (POST /v1/chat) / Break (Simon Says). Mood and Surprise Me live under the chat box |
 | `src/lib/useWebSpeech.ts` | Optional Web Speech dictation and read-aloud; degrades gracefully when unsupported or denied |
 | `src/lib/timeOfDay.ts` | Browser-local time of day sent with greetings and chat |
 | `src/components/RevaRobot.tsx` | Expressive SVG REVA: 10 eye presets, blinking, gaze, tilt, accent aura, breathing, speaking pulse, Store wearables |

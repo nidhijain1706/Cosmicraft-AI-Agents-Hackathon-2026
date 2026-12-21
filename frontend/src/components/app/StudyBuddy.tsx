@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * REVA beside the Study chat. REVA is the star: a large live 3D REVA inside a
- * plain cobalt ring fills about 70% of the card. The rest is a compact strip:
+ * REVA beside the Study chat. REVA is the star: a large live 3D REVA, with no
+ * ring or backdrop, fills about 70% of the card. The rest is a compact strip:
  *
  * - REVA's name and what it is doing, with Voice and Sound toggles;
  * - today's mission: minutes studied of the daily goal (`GET /v1/streaks`);
@@ -101,12 +101,12 @@ export function StudyBuddy({
       data-testid="study-buddy"
       className={`flex min-h-0 flex-col gap-3 rounded-[28px] bg-tb-cloud p-4 lg:p-5 ${className}`}
     >
-      {/* About 70% of the card: REVA in a plain ring, with room on every side. */}
-      {/* A size container, so the ring is always a circle as big as fits. */}
+      {/* About 70% of the card: REVA on its own, with room on every side. */}
+      {/* A size container, so REVA's square stage is always as big as fits. */}
       <div className="flex min-h-0 items-center justify-center [container-type:size] max-lg:h-[240px] lg:flex-[7_1_0%]">
         <div
           data-testid="buddy-stage"
-          className="relative aspect-square size-[min(100cqw,100cqh)] shrink-0 rounded-full border-[3px] border-tb-cobalt"
+          className="relative aspect-square size-[min(100cqw,100cqh)] shrink-0"
         >
           <RevaAvatar
             eyes={pose.eyes}
