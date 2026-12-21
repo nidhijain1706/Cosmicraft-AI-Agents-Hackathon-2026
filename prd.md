@@ -66,6 +66,7 @@ By pairing an expressive browser-based **SVG Robot Simulator** with a **persiste
 | **End-to-End Turn Latency** | `< 4.0s` (chat text + Behavior JSON) | Backend API timing logs |
 | **Memory Recall Accuracy** | `>= 95%` on key user facts (name, subject, game score) | Multi-turn & cross-reload eval tests |
 | **Safety Rule Enforcement** | `0` rapid-flicker (`<250ms`) or out-of-bounds tilt (`>25°`) executions | Deterministic validator assertions |
+| **Store & Streak Reaction Quality** | `100%` of purchase, coin-nudge, milestone, progress, comeback and rest-day scenarios pass (approved draft, correct facts, encouraging tone) | `store_reaction` / `streak_reaction` in `python evals/run_evals.py` |
 
 ---
 

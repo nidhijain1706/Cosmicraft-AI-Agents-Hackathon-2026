@@ -68,8 +68,37 @@ npm run dev
 
 #### 4. Run Checks
 ```bash
-make check
+source backend/.venv/bin/activate   # make uses the active Python environment
+(cd frontend && npm ci)             # once, for the frontend half
+make check                          # ruff lint + format, pytest, evals, eslint, tsc, vitest
 ```
+`make check-python` and `make check-frontend` run each half alone; `make evals` runs only the
+agent eval suite (offline mock LLM, no report files written). CI also runs `npm run build`.
+
+## Store & Streak Rewards
+
+- **Focus coins:** each completed Focus sprint pays +20 coins per 25 minutes of real study.
+- **60-minute daily streak:** minutes add up across the student's local day; reaching 60
+  completes the day. One-time milestones at Day 3, 7, 12, 21, 30, 50 and 100 pay bonus coins
+  (Day 7 also gives a Streak Freeze). A weekly rest day and freezes protect the streak; after
+  a break, the first goal day pays a +15 comeback bonus.
+- **Store dress-up:** spend coins on 11 items across six slots (head, face, back, body,
+  color, world). Preview a combination for free before buying; bought items stay owned and
+  can be removed and worn again at no cost.
+- **REVA reacts** to purchases, milestones, progress and comebacks through the same
+  Author → Tester pipeline as chat, so every reaction is schema-valid and eye-safe.
+
+| Endpoint | Purpose |
+| :--- | :--- |
+| `POST /v1/focus/complete` | Finish a sprint; returns `reward_summary` (coins, today's minutes, streak, milestone, REVA reaction). |
+| `GET /v1/streaks` | Coins, streak, today's minutes, freezes, rest-day availability and the next milestone. |
+| `POST /v1/streaks/rest-day` | Claim the weekly rest day (`409` if one was used in the last 7 days). |
+| `GET /v1/store/catalog`, `GET /v1/store/state` | Items and prices; the student's coins, owned and worn items. |
+| `POST /v1/store/buy`, `/equip`, `/unequip` | Buy (and wear), wear an owned item, take an item off. |
+| `POST /v1/store/react` | Ask REVA for a purchase, wear, or "not enough coins yet" reaction without changing anything. |
+
+How it works: [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md#store-dress-up--60-minute-streak-rewards).
+Full request and response shapes: [docs/API_CONTRACTS.md §7–§9](./docs/API_CONTRACTS.md#7-reva-store-wardrobe--coin-economy).
 
 ## 3-Minute Hackathon Live Demo Script
 
@@ -94,6 +123,38 @@ make check
 through the Tester; this one was already safe"* and point at the PASS step. If the Tester never
 approves, REVA plays a pre-validated safe fallback (badge **Safe fallback**). If the LLM is
 unreachable, REVA answers with a canned line instead of failing.
+
+## Hackathon Demo Script: Store Dress-Up & 60-Minute Streak (about 2 minutes)
+
+**Before you go on stage**
+- In `.env`, set `REVA_ALLOW_DEMO_FAST_COINS=true` so the 15-second demo sprint earns study
+  minutes and coins. The mock LLM is fine for this demo.
+- Start from a fresh database (`docker compose -f infra/docker-compose.yml down -v`, then
+  `up --build -d`, or click **Reset All** in the Memory Dashboard), then seed two earlier
+  study days and 59 minutes today:
+  ```bash
+  python3 backend/scripts/seed_demo_streak.py   # --api http://localhost:8000 by default
+  ```
+  It prints `Day 2 streak, 59 of 60 minutes today, 143 coins`. It refuses to run on a
+  session that already has progress. If it says an earlier local date was rejected (this can
+  happen in time zones far from UTC), set `REVA_MAX_LOCAL_DATE_SKEW_DAYS=off` for the
+  rehearsal, restart the backend and run it again.
+- Open http://localhost:3000 (reload if it was already open).
+
+| Time | Step | Do | Say / point at |
+| :--- | :--- | :--- | :--- |
+| 0:00 | **1. Focus sprint → coins → daily bar** | **Focus & Games** → point at the streak card (**2-day streak**, **59 of 60 minutes today**, **Next milestone: 3 days (1 to go)**). Pick **15s Quick demo** → **Start**. | Every completed sprint pays coins and adds minutes to today's goal. Minutes add up across the student's local day, and only real study time counts. |
+| 0:20 | **2. Goal → milestone celebration** | Wait for the sprint to finish. | The bar reaches **60 of 60 minutes today**, the streak becomes **Day 3**, and the one-time Day 3 milestone pays **+50 bonus coins** with confetti while REVA celebrates. Milestones never pay twice. |
+| 0:40 | **3. Try on a combo** | **Store** tab → **Preview** on **Star Helmet** and **Cyber Focus Glasses**. | REVA wears both at once, and the stage says **Previewing, not bought yet**. The banner totals the combo price. Nothing is spent. |
+| 0:55 | **4. Preview reverts** | **Cancel preview**. Preview the combo again, open **Chat**, then come back to **Store**. | Cancelling, or leaving the Store, takes the preview off. Only purchases are saved. |
+| 1:10 | **5. Buy with confirmation** | **Buy** on **Star Helmet** → confirm **Buy Star Helmet for 120 coins?** → **Buy**. | Coins drop by 120, REVA wears the helmet and thanks the student with a celebration animation that passed the Tester. |
+| 1:30 | **6. It's really saved** | Reload the browser tab. | The helmet, coins and streak come back from SQLite. |
+| 1:40 | **7. Remove and free Wear** | **Remove** on the helmet, then **Wear**. | Owned items stay owned: putting the helmet back on costs nothing. Cards REVA can't afford yet say how many coins and study minutes are left. |
+
+**If something goes wrong:** if the sprint earns 0 minutes, `REVA_ALLOW_DEMO_FAST_COINS` is
+not on (restart the backend after changing `.env`). If the seed refuses, the session already
+has progress: click **Reset All** first. If an agent is slow or down, REVA still answers with
+a safe fallback line and the coins and streak are still saved.
 
 ## Contributing
 
