@@ -8,7 +8,7 @@ Store prompt/agent evaluation datasets (`datasets/`) and scoring scripts (`run_e
 
 ## What `run_evals.py` Measures
 
-- **Behavior compliance & adversarial retry recovery (`datasets/behavior_prompts.jsonl`):** Normal, Socratic `study_mode`, proactive 60-second recall quiz, Studio, Surprise Me, and adversarial prompts verified against `TesterAgent`.
+- **Behavior compliance & adversarial retry recovery (`datasets/behavior_prompts.jsonl`):** Normal, Socratic `study_mode`, proactive 60-second recall quiz, Surprise Me, and adversarial chat prompts (unsafe requests the Tester must reject) verified against `TesterAgent`.
 - **Socratic tutoring checks:** Verifies `study_mode: "socratic"` turns return grounded study guidance ending with a check-in question (`?`).
 - **Surprise rotation (`surprise_rotation`):** Runs 6 consecutive `run_surprise_me()` turns verifying `TesterAgent` safety compliance, zero consecutive repeats, and `>= 4` distinct brain breaks.
 - **Store reactions (`datasets/reward_reactions.jsonl`, `agent: "store"`):** `run_store_reaction` purchase celebrations (must name the item and thank the student), `too_expensive_nudge` (must state the exact coins still needed and point to studying, never shame), `equip`, and an unsafe 40 ms strobe first draft that the Tester must reject and the retry must fix.
