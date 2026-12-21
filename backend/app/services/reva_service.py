@@ -18,7 +18,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from app.economy_config import STORE_CATALOG, get_catalog_item
+from app.economy_config import COMEBACK_BONUS_COINS, STORE_CATALOG, get_catalog_item
 from app.schemas.chat import (
     SAFE_FALLBACK_BEHAVIOR,
     AgentTraceStep,
@@ -614,6 +614,8 @@ def _build_streak_context_snapshot(status: Any) -> dict[str, Any] | None:
         "daily_goal_minutes": daily_goal_minutes,
         "freezes_available": freezes_available,
         "streak_broken": streak_broken,
+        # Lets agents word the comeback offer from config instead of a hard-coded number.
+        "comeback_bonus": COMEBACK_BONUS_COINS,
         "next_milestone": next_milestone_dict,
     }
 
@@ -734,7 +736,7 @@ def _build_streak_reaction_event(
         )
         fallback = f"Day {m_days}! What a milestone{bonus_part} I'm so proud of you!"
     elif resolved_kind == "streak_comeback":
-        bonus_val = comeback_bonus or 15
+        bonus_val = comeback_bonus or COMEBACK_BONUS_COINS
         fallback = (
             "No worries—everyone misses a day sometimes! "
             f"Let's start again together with a +{bonus_val} coin comeback bonus."
@@ -796,6 +798,15 @@ class RevaService:
         )
         self._llm_timeout_sec = llm_timeout_sec
         self._reaction_timeout_sec = reaction_timeout_sec
+
+    def _reaction_budget_sec(self) -> float:
+        """Time budget for Store/Streak reactions: the HTTP wait and the agent pipeline deadline.
+
+        Passing it as the pipeline's deadline_sec stops Author/Tester retries once it is used
+        up, so a timed-out reaction does not keep spending LLM calls in the background. A
+        single in-flight LLM request still finishes (bounded by LLM_TIMEOUT_SEC).
+        """
+        return min(self._reaction_timeout_sec, self._llm_timeout_sec)
 
     async def _invoke_callable(
         self,
@@ -1533,7 +1544,8 @@ class RevaService:
             args=(event, [m.model_dump() for m in memories], personality.model_dump()),
             fallback_dialogue=fallback_dialogue,
             personality_state=personality,
-            timeout_sec=min(self._reaction_timeout_sec, self._llm_timeout_sec),
+            kwargs={"deadline_sec": self._reaction_budget_sec()},
+            timeout_sec=self._reaction_budget_sec(),
         )
         return ReactionPayload(
             dialogue=normalized.dialogue,
@@ -1563,7 +1575,8 @@ class RevaService:
             args=(event, [m.model_dump() for m in memories], personality.model_dump()),
             fallback_dialogue=fallback_dialogue,
             personality_state=personality,
-            timeout_sec=min(self._reaction_timeout_sec, self._llm_timeout_sec),
+            kwargs={"deadline_sec": self._reaction_budget_sec()},
+            timeout_sec=self._reaction_budget_sec(),
         )
         return ReactionPayload(
             dialogue=normalized.dialogue,
@@ -1648,7 +1661,8 @@ def _build_proactive_fallback_dialogue(
         elif streak_broken and today_m < goal_m:
             ambient_hints.append(
                 f"streak paused — finish {goal_m - today_m}m today to restart with a "
-                "+15 comeback bonus"
+                f"+{int(streak_context.get('comeback_bonus') or COMEBACK_BONUS_COINS)} "
+                "comeback bonus"
             )
         elif today_m > 0:
             ambient_hints.append(f"{today_m} of {goal_m} minutes today")

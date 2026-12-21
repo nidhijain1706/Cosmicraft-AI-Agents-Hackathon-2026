@@ -773,3 +773,120 @@ def test_env_example_and_docker_compose_stay_in_sync() -> None:
             line == f"{var_name}:" or line.startswith(f"{var_name}: ")
             for line in active_compose_lines
         ), f"{var_name} must come from ../.env env_file, not an environment: override"
+
+
+def test_reactions_pass_time_budget_to_agent_pipeline(e2e_db_path: Path) -> None:
+    """Reactions hand their time budget to the agents as deadline_sec (stops retries early)."""
+    import asyncio
+
+    seen: list[float | None] = []
+
+    class DeadlineSpyOrchestrator:
+        def run_store_reaction(
+            self,
+            _event: dict[str, Any],
+            _memories: list[dict[str, Any]],
+            _personality_state: dict[str, Any],
+            *,
+            deadline_sec: float | None = None,
+        ) -> dict[str, Any]:
+            seen.append(deadline_sec)
+            return _sample_ok_result("store ok")
+
+        def run_streak_reaction(
+            self,
+            _event: dict[str, Any],
+            _memories: list[dict[str, Any]],
+            _personality_state: dict[str, Any],
+            *,
+            deadline_sec: float | None = None,
+        ) -> dict[str, Any]:
+            seen.append(deadline_sec)
+            return _sample_ok_result("streak ok")
+
+    service = RevaService(
+        memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=True),
+        orchestrator=DeadlineSpyOrchestrator(),
+        llm_timeout_sec=30.0,
+        reaction_timeout_sec=4.0,
+    )
+    asyncio.run(
+        service.generate_store_reaction(session_id="budget", kind="equip", item_id="helm_star")
+    )
+    asyncio.run(
+        service.generate_streak_reaction(
+            session_id="budget", reward_summary={"today_minutes": 25, "streak": 0}
+        )
+    )
+    assert seen == [4.0, 4.0]
+
+
+def test_agent_reaction_pipeline_stops_retrying_after_deadline() -> None:
+    """With the deadline used up, the Author<->Tester loop makes one LLM call, not four."""
+    from agents.src.llm_client import LLMClient, LLMConfig
+    from agents.src.orchestrator import run_store_reaction
+
+    def _run(deadline_sec: float) -> int:
+        calls = {"author": 0}
+
+        def _always_invalid(task: str, _sys: str, _usr: str, _ctx: dict[str, Any]) -> Any:
+            if task == "memory_extract":
+                return {"upserts": []}
+            calls["author"] += 1
+            return {"behavior_id": "bad", "keyframes": "not-a-list"}  # fails the Tester
+
+        client = LLMClient(
+            config=LLMConfig.from_env(provider="mock"), mock_responder=_always_invalid
+        )
+        run_store_reaction(
+            {"kind": "equip", "item_id": "helm_star", "item_name": "Star Helmet"},
+            [],
+            None,
+            llm_client=client,
+            deadline_sec=deadline_sec,
+        )
+        return calls["author"]
+
+    assert _run(deadline_sec=60.0) > 1
+    assert _run(deadline_sec=0.0) == 1
+
+
+def test_comeback_bonus_wording_follows_config(
+    e2e_db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Changing COMEBACK_BONUS_COINS changes REVA's comeback wording (no hard-coded +15)."""
+    from agents.src.llm_client import _format_ambient_reward_hint
+
+    import app.services.reva_service as reva_service_module
+
+    monkeypatch.setattr(reva_service_module, "COMEBACK_BONUS_COINS", 25)
+    sid = "configured_bonus_user"
+    three_days_ago = (datetime.now(UTC).date() - timedelta(days=3)).isoformat()
+    with TestClient(app) as seed_client:
+        _run_active_sprint(
+            seed_client, e2e_db_path, session_id=sid, minutes=60, local_date=three_days_ago
+        )
+
+    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+        memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=False),
+        orchestrator=None,
+    )
+    try:
+        with TestClient(app) as fb_client:
+            dialogue = fb_client.get("/v1/proactive", params={"session_id": sid}).json()["dialogue"]
+    finally:
+        app.dependency_overrides.clear()
+    assert "+25 comeback bonus" in dialogue
+    assert "+15" not in dialogue
+
+    hint = _format_ambient_reward_hint(
+        None,
+        {
+            "current_streak": 0,
+            "today_minutes": 0,
+            "daily_goal_minutes": 60,
+            "streak_broken": True,
+            "comeback_bonus": 25,
+        },
+    )
+    assert "+25 comeback bonus" in hint
