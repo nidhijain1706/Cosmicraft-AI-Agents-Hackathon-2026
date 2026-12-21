@@ -77,11 +77,24 @@ export interface SimonSaysGameProps {
   blockedReason?: string | null;
   /** Called with `true` while a game is in progress. */
   onActiveChange?: (active: boolean) => void;
+  /** Called whenever the game moves on: its phase, the round, and how much of it was repeated. */
+  onProgress?: (progress: SimonProgress) => void;
   /** Random source in [0, 1); injectable for tests. */
   random?: () => number;
 }
 
-export function SimonSaysGame({ blockedReason = null, onActiveChange, random = Math.random }: SimonSaysGameProps) {
+export interface SimonProgress {
+  phase: SimonState["phase"];
+  round: number;
+  repeated: number;
+}
+
+export function SimonSaysGame({
+  blockedReason = null,
+  onActiveChange,
+  onProgress,
+  random = Math.random,
+}: SimonSaysGameProps) {
   const { sessionId, playBehavior, stopBehavior, setRestingPose, holdRobot, notifyMemoryChanged } = useRevaSession();
   const blockedId = useId();
   const keysHintId = useId();
@@ -118,6 +131,11 @@ export function SimonSaysGame({ blockedReason = null, onActiveChange, random = M
     activeRef.current = active;
     reportActive(active);
   }, [active]);
+
+  const reportProgress = useEffectEvent((progress: SimonProgress) => onProgress?.(progress));
+  useEffect(() => {
+    reportProgress({ phase: game.phase, round: game.sequence.length, repeated: game.inputIndex });
+  }, [game.phase, game.sequence.length, game.inputIndex]);
 
   // Leaving mid-game: stop timers and give the robot back.
   useEffect(

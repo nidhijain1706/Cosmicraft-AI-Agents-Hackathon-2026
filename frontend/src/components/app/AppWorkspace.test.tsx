@@ -79,7 +79,8 @@ describe("AppWorkspace", () => {
     const panelFor: Record<AppViewId, string> = {
       today: "today-page",
       chat: "chat-input",
-      focus: "focus-games-panel",
+      focus: "focus-panel",
+      games: "games-panel",
       memory: "memory-dashboard",
       store: "store-panel",
     };
@@ -108,6 +109,7 @@ describe("AppWorkspace", () => {
       "/app",
       "/app/study",
       "/app/focus",
+      "/app/games",
       "/app/wardrobe",
       "/app/memory",
     ]);
@@ -275,6 +277,21 @@ describe("Today", () => {
     expect(byTestId("today-next-store")!.getAttribute("aria-label")).toBe("Try on: Cyber Focus Glasses is 40 coins");
     expect(document.querySelector("header")!.textContent).toContain("Monday, 21 December");
     expect(document.querySelector('header [role="img"]')!.textContent).toBe("A");
+  });
+
+  it("Simon Says has its own Games page, and Today's Simon card opens it", async () => {
+    withMemories();
+    render(<Harness />);
+    await act(async () => {});
+    // Focus is only the timer and the streak now.
+    expect(viewOf("focus-panel").querySelector('[data-testid="simon-says"]')).toBeNull();
+    expect(viewOf("games-panel").querySelector('[data-testid="simon-says"]')).not.toBeNull();
+    expect(viewOf("games-panel").querySelector('[data-testid="games-reva"]')).not.toBeNull();
+
+    await act(async () => byTestId("today-next-simon")!.click());
+    expect(navLink("Games").getAttribute("aria-current")).toBe("page");
+    expect((viewOf("games-panel") as HTMLElement).hidden).toBe(false);
+    expect(document.activeElement).toBe(byTestId("simon-start"));
   });
 
   it("'Start a 25-minute sprint' opens Focus with the weak topic filled in", async () => {
