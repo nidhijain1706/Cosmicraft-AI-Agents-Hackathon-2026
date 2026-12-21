@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RevaSessionProvider } from "@/components/RevaSession";
 import { BUDDY_MOVES, StudyBuddy, expressionBehavior } from "@/components/app/StudyBuddy";
-import * as api from "@/lib/api";
 import { soundSynth } from "@/lib/soundSynth";
 import { render } from "@/test/render";
 import { EYE_PRESETS, type MemoryListResponse, type ProactiveResponse } from "@/types/reva";
@@ -92,6 +91,17 @@ describe("StudyBuddy", () => {
     expect(byTestId("buddy-mute")!.getAttribute("aria-pressed")).toBe("true");
     await click("buddy-mute");
     expect(soundSynth.getSnapshot().muted).toBe(false);
+  });
+
+  it("folds the controls away on phones until asked", async () => {
+    await mount();
+    const toggle = byTestId("buddy-controls-toggle")!;
+    const controls = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(controls.className).toContain("max-lg:hidden");
+    await click("buddy-controls-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(controls.className).not.toContain("max-lg:hidden");
   });
 
   it("builds a valid one-keyframe behavior for each expression", () => {

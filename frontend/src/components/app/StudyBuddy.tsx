@@ -87,9 +87,12 @@ export function StudyBuddy({ className = "" }: { className?: string }) {
   const { displayedWearables } = useRevaStore();
   const { muted, toggleMuted } = useSoundSettings();
   const [tab, setTab] = useState<Tab>("faces");
+  // Phones show the controls on request; desktop always shows them.
+  const [controlsOpen, setControlsOpen] = useState(false);
   const [wave, setWave] = useState(0);
   const [nod, setNod] = useState(0);
   const titleId = useId();
+  const controlsId = useId();
   const tabsId = useId();
   const status = dockStatus({ busy, speaking, eyes: pose.eyes });
 
@@ -140,16 +143,29 @@ export function StudyBuddy({ className = "" }: { className?: string }) {
           framing="full"
           shadow={false}
           testId="study-reva"
-          className="absolute inset-[6%] size-[88%]"
+          className="absolute inset-[-9%] size-[118%]"
         />
       </div>
 
       <div className="text-center max-lg:text-left" data-testid="buddy-status">
         <p className="text-[17px] font-medium text-tb-ink">{status.title}</p>
         <p className="text-[13px] text-tb-muted">{status.detail}</p>
+        <button
+          type="button"
+          aria-expanded={controlsOpen}
+          aria-controls={controlsId}
+          onClick={() => setControlsOpen((open) => !open)}
+          data-testid="buddy-controls-toggle"
+          className={`mt-2 rounded-full bg-white px-3 py-1.5 text-[13px] font-medium text-tb-ink lg:hidden ${FOCUS_RING}`}
+        >
+          {controlsOpen ? "Hide controls" : "Play with REVA"}
+        </button>
       </div>
 
-      <div className="flex flex-col gap-3 max-lg:col-span-2">
+      <div
+        id={controlsId}
+        className={`flex flex-col gap-3 max-lg:col-span-2 ${controlsOpen ? "" : "max-lg:hidden"}`}
+      >
         <div role="tablist" aria-label="REVA controls" className="flex gap-1 rounded-full bg-white p-1">
           {TABS.map((t) => (
             <button
