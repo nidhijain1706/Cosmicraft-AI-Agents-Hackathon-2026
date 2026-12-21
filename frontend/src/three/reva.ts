@@ -1,6 +1,6 @@
 /**
  * The 3D REVA, built from three.js primitives: white toon shell, navy screen
- * face, cat-ear headphones, chest badge and a round base. Flat toon shading
+ * face, headphones, chest badge and a round base. Flat toon shading
  * (three tones per material) plus an inverted-hull Ink outline, no textures
  * except the face screen.
  *
@@ -224,22 +224,6 @@ export function createReva(): RevaRig {
   );
   screen.position.set(0, 0.78, 0.752);
   head.add(screen);
-
-  // Cat ears: white three-sided cones with a painted inner face.
-  const earGeo = track(new THREE.ConeGeometry(0.4, 0.78, 3));
-  const innerEarGeo = track(new THREE.ConeGeometry(0.26, 0.5, 3));
-  const ears: THREE.Object3D[] = [];
-  for (const side of [-1, 1]) {
-    const ear = outlined(earGeo, shell, 0.025);
-    ear.position.set(0.62 * side, 1.72, 0.05);
-    ear.rotation.set(0, Math.PI / 6, -0.32 * side);
-    const inner = new THREE.Mesh(innerEarGeo, paint);
-    inner.position.set(0, -0.08, 0.15);
-    inner.rotation.y = 0;
-    ear.add(inner);
-    head.add(ear);
-    ears.push(ear);
-  }
 
   // Headphones: band over the top, a cup on each side.
   const band = outlined(track(new THREE.TorusGeometry(1.02, 0.075, 12, 48, Math.PI)), paint, 0.02);
@@ -479,7 +463,7 @@ export function createReva(): RevaRig {
 function buildHeadWear(item: WearableArt): THREE.Object3D {
   const group = new THREE.Group();
   if (item.asset_key === "scholar_beanie") {
-    // A knit dome that stops below the ear tips, so the ears come through.
+    // A knit dome over the top of the head, under the headphone band.
     const knit = toon(safeHex(item.color_hex, "#ff5b3a"));
     const dome = outlined(
       new THREE.SphereGeometry(1.0, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2),
