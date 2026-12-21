@@ -61,12 +61,16 @@ const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus
 const BUTTON =
   "rounded-full px-5 py-2.5 text-[16.5px] font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 /** Toy Box tones for the 4 pads, in pad order: a soft tint at rest, the full colour when lit. */
-const PAD_TONES = [
-  { rest: "bg-tb-mint-tint text-tb-ink", lit: "bg-tb-mint text-tb-ink" },
-  { rest: "bg-tb-cobalt-tint text-tb-ink", lit: "bg-tb-cobalt text-white" },
-  { rest: "bg-tb-sunflower-tint text-tb-ink", lit: "bg-tb-sunflower text-tb-ink" },
-  { rest: "bg-tb-tomato-tint text-tb-ink", lit: "bg-tb-tomato text-tb-ink" },
-] as const;
+// Each pad's colour matches the name it is announced with (simonSays.ts):
+// green, blue, amber, pink. Pink isn't a Toy Box colour, so Wink uses
+// the pad's own pink (#F472B6, the colour REVA glows for it).
+const PAD_TONES: Record<string, { rest: string; lit: string }> = {
+  happy: { rest: "bg-tb-mint-tint text-tb-ink", lit: "bg-tb-mint text-tb-ink" },
+  curious: { rest: "bg-tb-cobalt-tint text-tb-ink", lit: "bg-tb-cobalt text-white" },
+  excited: { rest: "bg-tb-sunflower-tint text-tb-ink", lit: "bg-tb-sunflower text-tb-ink" },
+  wink: { rest: "bg-[#fde4f0] text-tb-ink", lit: "bg-[#f472b6] text-tb-ink" },
+};
+const FALLBACK_TONE = PAD_TONES.happy;
 
 export interface SimonSaysGameProps {
   /** Why a new game can't start right now (e.g. a focus sprint is running). */
@@ -284,7 +288,7 @@ export function SimonSaysGame({ blockedReason = null, onActiveChange, random = M
               data-testid={`simon-pad-${pad.id}`}
               data-lit={lit || undefined}
               className={`flex h-24 flex-col items-center justify-center rounded-[22px] text-[17px] font-medium transition-[background-color,transform] duration-150 aria-disabled:cursor-not-allowed motion-safe:active:scale-95 ${
-                lit ? `${PAD_TONES[index % PAD_TONES.length].lit} motion-safe:scale-[1.03]` : PAD_TONES[index % PAD_TONES.length].rest
+                lit ? `${(PAD_TONES[pad.id] ?? FALLBACK_TONE).lit} motion-safe:scale-[1.03]` : (PAD_TONES[pad.id] ?? FALLBACK_TONE).rest
               } ${FOCUS_RING}`}
             >
               {pad.label}

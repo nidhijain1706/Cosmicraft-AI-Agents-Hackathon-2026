@@ -7,11 +7,11 @@
  */
 
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
 import { RevaSessionProvider } from "@/components/RevaSession";
 import { AppWorkspace } from "@/components/app/AppWorkspace";
-import { hrefForView, viewForPath, type AppViewId } from "@/components/app/appViews";
+import { APP_VIEWS, hrefForView, viewForPath, type AppViewId } from "@/components/app/appViews";
 
 export function AppShell() {
   const pathname = usePathname();
@@ -23,6 +23,11 @@ export function AppShell() {
     },
     [pathname, router],
   );
+  // The nav links are plain <a>s (pages stay mounted, so a click only swaps
+  // the URL), which Next doesn't prefetch: do it, so switching pages is quick.
+  useEffect(() => {
+    for (const view of APP_VIEWS) router.prefetch(view.href);
+  }, [router]);
   return (
     <RevaSessionProvider>
       <AppWorkspace active={viewForPath(pathname)} onNavigate={navigate} />
