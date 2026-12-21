@@ -23,23 +23,27 @@ import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
 export function dockStatus(options: {
   busy: "chat" | "surprise" | null;
   speaking: boolean;
+  /** Whether the reply is being read out loud (voice replies on). */
+  aloud?: boolean;
   eyes: string;
 }): { title: string; detail: string } {
   if (options.busy === "chat") return { title: "Thinking", detail: "Working on a reply" };
   if (options.busy === "surprise") return { title: "Thinking", detail: "Picking a surprise" };
-  if (options.speaking) return { title: "Talking", detail: "Reading the reply aloud" };
+  if (options.speaking) {
+    return { title: "Talking", detail: options.aloud ? "Reading the reply aloud" : "Acting out the reply" };
+  }
   return { title: "REVA", detail: `Looks ${options.eyes}` };
 }
 
 export function RobotPane({ className = "relative" }: { className?: string }) {
   const { pose, speaking } = useRevaRobot();
-  const { busy } = useRevaSession();
+  const { busy, speech } = useRevaSession();
   const { displayedWearables, previewing } = useRevaStore();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const rootRef = useRef<HTMLElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const status = dockStatus({ busy, speaking, eyes: pose.eyes });
+  const status = dockStatus({ busy, speaking, aloud: speech.speaking, eyes: pose.eyes });
 
   // Close the controls on Escape or a click outside the dock.
   useEffect(() => {
