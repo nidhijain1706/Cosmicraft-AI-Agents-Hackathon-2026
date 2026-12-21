@@ -396,13 +396,12 @@ function AppNav({
             data-testid="nav-collapse"
             className={`grid size-10 place-items-center rounded-full text-tb-muted hover:bg-white hover:text-tb-ink ${FOCUS_RING}`}
           >
-            <svg aria-hidden viewBox="0 0 20 20" fill="none" className="size-5">
-              <rect x="2.75" y="3.75" width="14.5" height="12.5" rx="3" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M7.5 4v12" stroke="currentColor" strokeWidth="1.5" />
+            {/* Just an arrow: ">" opens the sidebar, "<" folds it away. */}
+            <svg aria-hidden viewBox="0 0 20 20" fill="none" data-arrow={collapsed ? "right" : "left"} className="size-5">
               <path
-                d={collapsed ? "M11 8l2 2-2 2" : "M13 8l-2 2 2 2"}
+                d={collapsed ? "M8 5l5 5-5 5" : "M12 5l-5 5 5 5"}
                 stroke="currentColor"
-                strokeWidth="1.5"
+                strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />

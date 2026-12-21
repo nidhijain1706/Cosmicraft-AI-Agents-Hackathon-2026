@@ -378,10 +378,15 @@ describe("collapsible sidebar", () => {
     expect(shell().dataset.nav).toBe("expanded");
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
     expect(toggle().getAttribute("aria-label")).toBe("Collapse sidebar");
+    // A plain arrow: "<" folds the sidebar away, ">" brings it back.
+    const arrow = () => toggle().querySelector("svg")!;
+    expect(arrow().dataset.arrow).toBe("left");
+    expect(arrow().querySelectorAll("path, rect")).toHaveLength(1);
 
     await act(async () => toggle().click());
     expect(shell().dataset.nav).toBe("collapsed");
     expect(toggle().getAttribute("aria-label")).toBe("Expand sidebar");
+    expect(arrow().dataset.arrow).toBe("right");
     // Labels stay for screen readers, and show as a tooltip.
     const study = navLink("Study");
     expect(study.querySelector("span.sr-only")!.textContent).toBe("Study");
