@@ -35,7 +35,14 @@ export function dockStatus(options: {
   return { title: "REVA", detail: `Looks ${options.eyes}` };
 }
 
-export function RobotPane({ className = "relative" }: { className?: string }) {
+export function RobotPane({
+  className = "relative",
+  compact = false,
+}: {
+  className?: string;
+  /** Desktop rail collapsed: just the round REVA, like on phones. */
+  compact?: boolean;
+}) {
   const { pose, speaking } = useRevaRobot();
   const { busy, speech } = useRevaSession();
   const { displayedWearables, previewing } = useRevaStore();
@@ -84,11 +91,13 @@ export function RobotPane({ className = "relative" }: { className?: string }) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-3 rounded-[24px] bg-white p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt max-lg:size-14 max-lg:justify-center max-lg:rounded-full max-lg:p-0"
+        className={`flex w-full items-center gap-3 rounded-[24px] bg-white p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt max-lg:size-14 max-lg:justify-center max-lg:rounded-full max-lg:p-0 ${
+          compact ? "lg:size-16 lg:justify-center lg:rounded-full lg:p-0" : ""
+        }`}
       >
         <span
           data-testid="robot-stage"
-          className="relative block size-16 shrink-0 overflow-hidden rounded-full bg-tb-cloud max-lg:size-12"
+          className={`relative block size-16 shrink-0 overflow-hidden rounded-full bg-tb-cloud max-lg:size-12 ${compact ? "lg:size-14" : ""}`}
         >
           <RevaAvatar
             eyes={pose.eyes}
@@ -102,7 +111,7 @@ export function RobotPane({ className = "relative" }: { className?: string }) {
             className="absolute inset-0 size-full"
           />
         </span>
-        <span className="min-w-0 max-lg:sr-only">
+        <span className={`min-w-0 max-lg:sr-only ${compact ? "lg:sr-only" : ""}`}>
           <span className="block text-[15px] font-medium">{status.title}</span>
           <span className="block truncate text-[13px] text-tb-muted">{status.detail}</span>
           <span className="sr-only">. Open mood and sound controls.</span>
@@ -113,7 +122,9 @@ export function RobotPane({ className = "relative" }: { className?: string }) {
         <p
           data-testid="preview-pill"
           role="status"
-          className="absolute -top-3 right-0 -translate-y-full rounded-full lg:right-auto lg:left-1/2 lg:-translate-x-1/2 bg-tb-mint px-3 py-1 text-[13px] font-semibold whitespace-nowrap text-tb-ink"
+          className={`absolute -top-3 right-0 -translate-y-full rounded-full bg-tb-mint px-3 py-1 text-[13px] font-semibold whitespace-nowrap text-tb-ink lg:right-auto ${
+            compact ? "lg:left-0" : "lg:left-1/2 lg:-translate-x-1/2"
+          }`}
         >
           Previewing, not bought yet
         </p>
