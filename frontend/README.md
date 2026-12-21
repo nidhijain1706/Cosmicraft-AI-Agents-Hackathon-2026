@@ -3,7 +3,7 @@
 **Owner:** Track 3 (Frontend & UI)
 
 Next.js (App Router) + TypeScript + Tailwind CSS app for REVA: the simulated robot on the left,
-and Chat, REVA Studio, Focus & Games, Memory Dashboard, and Store tabs on the right (PRD FR-01).
+and Chat, Focus & Games, Memory Dashboard, and Store tabs on the right (PRD FR-01).
 
 ## Setup
 
@@ -47,7 +47,6 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/layout/` | `RobotPane` (left) and `WorkspaceTabs` (right) |
 | `src/components/RevaSession.tsx` | `RevaSessionProvider`: one robot player, the chat transcript, mood, proactive greeting, Surprise Me and voice, shared by both panes |
 | `src/components/ChatPanel.tsx` | Chat tab: streamed replies with live agent progress, composer, optional dictation |
-| `src/components/StudioPanel.tsx` | REVA Studio tab: prompt to `POST /v1/studio/generate`, agent trace (PASS/FAIL, retry reasons), BehaviorJSON copy/download |
 | `src/components/FocusAndGamesPanel.tsx` | Focus & Games tab: streak pill, `FocusTimer` and `SimonSaysGame` (one at a time), and `StreakWidget` |
 | `src/components/FocusTimer.tsx` | Focus sprint countdown (25m, 5m, 1m, 15s presets) that holds REVA in focused eyes and shows what each sprint earned |
 | `src/components/FocusReward.tsx` | A completed sprint's coins, Store goal, minutes, and milestone or comeback celebration (confetti skipped for reduced motion) |
@@ -127,11 +126,8 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
 - Voice is optional (PRD FR-16): the mic needs Chrome, Edge or Safari, and the button explains
   itself when unsupported or blocked. Voice replies are off by default, and Mute silences them.
 
-### Studio, Focus & Games, Memory, Store
+### Focus & Games, Memory, Store
 
-- **REVA Studio** shows every agent step from the response's `trace`. A failed Tester step lists
-  its errors as the retry reason; the badge shows `retry_count`. The approved behavior plays on
-  REVA and can be copied or downloaded as `<behavior_id>.json`. Ctrl/Cmd+Enter generates.
 - **Focus Mode** counts down from a deadline, so it stays accurate in a background tab. While it
   runs, `setRestingPose` holds REVA in focused eyes; at zero REVA celebrates and the sprint is
   logged. Reset cancels it on the server. Offline, the timer still works but isn't saved.
@@ -158,8 +154,8 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
   Opening the Store reloads the coin balance (coins come from Focus sprints); Reset All in the
   Memory Dashboard also empties the wallet and wardrobe. For quick demo coins, see
   `REVA_ALLOW_DEMO_FAST_COINS` in the root `.env.example`.
-- The mock LLM (`LLM_PROVIDER=mock`) always passes the Tester on the first try, so Studio shows
-  a retry only with a real LLM that drafts something unsafe (for example "disco strobe party").
+- The mock LLM (`LLM_PROVIDER=mock`) always passes the Tester on the first try, so a chat reply
+  shows a retry only with a real LLM that drafts something unsafe (for example "disco strobe party").
 
 ## Guidelines
 

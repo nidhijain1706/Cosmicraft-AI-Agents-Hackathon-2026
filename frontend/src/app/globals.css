@@ -68,7 +68,6 @@
 @theme inline {
   --font-display: var(--theme-display);
   --font-ui: var(--theme-ui);
-  --font-mono-json: var(--font-jetbrains), ui-monospace, monospace;
 
   --color-tb-cloud: var(--tb-cloud);
   --color-tb-cloud-floor: var(--tb-cloud-floor);

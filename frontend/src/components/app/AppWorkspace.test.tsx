@@ -79,7 +79,6 @@ describe("AppWorkspace", () => {
     const panelFor: Record<AppViewId, string> = {
       today: "today-page",
       chat: "chat-input",
-      studio: "studio-panel",
       focus: "focus-games-panel",
       memory: "memory-dashboard",
       store: "store-panel",
@@ -109,7 +108,6 @@ describe("AppWorkspace", () => {
       "/app",
       "/app/study",
       "/app/focus",
-      "/app/studio",
       "/app/wardrobe",
       "/app/memory",
     ]);
@@ -192,7 +190,7 @@ describe("AppWorkspace", () => {
     expect(byTestId("preview-pill")).toBeNull();
     expect(document.querySelector("[data-testid=reva-robot]")!.getAttribute("data-wearing")).toBeNull();
     // Switching between other pages does not reload the Store.
-    await act(async () => navLink("Studio").click());
+    await act(async () => navLink("Memory").click());
     expect(api.getStoreState).toHaveBeenCalledTimes(2);
   });
 

@@ -9,7 +9,7 @@
  * game is logged with `POST /v1/games/simon/result`, which updates the
  * `last_simon_says` and `simon_high_score` memories.
  *
- * While a game runs it holds the robot, so chat or Studio behaviors can't hide
+ * While a game runs it holds the robot, so chat or Surprise Me behaviors can't hide
  * the sequence.
  *
  * Photosensitive safety: the robot never changes pose faster than the

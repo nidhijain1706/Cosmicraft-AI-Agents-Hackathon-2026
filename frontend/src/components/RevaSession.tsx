@@ -134,7 +134,7 @@ export interface RevaSessionValue {
   voiceReplies: boolean;
   setVoiceReplies: (on: boolean) => void;
   /**
-   * Play a behavior on the robot now (Studio previews, celebrations). Silent: no speech.
+   * Play a behavior on the robot now (Study buddy moves, celebrations). Silent: no speech.
    * Ignored while the robot is held (see `holdRobot`).
    */
   playBehavior: (behavior: BehaviorJSON) => void;
@@ -146,7 +146,7 @@ export interface RevaSessionValue {
    */
   setRestingPose: (pose: RobotPose | null) => void;
   /**
-   * While held, only the resting pose shows: chat, Surprise Me and Studio
+   * While held, only the resting pose shows: chat, Surprise Me and other
    * behaviors don't play (their text and voice still do). Simon Says holds the
    * robot so nothing hides the sequence. The holder must release it.
    */

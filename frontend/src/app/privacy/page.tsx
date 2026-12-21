@@ -32,7 +32,7 @@ export default function PrivacyPage() {
         <h2 className="font-display text-[28px] tracking-[-0.02em]">Where your messages go</h2>
         <p className="text-desk-pencil">
           To reply, the backend sends your message and the memories it needs to the language model provider it is
-          set up with (Google, OpenAI or Anthropic). Ideas you type in the Studio go there too. In mock mode
+          set up with (Google, OpenAI or Anthropic). In mock mode
           nothing leaves the backend.
         </p>
         <h2 className="font-display text-[28px] tracking-[-0.02em]">Changing your mind</h2>

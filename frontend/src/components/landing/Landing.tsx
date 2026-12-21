@@ -64,8 +64,8 @@ function Nav() {
           <a href="#memory" className={`text-[17px] max-md:hidden ${FOCUS_RING} rounded`}>
             How it works
           </a>
-          <a href="#studio" className={`text-[17px] max-md:hidden ${FOCUS_RING} rounded`}>
-            Studio
+          <a href="#focus" className={`text-[17px] max-md:hidden ${FOCUS_RING} rounded`}>
+            Focus
           </a>
           <a href="#wardrobe" className={`text-[17px] max-md:hidden ${FOCUS_RING} rounded`}>
             Wardrobe
@@ -175,12 +175,6 @@ export function Landing() {
         <Scene id="focus" title="Sprint, then play" className="max-md:pt-16">
           <p>25 minutes on one topic, a check-in, then five minutes of Simon Says. 60 minutes a day keeps the streak.</p>
         </Scene>
-        <Scene id="studio" title="Agents that check their own work" className="max-md:pt-16">
-          <p>
-            Type an idea. The Author drafts a dance for REVA, the Tester rejects anything unsafe, and the Author tries
-            again until it passes.
-          </p>
-        </Scene>
         <Scene id="wardrobe" title="Dress REVA up" className="max-md:pt-16" actions={<Actions />}>
           <p>Every finished sprint pays coins. Spend them on a Scholar Beanie for 90, or save for the Galaxy Suit at 600.</p>
         </Scene>
@@ -197,8 +191,8 @@ export function Landing() {
             Built by a 4-person student team for the Cosmicraft Labs AI Agents Hackathon, 26 to 27 Dec 2026.
           </p>
           <nav aria-label="Footer" className="flex gap-10 text-[16px]">
-            <Link href="/app/studio" className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
-              Studio
+            <Link href="/app/study" className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+              Study
             </Link>
             <a href={REPO_URL} className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
               GitHub

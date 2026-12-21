@@ -15,6 +15,6 @@ describe("app views", () => {
     expect(viewForPath(null)).toBe("today");
   });
   it("keeps the old tab ids for the five panels", () => {
-    expect(APP_VIEWS.map((v) => v.id)).toEqual(["today", "chat", "focus", "studio", "store", "memory"]);
+    expect(APP_VIEWS.map((v) => v.id)).toEqual(["today", "chat", "focus", "store", "memory"]);
   });
 });

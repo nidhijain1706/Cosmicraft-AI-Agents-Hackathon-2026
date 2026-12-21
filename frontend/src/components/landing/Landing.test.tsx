@@ -30,7 +30,6 @@ describe("Landing", () => {
       "hero",
       "memory",
       "focus",
-      "studio",
       "wardrobe",
     ]);
     expect(scene("hero").textContent).toContain(
@@ -44,10 +43,6 @@ describe("Landing", () => {
     expect(scene("focus").querySelector("h2")!.textContent).toBe("Sprint, then play");
     expect(scene("focus").textContent).toContain(
       "25 minutes on one topic, a check-in, then five minutes of Simon Says. 60 minutes a day keeps the streak.",
-    );
-    expect(scene("studio").querySelector("h2")!.textContent).toBe("Agents that check their own work");
-    expect(scene("studio").textContent).toContain(
-      "Type an idea. The Author drafts a dance for REVA, the Tester rejects anything unsafe, and the Author tries again until it passes.",
     );
     expect(scene("wardrobe").querySelector("h2")!.textContent).toBe("Dress REVA up");
     expect(scene("wardrobe").textContent).toContain(
@@ -69,13 +64,13 @@ describe("Landing", () => {
     expect([...nav.querySelectorAll("a")].map((a) => a.textContent?.trim())).toEqual([
       "REVA",
       "How it works",
-      "Studio",
+      "Focus",
       "Wardrobe",
       "Sign in",
     ]);
     const footer = document.querySelector('nav[aria-label="Footer"]')!;
     expect([...footer.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Studio", "/app/studio"],
+      ["Study", "/app/study"],
       ["GitHub", REPO_URL],
       ["Privacy", "/privacy"],
     ]);
@@ -115,6 +110,8 @@ describe("IsoDesk", () => {
     expect(hero.textContent).not.toContain("Aarav");
     expect(hero.querySelector('[data-solid="chest"]')).not.toBeNull();
     expect(hero.querySelector("image")!.getAttribute("href")).toBe("/landing/reva-happy.webp");
+    expect(hero.textContent).toContain("Study");
+    expect(hero.textContent).not.toContain("Studio");
     document.body.innerHTML = "";
 
     render(<IsoDesk scene="memory" />);
@@ -124,11 +121,6 @@ describe("IsoDesk", () => {
     expect(memory.querySelector('[data-solid="chest"]')).toBeNull();
     document.body.innerHTML = "";
 
-    render(<IsoDesk scene="studio" />);
-    const studio = document.querySelector("svg")!;
-    expect(studio.textContent).toContain("disco strobe party");
-    expect(studio.textContent).toContain("passed");
-    expect(studio.querySelector("image")).toBeNull();
     document.body.innerHTML = "";
 
     render(<IsoDesk scene="wardrobe" />);

@@ -148,7 +148,7 @@ export interface AgentTraceStep {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Chat, Studio & Proactive endpoints
+// 3. Chat & Proactive endpoints
 // ---------------------------------------------------------------------------
 
 /** Request body for `POST /v1/chat` and `POST /v1/chat/stream`. */
@@ -188,24 +188,6 @@ export interface ChatTurnResponse {
   trace: AgentTraceStep[];
   memory_updates: MemoryFact[];
   personality_state: PersonalityState;
-}
-
-/** Request body for `POST /v1/studio/generate`. */
-export interface StudioGenerateRequest {
-  session_id: string;
-  prompt: string;
-  mood?: string | null;
-}
-
-/** Response of `POST /v1/studio/generate`. */
-export interface StudioGenerateResponse {
-  run_id: string;
-  session_id: string;
-  prompt: string;
-  validation_status: ValidationStatus;
-  retry_count: number;
-  behavior: BehaviorJSON;
-  trace: AgentTraceStep[];
 }
 
 /** Response of `GET /v1/proactive`. */
