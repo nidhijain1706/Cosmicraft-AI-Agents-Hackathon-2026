@@ -23,7 +23,7 @@ import type { StreakStatusResponse } from "@/types/reva";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
 const BUTTON =
-  "rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+  "rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -311,10 +311,13 @@ export function StreakWidget({ className = "" }: { className?: string }) {
                 ref={restButtonRef}
                 type="button"
                 onClick={() => {
+                  if (!streak.rest_day_available_this_week || restDayPending) return;
                   setNotice(null);
                   setConfirming(true);
                 }}
-                disabled={!streak.rest_day_available_this_week || restDayPending}
+                // aria-disabled, not disabled: the button keeps keyboard focus
+                // after the rest day starts, as the timer's buttons do.
+                aria-disabled={!streak.rest_day_available_this_week || restDayPending || undefined}
                 data-testid="streak-rest-day"
                 className={`${BUTTON} border-violet-400/50 bg-violet-400/10 text-violet-100 hover:bg-violet-400/20 ${FOCUS_RING}`}
               >

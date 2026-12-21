@@ -154,6 +154,25 @@ describe("useStreaks", () => {
     expect(streaks().restDayPending).toBe(false);
   });
 
+  it("keeps the rest day when a reload that read the old state returns first", async () => {
+    const streaks = await renderStreaks();
+    let finishRest!: (value: RestDayResponse) => void;
+    vi.mocked(api.activateRestDay).mockReturnValueOnce(new Promise((resolve) => (finishRest = resolve)));
+    let resting!: Promise<unknown>;
+    act(() => {
+      resting = streaks().takeRestDay();
+    });
+    // A reload (e.g. a tab switch) starts during the request and sees no rest day yet.
+    vi.mocked(api.getStreakStatus).mockResolvedValueOnce(streakStatus({ rest_day_available_this_week: true }));
+    await act(() => streaks().refreshStreaks());
+    await act(async () => {
+      finishRest(restDay());
+      await resting;
+    });
+    expect(streaks().streak?.rest_day_available_this_week).toBe(false);
+    expect(streaks().streak?.last_rest_date).toBe("2026-12-20");
+  });
+
   it("sends one rest-day request for a double click", async () => {
     const streaks = await renderStreaks();
     let finish!: (value: RestDayResponse) => void;

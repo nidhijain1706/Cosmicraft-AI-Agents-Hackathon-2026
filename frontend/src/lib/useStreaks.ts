@@ -91,16 +91,16 @@ export function useStreaks(sessionId: string): StreaksValue {
   }, []);
 
   /** Apply `update` only if nothing newer has been applied already. */
-  const applyIfNewest = useCallback((
-    seq: number,
-    update: (current: StreakStatusResponse | null) => StreakStatusResponse | null,
-  ) => {
-    if (!mountedRef.current || seq < appliedSeqRef.current) return;
-    appliedSeqRef.current = seq;
-    loadedRef.current = true;
-    setStreak((current) => update(current));
-    setStatus("ready");
-  }, []);
+  const applyIfNewest = useCallback(
+    (seq: number, update: (current: StreakStatusResponse | null) => StreakStatusResponse | null) => {
+      if (!mountedRef.current || seq < appliedSeqRef.current) return;
+      appliedSeqRef.current = seq;
+      loadedRef.current = true;
+      setStreak((current) => update(current));
+      setStatus("ready");
+    },
+    [],
+  );
 
   const markLoadFailed = useCallback(() => {
     if (!mountedRef.current) return;
@@ -177,10 +177,11 @@ export function useStreaks(sessionId: string): StreaksValue {
     if (restDayRef.current) return null;
     restDayRef.current = true;
     setRestDayPending(true);
-    const seq = ++seqRef.current;
     try {
       const response = await activateRestDay({ session_id: sessionId, ...localDay() });
-      applyIfNewest(seq, () => response);
+      // Numbered on arrival: a reload started while this was in flight may have
+      // read the state from before it, so it must count as older.
+      applyIfNewest(++seqRef.current, () => response);
       return response;
     } catch (error) {
       // Already used this week: our copy was stale, so the button should update.

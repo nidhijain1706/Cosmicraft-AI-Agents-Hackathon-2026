@@ -127,10 +127,14 @@ describe("StreakWidget", () => {
     expect(text("streak-notice")).toBe("Rest well, see you tomorrow!");
     expect(byTestId("streak-notice")!.getAttribute("role")).toBe("status");
     expect(robot().dataset.eyes).toBe("sleepy");
-    const button = byTestId("streak-rest-day") as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    const button = byTestId("streak-rest-day")!;
+    expect(button.getAttribute("aria-disabled")).toBe("true");
     expect(button.textContent).toBe("Resting today");
     expect(text("streak-nudge")).toBe("Rest day today. Your streak is safe, so relax!");
+    // Keyboard focus stays on the button instead of falling to the page.
+    expect(document.activeElement).toBe(button);
+    await click("streak-rest-day");
+    expect(byTestId("streak-rest-confirm")).toBeNull();
   });
 
   it("moves focus to the safe choice, and back to the button on Not now or Escape", async () => {
@@ -152,8 +156,8 @@ describe("StreakWidget", () => {
 
   it("disables the rest day once this week's is used", async () => {
     await renderWidget(streakStatus({ rest_day_available_this_week: false, last_rest_date: "2026-12-17" }));
-    const button = byTestId("streak-rest-day") as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    const button = byTestId("streak-rest-day")!;
+    expect(button.getAttribute("aria-disabled")).toBe("true");
     expect(button.textContent).toBe("Rest day used this week");
   });
 
@@ -165,7 +169,7 @@ describe("StreakWidget", () => {
     await click("streak-rest-yes");
     expect(text("streak-notice")).toBe("You've already taken this week's rest day.");
     expect(byTestId("streak-notice")!.getAttribute("role")).toBe("alert");
-    expect((byTestId("streak-rest-day") as HTMLButtonElement).disabled).toBe(true);
+    expect(byTestId("streak-rest-day")!.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("shows an offline message with a working retry", async () => {
