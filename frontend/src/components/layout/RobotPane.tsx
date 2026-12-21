@@ -38,13 +38,16 @@ export function RobotPane({ className = "relative" }: { className?: string }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const rootRef = useRef<HTMLElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const status = dockStatus({ busy, speaking, eyes: pose.eyes });
 
   // Close the controls on Escape or a click outside the dock.
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
     };
     const onPointer = (event: PointerEvent) => {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
@@ -72,6 +75,7 @@ export function RobotPane({ className = "relative" }: { className?: string }) {
       </div>
 
       <button
+        ref={buttonRef}
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
@@ -105,7 +109,7 @@ export function RobotPane({ className = "relative" }: { className?: string }) {
         <p
           data-testid="preview-pill"
           role="status"
-          className="absolute -top-3 left-1/2 -translate-x-1/2 -translate-y-full rounded-full bg-tb-mint px-3 py-1 text-[13px] font-semibold whitespace-nowrap text-tb-ink"
+          className="absolute -top-3 right-0 -translate-y-full rounded-full lg:right-auto lg:left-1/2 lg:-translate-x-1/2 bg-tb-mint px-3 py-1 text-[13px] font-semibold whitespace-nowrap text-tb-ink"
         >
           Previewing, not bought yet
         </p>

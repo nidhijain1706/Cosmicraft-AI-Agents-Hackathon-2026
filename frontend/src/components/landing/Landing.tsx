@@ -104,7 +104,11 @@ function Scene({
       id={id}
       aria-labelledby={`scene-${id}-title`}
       data-scene={id}
-      className={`relative flex flex-col overflow-hidden md:h-dvh md:min-h-[640px] md:max-h-[1000px] ${className}`}
+      className={`relative flex flex-col overflow-hidden md:h-dvh md:min-h-[640px] ${
+        // The last scene may be as tall as the window, so it can scroll to the
+        // top in tall windows; the 3D camera frames each scene from there.
+        id === "wardrobe" ? "md:max-h-none" : "md:max-h-[1000px]"
+      } ${className}`}
     >
       <div
         data-scene-still

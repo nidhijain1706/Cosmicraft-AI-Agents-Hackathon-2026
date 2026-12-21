@@ -179,7 +179,11 @@ export function FocusTimer({
   const active = timerActive && mode === "focus";
 
   // Prefill from Today (adjusting state during render, once per nonce).
-  if (initialTopic && initialTopic.nonce !== appliedPrefill && !timerActive) {
+  // A request that arrives mid-sprint is dropped, not saved for later: it
+  // would otherwise overwrite the topic once the sprint ends.
+  if (initialTopic && initialTopic.nonce !== appliedPrefill && timerActive) {
+    setAppliedPrefill(initialTopic.nonce);
+  } else if (initialTopic && initialTopic.nonce !== appliedPrefill) {
     setAppliedPrefill(initialTopic.nonce);
     setTopic(initialTopic.text.slice(0, FOCUS_TOPIC_MAX_LENGTH));
     if (mode === "focus") {
@@ -604,7 +608,8 @@ export function FocusTimer({
           data-testid="focus-reset"
           className={`${BUTTON} ${SECONDARY} ${FOCUS_RING}`}
         >
-          {timerActive && mode === "focus" ? "End sprint" : "Reset"}
+          {/* It cancels: no coins, and the sprint isn't saved. */}
+          {timerActive && mode === "focus" ? "Cancel sprint" : "Reset"}
         </button>
         {startBlocked && (
           <span id={blockedId} className="text-[15px] text-tb-muted">

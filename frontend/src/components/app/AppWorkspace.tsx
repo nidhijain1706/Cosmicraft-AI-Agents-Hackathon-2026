@@ -59,14 +59,30 @@ function useAppMemories(): { facts: MemoryFact[] | null; map: MemoryMap } {
 }
 
 let cachedToday: Date | null = null;
-const noSubscribe = () => () => {};
+const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+/** Re-reads the date when the tab comes back and once a minute, so a tab left open overnight moves on. */
+function subscribeToday(onChange: () => void) {
+  const check = () => {
+    const now = new Date();
+    if (cachedToday && !sameDay(cachedToday, now)) {
+      cachedToday = now;
+      onChange();
+    }
+  };
+  document.addEventListener("visibilitychange", check);
+  const timer = window.setInterval(check, 60_000);
+  return () => {
+    document.removeEventListener("visibilitychange", check);
+    window.clearInterval(timer);
+  };
+}
 /**
  * Today's date, read in the browser only: the prerendered shell has no date
  * (cacheComponents would otherwise freeze the build day into the page).
  */
 function useClientToday(): Date | null {
   return useSyncExternalStore(
-    noSubscribe,
+    subscribeToday,
     () => (cachedToday ??= new Date()),
     () => null,
   );
@@ -80,11 +96,14 @@ export interface AppWorkspaceProps {
 }
 
 export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
-  const { clearPreview, refreshStoreState, previewItem } = useRevaStore();
+  const { clearPreview, refreshStoreState, previewItem, previewItems } = useRevaStore();
   const { refreshStreaks } = useRevaStreaks();
   const { sendMessage, setStudyMode, busy } = useRevaSession();
   const memories = useAppMemories();
-  const navRefs = useRef(new Map<AppViewId, HTMLAnchorElement>());
+  const navRefs = useRef(new Map<AppViewId, Set<HTMLAnchorElement>>());
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  /** Where focus goes once the page we asked for is showing. */
+  const pendingFocus = useRef<{ view: AppViewId; find?: () => HTMLElement | null; scroll?: boolean } | null>(null);
   const [focusPrefill, setFocusPrefill] = useState<{ text: string; nonce: number } | null>(null);
   const clientToday = useClientToday();
   const now = today ?? clientToday;
@@ -97,31 +116,64 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
     previous.current = active;
     if (from === "store") clearPreview();
     if (active === "store") void refreshStoreState();
-    if (active === "focus") void refreshStreaks();
+    // Today shows the day's minutes and streak too, so it refreshes them.
+    if (active === "focus" || active === "today") void refreshStreaks();
   }, [active, clearPreview, refreshStoreState, refreshStreaks]);
 
-  // For panels: the control that asked is about to be hidden, so focus moves
-  // to the page's nav link instead of falling back to <body>.
-  const openTab = useCallback(
-    (id: WorkspaceTabId) => {
-      onNavigate(id);
-      navRefs.current.get(id)?.focus();
+  // A new day: yesterday's minutes and streak no longer apply.
+  const dayKey = clientToday?.toDateString() ?? null;
+  const seenDay = useRef(dayKey);
+  useEffect(() => {
+    if (seenDay.current === dayKey) return;
+    const first = seenDay.current === null;
+    seenDay.current = dayKey;
+    if (!first) void refreshStreaks();
+  }, [dayKey, refreshStreaks]);
+
+  // The page is visible now (this runs after `hidden` comes off), so focus
+  // can land. The URL only changes after navigation commits, which is why
+  // this waits for `active` rather than focusing straight after a push.
+  useEffect(() => {
+    const pending = pendingFocus.current;
+    if (!pending || pending.view !== active) return;
+    pendingFocus.current = null;
+    const target = pending.find?.() ?? visibleNavLink(navRefs.current.get(active)) ?? headingRef.current;
+    if (pending.scroll) target?.scrollIntoView?.({ block: "center" });
+    target?.focus();
+  }, [active]);
+
+  /** Go to `view` and move focus there (a control on this page is about to be hidden). */
+  const goAndFocus = useCallback(
+    (view: AppViewId, find?: () => HTMLElement | null, scroll?: boolean) => {
+      pendingFocus.current = { view, find, scroll };
+      if (view === active) {
+        pendingFocus.current = null;
+        const target = find?.() ?? visibleNavLink(navRefs.current.get(view)) ?? headingRef.current;
+        if (scroll) target?.scrollIntoView?.({ block: "center" });
+        target?.focus();
+        return;
+      }
+      onNavigate(view);
     },
-    [onNavigate],
+    [active, onNavigate],
   );
 
+  // For panels: the control that asked is about to be hidden, so focus moves
+  // to the page's nav link (or its heading) instead of falling back to <body>.
+  const openTab = useCallback((id: WorkspaceTabId) => goAndFocus(id), [goAndFocus]);
+
+  // A page has a rail link and a phone link; unmounted ones are skipped by isConnected.
   const registerNav = useCallback((id: AppViewId, node: HTMLAnchorElement | null) => {
-    if (node) navRefs.current.set(id, node);
-    else navRefs.current.delete(id);
+    if (!node) return;
+    const set = navRefs.current.get(id) ?? new Set<HTMLAnchorElement>();
+    set.add(node);
+    navRefs.current.set(id, set);
   }, []);
 
   const todayActions: TodayActions = {
     startSprint(topic) {
       setFocusPrefill((prev) => ({ text: topic, nonce: (prev?.nonce ?? 0) + 1 }));
-      onNavigate("focus");
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLButtonElement>('[data-testid="focus-start"]')?.focus(),
-      );
+      goAndFocus("focus", () => document.querySelector<HTMLButtonElement>('[data-testid="focus-start"]'));
     },
     askAbout(topic) {
       setStudyMode(true);
@@ -129,16 +181,12 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
       if (busy === null) void sendMessage(`Can you help me understand ${topic}?`, { studyMode: true });
     },
     playSimon() {
-      onNavigate("focus");
-      requestAnimationFrame(() => {
-        const start = document.querySelector<HTMLButtonElement>('[data-testid="simon-start"]');
-        start?.scrollIntoView?.({ block: "center" });
-        start?.focus();
-      });
+      goAndFocus("focus", () => document.querySelector<HTMLButtonElement>('[data-testid="simon-start"]'), true);
     },
     tryOn(itemId) {
       onNavigate("store");
-      previewItem(itemId);
+      // previewItem toggles; a second tap must not take the item off again.
+      if (!Object.values(previewItems).includes(itemId)) previewItem(itemId);
     },
   };
 
@@ -159,6 +207,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
         <main className="flex min-h-0 flex-col bg-white px-5 pt-6 pb-40 sm:px-8 lg:rounded-[30px] lg:px-12 lg:pt-10 lg:pb-10">
           <TopBar
             title={view.title}
+            headingRef={headingRef}
             subtitle={active === "today" ? (now ? longDate(now) : undefined) : (subtitleFor(active, memories.map) ?? undefined)}
             initial={initial}
           />
@@ -185,6 +234,16 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
       </div>
     </WorkspaceNavContext.Provider>
   );
+}
+
+/** The first of a page's nav links that is on screen (desktop rail or phone tab bar). */
+function visibleNavLink(links: Set<HTMLAnchorElement> | undefined): HTMLAnchorElement | null {
+  for (const link of links ?? []) {
+    if (!link.isConnected) continue;
+    // checkVisibility is false under display:none (the rail on phones, the closed More menu).
+    if (typeof link.checkVisibility !== "function" || link.checkVisibility()) return link;
+  }
+  return null;
 }
 
 function subtitleFor(view: AppViewId, memories: MemoryMap): string | null {
@@ -250,6 +309,25 @@ function AppNav({
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const moreId = useId();
+  const moreRef = useRef<HTMLLIElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setMoreOpen(false);
+      moreButtonRef.current?.focus();
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) setMoreOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [moreOpen]);
   const follow = (id: AppViewId) => (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
@@ -310,6 +388,7 @@ function AppNav({
             return (
               <li key={id}>
                 <a
+                  ref={(node) => registerNav(id, node)}
                   href={view.href}
                   aria-current={current ? "page" : undefined}
                   onClick={follow(id)}
@@ -323,8 +402,9 @@ function AppNav({
               </li>
             );
           })}
-          <li className="relative">
+          <li ref={moreRef} className="relative">
             <button
+              ref={moreButtonRef}
               type="button"
               aria-expanded={moreOpen}
               aria-controls={moreId}
@@ -346,6 +426,7 @@ function AppNav({
                 return (
                   <li key={id}>
                     <a
+                      ref={(node) => registerNav(id, node)}
                       href={view.href}
                       aria-current={id === active ? "page" : undefined}
                       onClick={follow(id)}
@@ -369,11 +450,21 @@ function AppNav({
 // Top bar
 // ---------------------------------------------------------------------------
 
-function TopBar({ title, subtitle, initial }: { title: string; subtitle?: string; initial: string }) {
+function TopBar({
+  title,
+  subtitle,
+  initial,
+  headingRef,
+}: {
+  title: string;
+  subtitle?: string;
+  initial: string;
+  headingRef?: React.Ref<HTMLHeadingElement>;
+}) {
   return (
     <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
       <div className="flex min-w-fit flex-1 items-baseline gap-x-5 gap-y-1 max-sm:flex-col">
-        <h1 className="font-display text-[36px] leading-[0.95] font-normal tracking-[-0.045em] [font-variation-settings:'opsz'_96] sm:text-[46px]">
+        <h1 ref={headingRef} tabIndex={-1} className="font-display outline-none text-[36px] leading-[0.95] font-normal tracking-[-0.045em] [font-variation-settings:'opsz'_96] sm:text-[46px]">
           {title}
         </h1>
         {subtitle && <p className="truncate text-[17px] text-tb-muted">{subtitle}</p>}
@@ -398,13 +489,17 @@ function StreakChip() {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const days = streak ? (streak.streak_broken ? 0 : streak.current_streak) : null;
 
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       // The rest-day confirm handles its own Escape first.
-      if (event.key === "Escape" && !event.defaultPrevented) setOpen(false);
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
     };
     const onPointer = (event: PointerEvent) => {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
@@ -420,6 +515,7 @@ function StreakChip() {
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
@@ -437,8 +533,14 @@ function StreakChip() {
         hidden={!open}
         className="absolute top-[calc(100%+10px)] right-0 z-30 flex w-[min(440px,calc(100vw-32px))] flex-col gap-3 rounded-[24px] bg-white p-4 shadow-[0_0_0_1px_var(--tb-cloud-floor)]"
       >
-        <StreakPill />
-        <StreakWidget />
+        {/* Mounted only while open: the Focus page has the same widget, and
+            two copies would duplicate its test ids and announcements. */}
+        {open && (
+          <>
+            <StreakPill />
+            <StreakWidget />
+          </>
+        )}
       </div>
     </div>
   );

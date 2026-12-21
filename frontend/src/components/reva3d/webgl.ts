@@ -15,6 +15,8 @@ export function canUseWebGL(): boolean {
       (canvas.getContext("webgl2") as WebGL2RenderingContext | null) ??
       (canvas.getContext("webgl") as WebGLRenderingContext | null);
     cached = Boolean(gl);
+    // Hand the probe's context back now: browsers cap live WebGL contexts.
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
   } catch {
     cached = false;
   }

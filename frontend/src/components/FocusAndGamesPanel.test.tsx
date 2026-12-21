@@ -210,7 +210,10 @@ describe("Focus Mode timer", () => {
     await click("focus-start");
     await advance(10_000);
 
+    // It cancels (no coins, not saved), so it must not read like finishing.
+    expect(byTestId("focus-reset").textContent).toBe("Cancel sprint");
     await click("focus-reset");
+    expect(byTestId("focus-reset").textContent).toBe("Reset");
     expect(completeFocus).toHaveBeenCalledWith({ session_id: "student_default", focus_id: "foc_1", completed: false });
     expect(clock()).toBe("05:00");
     expect(expression()).toBe("neutral");
@@ -322,6 +325,9 @@ describe("Simon Says", () => {
     await advance(SIMON_LEAD_IN_MS);
     expect(byTestId("simon-pad-excited").dataset.lit).toBe("true");
     expect(expression()).toBe("excited");
+    // The pad's colour matches the name it is announced with.
+    expect(byTestId("simon-pad-excited").className).toContain("bg-tb-sunflower ");
+    expect(byTestId("simon-pad-wink").className).toContain("bg-[#fde4f0]");
     expect(tone).toHaveBeenCalledWith(493.88, SIMON_FLASH_MS - 50);
 
     await advance(SIMON_FLASH_MS);
