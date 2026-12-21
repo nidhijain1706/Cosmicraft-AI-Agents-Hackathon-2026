@@ -613,6 +613,7 @@ def _build_streak_context_snapshot(status: Any) -> dict[str, Any] | None:
         "today_minutes": today_minutes,
         "daily_goal_minutes": daily_goal_minutes,
         "freezes_available": freezes_available,
+        "streak_broken": streak_broken,
         "next_milestone": next_milestone_dict,
     }
 
@@ -773,6 +774,7 @@ class RevaService:
         streaks_repo: StreaksRepositoryProtocol | None = None,
         orchestrator: Any | None = None,
         llm_timeout_sec: float = 30.0,
+        reaction_timeout_sec: float = 6.0,
     ) -> None:
         self._repo = memory_repo or get_default_memory_repo()
         repo_db_path = getattr(self._repo, "db_path", None)
@@ -793,18 +795,26 @@ class RevaService:
             orchestrator if orchestrator is not None else _load_default_orchestrator()
         )
         self._llm_timeout_sec = llm_timeout_sec
+        self._reaction_timeout_sec = reaction_timeout_sec
 
-    async def _invoke_callable(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    async def _invoke_callable(
+        self,
+        fn: Callable[..., Any],
+        *args: Any,
+        timeout_sec: float | None = None,
+        **kwargs: Any,
+    ) -> Any:
         """Execute a sync or async orchestrator callable with timeout protection."""
+        effective_timeout = self._llm_timeout_sec if timeout_sec is None else timeout_sec
         if inspect.iscoroutinefunction(fn):
-            return await asyncio.wait_for(fn(*args, **kwargs), timeout=self._llm_timeout_sec)
+            return await asyncio.wait_for(fn(*args, **kwargs), timeout=effective_timeout)
 
         result = await asyncio.wait_for(
             asyncio.to_thread(fn, *args, **kwargs),
-            timeout=self._llm_timeout_sec,
+            timeout=effective_timeout,
         )
         if inspect.isawaitable(result):
-            return await asyncio.wait_for(result, timeout=self._llm_timeout_sec)
+            return await asyncio.wait_for(result, timeout=effective_timeout)
         return result
 
     def _should_short_circuit_fallback(self) -> str | None:
@@ -824,6 +834,7 @@ class RevaService:
         personality_state: PersonalityState,
         fallback_fn_name: str | None = None,
         kwargs: dict[str, Any] | None = None,
+        timeout_sec: float | None = None,
     ) -> _NormalizedOrchestratorResult:
         """Invoke an orchestrator entrypoint or return SAFE_FALLBACK_BEHAVIOR on failure."""
         short_circuit_reason = self._should_short_circuit_fallback()
@@ -847,7 +858,9 @@ class RevaService:
         supported_kwargs = _filter_supported_kwargs(target_fn, kwargs)
         started = time.perf_counter()
         try:
-            raw_result = await self._invoke_callable(target_fn, *args, **supported_kwargs)
+            raw_result = await self._invoke_callable(
+                target_fn, *args, timeout_sec=timeout_sec, **supported_kwargs
+            )
             return self._normalize_result(raw_result, fallback_dialogue=fallback_dialogue)
         except Exception as exc:
             elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -1520,6 +1533,7 @@ class RevaService:
             args=(event, [m.model_dump() for m in memories], personality.model_dump()),
             fallback_dialogue=fallback_dialogue,
             personality_state=personality,
+            timeout_sec=min(self._reaction_timeout_sec, self._llm_timeout_sec),
         )
         return ReactionPayload(
             dialogue=normalized.dialogue,
@@ -1549,6 +1563,7 @@ class RevaService:
             args=(event, [m.model_dump() for m in memories], personality.model_dump()),
             fallback_dialogue=fallback_dialogue,
             personality_state=personality,
+            timeout_sec=min(self._reaction_timeout_sec, self._llm_timeout_sec),
         )
         return ReactionPayload(
             dialogue=normalized.dialogue,
@@ -1627,8 +1642,14 @@ def _build_proactive_fallback_dialogue(
         days = int(streak_context.get("current_streak") or 0)
         today_m = int(streak_context.get("today_minutes") or 0)
         goal_m = int(streak_context.get("daily_goal_minutes") or 60)
+        streak_broken = bool(streak_context.get("streak_broken"))
         if days > 0:
             ambient_hints.append(f"Day {days} streak ({today_m} of {goal_m}m today)")
+        elif streak_broken and today_m < goal_m:
+            ambient_hints.append(
+                f"streak paused — finish {goal_m - today_m}m today to restart with a "
+                "+15 comeback bonus"
+            )
         elif today_m > 0:
             ambient_hints.append(f"{today_m} of {goal_m} minutes today")
     if store_context:

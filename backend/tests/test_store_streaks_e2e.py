@@ -638,6 +638,7 @@ def test_reva_service_forwards_economy_context_and_isolates_in_memory_repo(
                 assert captured["streak_context"]["current_streak"] == 1
                 assert captured["streak_context"]["longest_streak"] == 1
                 assert captured["streak_context"]["daily_goal_minutes"] == 60
+                assert captured["streak_context"]["streak_broken"] is False
     finally:
         app.dependency_overrides.clear()
 
@@ -656,9 +657,109 @@ def test_reva_service_forwards_economy_context_and_isolates_in_memory_repo(
         app.dependency_overrides.clear()
 
 
+def test_reaction_timeout_and_broken_streak_context(e2e_db_path: Path) -> None:
+    import asyncio
+
+    # 1. Slow reaction orchestrator falls back using reaction_timeout_sec (not llm_timeout_sec).
+    class SlowReactionOrchestrator:
+        async def run_store_reaction(
+            self,
+            _event: dict[str, Any],
+            _memories: list[dict[str, Any]],
+            _personality_state: dict[str, Any],
+        ) -> dict[str, Any]:
+            await asyncio.sleep(2.0)
+            return _sample_ok_result("too late")
+
+        async def run_streak_reaction(
+            self,
+            _event: dict[str, Any],
+            _memories: list[dict[str, Any]],
+            _personality_state: dict[str, Any],
+        ) -> dict[str, Any]:
+            await asyncio.sleep(2.0)
+            return _sample_ok_result("too late")
+
+    service = RevaService(
+        memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=True),
+        orchestrator=SlowReactionOrchestrator(),
+        llm_timeout_sec=30.0,
+        reaction_timeout_sec=0.05,
+    )
+    app.dependency_overrides[get_reva_service] = lambda: service
+    try:
+        with TestClient(app) as slow_client:
+            react_res = slow_client.post(
+                "/v1/store/react",
+                json={
+                    "session_id": "timeout_user",
+                    "kind": "too_expensive_nudge",
+                    "item_id": "helm_star",
+                },
+            )
+            assert react_res.status_code == 200
+            _assert_valid_reaction(react_res.json(), expected_status="fallback")
+
+            streak_reaction = asyncio.run(
+                service.generate_streak_reaction(
+                    session_id="timeout_user",
+                    reward_summary={
+                        "coins_earned": 20,
+                        "today_minutes": 25,
+                        "daily_goal_minutes": 60,
+                        "streak": 0,
+                    },
+                )
+            )
+            _assert_valid_reaction(streak_reaction.model_dump(), expected_status="fallback")
+    finally:
+        app.dependency_overrides.clear()
+
+    # 2. Broken streak exposes streak_broken=True to orchestrator and fallback greeting.
+    sid = "broken_streak_user"
+    three_days_ago = (datetime.now(UTC).date() - timedelta(days=3)).isoformat()
+    with TestClient(app) as seed_client:
+        _run_active_sprint(
+            seed_client,
+            e2e_db_path,
+            session_id=sid,
+            minutes=60,
+            local_date=three_days_ago,
+        )
+
+    spy = SpyContextOrchestrator()
+    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+        memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=False),
+        orchestrator=spy,
+    )
+    try:
+        with TestClient(app) as spy_client:
+            assert spy_client.get("/v1/proactive", params={"session_id": sid}).status_code == 200
+            assert spy.proactive_kwargs[0]["streak_context"]["streak_broken"] is True
+            assert spy.proactive_kwargs[0]["streak_context"]["current_streak"] == 0
+    finally:
+        app.dependency_overrides.clear()
+
+    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+        memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=False),
+        orchestrator=None,
+    )
+    try:
+        with TestClient(app) as fb_client:
+            proactive = fb_client.get("/v1/proactive", params={"session_id": sid})
+            assert proactive.status_code == 200
+            assert "+15 comeback bonus" in proactive.json()["dialogue"]
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_env_example_and_docker_compose_stay_in_sync() -> None:
     env_example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
     compose = (REPO_ROOT / "infra" / "docker-compose.yml").read_text(encoding="utf-8")
+    active_compose_lines = [
+        line.strip() for line in compose.splitlines() if not line.lstrip().startswith("#")
+    ]
+    assert "path: ../.env" in compose
     for var_name in (
         "REVA_DAILY_GOAL_MINUTES",
         "REVA_COINS_PER_25M",
@@ -666,4 +767,9 @@ def test_env_example_and_docker_compose_stay_in_sync() -> None:
         "REVA_MAX_LOCAL_DATE_SKEW_DAYS",
     ):
         assert f"{var_name}=" in env_example
-        assert f"{var_name}:" in compose
+        assert var_name in compose
+        # Never list economy vars as bare keys in `environment:` (would override env_file with null)
+        assert not any(
+            line == f"{var_name}:" or line.startswith(f"{var_name}: ")
+            for line in active_compose_lines
+        ), f"{var_name} must come from ../.env env_file, not an environment: override"
