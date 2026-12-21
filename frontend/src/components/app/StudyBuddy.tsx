@@ -94,7 +94,7 @@ export function StudyBuddy({ className = "" }: { className?: string }) {
   const titleId = useId();
   const controlsId = useId();
   const tabsId = useId();
-  const status = dockStatus({ busy, speaking, eyes: pose.eyes });
+  const status = dockStatus({ busy, speaking, aloud: speech.speaking, eyes: pose.eyes });
 
   // Wave when a reply finishes, nod when the student sends something. Only
   // messages that arrive after mount count, so opening the page is quiet.
