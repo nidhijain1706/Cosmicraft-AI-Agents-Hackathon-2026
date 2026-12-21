@@ -5,7 +5,7 @@
  * top bar and the current page, and the REVA dock.
  *
  * Every page stays mounted and only the current one is shown, so a running
- * focus timer, a half-typed chat or a Studio result survives navigation (as
+ * focus timer, a half-typed chat or a chosen outfit survives navigation (as
  * the old workspace tabs did). The Wardrobe keeps the old Store rules:
  * leaving it takes a free try-on back off, and arriving reloads the wallet.
  * Arriving on Focus reloads the streak, in case a new day started.
@@ -32,7 +32,6 @@ import { MemoryDashboard } from "@/components/MemoryDashboard";
 import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
 import { StorePanel } from "@/components/StorePanel";
 import { StreakPill, StreakWidget } from "@/components/StreakWidget";
-import { StudioPanel } from "@/components/StudioPanel";
 import { APP_VIEWS, DOT_CLASS, type AppViewId, type WorkspaceTabId } from "@/components/app/appViews";
 import { TodayPage, type TodayActions } from "@/components/app/TodayPage";
 import { longDate, memoryMap, type MemoryMap } from "@/components/app/todayData";
@@ -254,7 +253,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
 function visibleNavLink(links: Set<HTMLAnchorElement> | undefined): HTMLAnchorElement | null {
   for (const link of links ?? []) {
     if (!link.isConnected) continue;
-    // checkVisibility is false under display:none (the rail on phones, the closed More menu).
+    // checkVisibility is false under display:none (the rail on phones, the tab bar on desktop).
     if (typeof link.checkVisibility !== "function" || link.checkVisibility()) return link;
   }
   return null;
@@ -289,8 +288,6 @@ function ViewContent({
           <ChatPanel />
         </div>
       );
-    case "studio":
-      return <StudioPanel />;
     case "focus":
       return <FocusAndGamesPanel initialTopic={focusPrefill} />;
     case "memory":
@@ -360,36 +357,12 @@ function AppNav({
   collapsed: boolean;
   onToggleCollapsed: () => void;
 }) {
-  const [moreOpen, setMoreOpen] = useState(false);
   const railListId = useId();
-  const moreId = useId();
-  const moreRef = useRef<HTMLLIElement>(null);
-  const moreButtonRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setMoreOpen(false);
-      moreButtonRef.current?.focus();
-    };
-    const onPointer = (event: PointerEvent) => {
-      if (moreRef.current && !moreRef.current.contains(event.target as Node)) setMoreOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onPointer);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onPointer);
-    };
-  }, [moreOpen]);
   const follow = (id: AppViewId) => (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
-    setMoreOpen(false);
     onNavigate(id);
   };
-  const mobileMain: AppViewId[] = ["today", "chat", "focus", "store"];
-  const moreActive = !mobileMain.includes(active);
 
   return (
     <>
@@ -457,14 +430,14 @@ function AppNav({
         </ul>
       </nav>
 
-      {/* Phones: bottom tab bar with a More menu for Studio and Memory. */}
+      {/* Phones: a bottom tab bar with every page. */}
       <nav
         aria-label="REVA pages"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-tb-cloud-floor bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <ul className="grid grid-cols-5">
-          {mobileMain.map((id) => {
-            const view = APP_VIEWS.find((v) => v.id === id)!;
+          {APP_VIEWS.map((view) => {
+            const id = view.id;
             const current = id === active;
             return (
               <li key={id}>
@@ -483,44 +456,6 @@ function AppNav({
               </li>
             );
           })}
-          <li ref={moreRef} className="relative">
-            <button
-              ref={moreButtonRef}
-              type="button"
-              aria-expanded={moreOpen}
-              aria-controls={moreId}
-              onClick={() => setMoreOpen((v) => !v)}
-              className={`flex w-full flex-col items-center gap-1.5 py-3 text-[13px] ${FOCUS_RING} ${
-                moreActive ? "font-medium text-tb-ink" : "text-tb-muted"
-              }`}
-            >
-              <span aria-hidden className={`h-2.5 rounded-full ${moreActive ? "w-6 bg-tb-ink" : "w-2.5 " + DOT_CLASS["ink-ring"]}`} />
-              More
-            </button>
-            <ul
-              id={moreId}
-              hidden={!moreOpen}
-              className="absolute right-2 bottom-[calc(100%+8px)] w-44 rounded-[20px] bg-white p-2 shadow-[0_0_0_1px_var(--tb-cloud-floor)]"
-            >
-              {(["studio", "memory"] as const).map((id) => {
-                const view = APP_VIEWS.find((v) => v.id === id)!;
-                return (
-                  <li key={id}>
-                    <a
-                      ref={(node) => registerNav(id, node)}
-                      href={view.href}
-                      aria-current={id === active ? "page" : undefined}
-                      onClick={follow(id)}
-                      className={`flex items-center gap-3 rounded-full px-3 py-2.5 text-[16px] ${FOCUS_RING}`}
-                    >
-                      <span aria-hidden className={`size-2.5 rounded-full ${DOT_CLASS[view.dot]}`} />
-                      {view.label}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </li>
         </ul>
       </nav>
     </>

@@ -4,7 +4,6 @@
  * themes in globals.css pick up:
  *   landing (.theme-desk):  Gabarito display, Figtree UI
  *   app (.theme-toybox):    Bricolage Grotesque display, Instrument Sans UI
- *   BehaviorJSON only:      JetBrains Mono
  */
 
 import {
@@ -12,7 +11,6 @@ import {
   Figtree,
   Gabarito,
   Instrument_Sans,
-  JetBrains_Mono,
 } from "next/font/google";
 
 export const gabarito = Gabarito({
@@ -44,15 +42,6 @@ export const instrumentSans = Instrument_Sans({
   display: "swap",
 });
 
-export const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400"],
-  variable: "--font-jetbrains",
-  display: "swap",
-  // Only the Studio JSON block uses it, so don't preload it on every page.
-  preload: false,
-});
-
-export const fontVariables = [gabarito, figtree, bricolage, instrumentSans, jetbrainsMono]
+export const fontVariables = [gabarito, figtree, bricolage, instrumentSans]
   .map((font) => font.variable)
   .join(" ");

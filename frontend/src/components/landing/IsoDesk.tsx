@@ -5,7 +5,7 @@
  * JavaScript; the 3D canvas replaces it when it can run.
  *
  * `scene` picks the camera (an SVG viewBox) and the scene's details: the
- * notebook's facts, the timer reading, the Studio verdict, the open drawer.
+ * notebook's facts, the timer reading, the open drawer.
  */
 
 import type { ReactNode } from "react";
@@ -148,7 +148,7 @@ function Notebook({ facts }: { facts: boolean }) {
   );
 }
 
-function MonitorScreen({ trace }: { trace: boolean }) {
+function MonitorScreen() {
   // The screen is the monitor's lower-left face (y = 0.9), inset from the bezel.
   const y = 0.9;
   const face = (x0: number, x1: number, z0: number, z1: number) =>
@@ -156,53 +156,13 @@ function MonitorScreen({ trace }: { trace: boolean }) {
   const bar = (x0: number, x1: number, z: number, color: string) => (
     <polyline points={`${pt(x0, y, z)} ${pt(x1, y, z)}`} stroke={color} strokeWidth={0.12} strokeLinecap="round" />
   );
-  const dot = (x: number, z: number, color: string) => {
-    const [cx, cy] = project(x, y, z);
-    return <ellipse cx={cx} cy={cy} rx={0.09} ry={0.12} fill={color} />;
-  };
-  const tag = (x0: number, z: number, text: string, fill: string, ink: string) => (
-    <g>
-      <polygon points={face(x0, x0 + 0.62, z - 0.08, z + 0.17)} fill={fill} />
-      <LeftFaceText x={x0 + 0.07} y={y} z={z} size={0.15} weight={600} fill={ink}>
-        {text}
-      </LeftFaceText>
-    </g>
-  );
-  const rows: Array<[string, string, string, string, string, string]> = [
-    ["Author", "Draft 1: lights strobe every 120 ms", "draft", T.blue, "#e5ebff", T.blueLip],
-    ["Tester", "Flash under 250 ms. Not safe.", "rejected", T.pink, "#ffe4e9", "#b4234a"],
-    ["Author", "Draft 2: pulses every 400 ms", "draft", T.blue, "#e5ebff", T.blueLip],
-    ["Tester", "Every flash is 250 ms or longer", "passed", T.pink, T.ink, "#ffffff"],
-  ];
   return (
     <g>
       <polygon points={face(10.85, 15.55, 1.4, 4.8)} fill={T.top} />
-      {trace ? (
-        <g>
-          <LeftFaceText x={11.05} y={y} z={4.4} size={0.3} weight={600}>&quot;disco strobe party&quot;</LeftFaceText>
-          {rows.map(([who, what, verdict, color, tagFill, tagInk], i) => {
-            const z = 3.85 - i * 0.48;
-            return (
-              <g key={i}>
-                {dot(11.15, z + 0.07, color)}
-                <LeftFaceText x={11.35} y={y} z={z} size={0.17} weight={600}>{who}</LeftFaceText>
-                <LeftFaceText x={12.2} y={y} z={z} size={0.16} fill={T.pencil}>{what}</LeftFaceText>
-                {tag(14.75, z, verdict, tagFill, tagInk)}
-              </g>
-            );
-          })}
-          <polygon points={face(11.05, 12.95, 1.62, 1.95)} fill={T.blue} />
-          <LeftFaceText x={11.2} y={y} z={1.72} size={0.16} weight={600} fill="#ffffff">Export BehaviorJSON</LeftFaceText>
-          <LeftFaceText x={13.1} y={y} z={1.72} size={0.14} fill={T.pencil}>disco_strobe_party.v2</LeftFaceText>
-        </g>
-      ) : (
-        <g>
-          <LeftFaceText x={11.15} y={y} z={4.25} size={0.42}>Studio</LeftFaceText>
-          {bar(11.15, 13.4, 3.75, "#c8d6f5")}
-          {bar(11.15, 14.4, 3.35, T.pink)}
-          {bar(11.15, 12.9, 2.95, T.blue)}
-        </g>
-      )}
+      <LeftFaceText x={11.15} y={y} z={4.25} size={0.42}>Study</LeftFaceText>
+      {bar(11.15, 13.4, 3.75, "#c8d6f5")}
+      {bar(11.15, 14.4, 3.35, T.pink)}
+      {bar(11.15, 12.9, 2.95, T.blue)}
     </g>
   );
 }
@@ -293,7 +253,6 @@ const SCENE_LABELS: Record<SceneId, string> = {
   hero: "REVA on an isometric study desk with a notebook, a tomato timer, Simon Says pads, a streak calendar, a monitor and a drawer chest",
   memory: "Close-up of REVA's notebook: Aarav, studying Linear Algebra, exam Friday, weak spot Eigenvalues, Simon high score 5, likes hints first",
   focus: "The tomato timer, the streak calendar on 3 days and the four Simon Says pads, with 18:42 left on the clock and a note asking: did you finish Eigenvalues?",
-  studio: "The Studio monitor: for \"disco strobe party\" the Author's first draft strobes every 120 ms, the Tester rejects it, and the second draft, pulsing every 400 ms, passes",
   wardrobe: "REVA in a Scholar Beanie and glasses beside the open wardrobe drawer full of coins: 745 coins to spend",
 };
 
@@ -306,7 +265,7 @@ export function IsoDesk({ scene, variant = "desktop", className }: { scene: Scen
 
   const decorate: Partial<Record<string, ReactNode>> = {
     notebook: <Notebook facts={scene === "memory"} />,
-    monitor: <MonitorScreen trace={scene === "studio"} />,
+    monitor: <MonitorScreen />,
     calendar: <Calendar />,
     chest:
       scene === "wardrobe" ? (

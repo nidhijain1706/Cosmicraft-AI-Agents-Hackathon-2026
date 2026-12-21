@@ -399,7 +399,7 @@ describe("Simon Says", () => {
     await advance(SIMON_LEAD_IN_MS);
     expect(expression()).toBe("happy");
 
-    // e.g. a Studio result or chat reply arriving mid-game
+    // e.g. a Surprise Me or chat reply arriving mid-game
     await act(async () => probe.session!.playBehavior(EXPRESSION_TOUR_BEHAVIOR));
     expect(expression()).toBe("happy");
     await advance(SIMON_FLASH_MS);

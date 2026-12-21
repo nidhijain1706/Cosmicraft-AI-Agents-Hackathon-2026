@@ -41,8 +41,6 @@ import {
   type StoreUnequipResponse,
   type StreakStatusResponse,
   type ReactionPayload,
-  type StudioGenerateRequest,
-  type StudioGenerateResponse,
   type SurpriseRequest,
   type SurpriseResponse,
   type TurnsListResponse,
@@ -219,9 +217,6 @@ export const getHealth = (signal?: AbortSignal) => apiFetch<HealthResponse>("/he
 
 export const sendChat = (request: ChatRequest, signal?: AbortSignal) =>
   apiFetch<ChatTurnResponse>("/v1/chat", { method: "POST", body: request, signal });
-
-export const generateStudioBehavior = (request: StudioGenerateRequest, signal?: AbortSignal) =>
-  apiFetch<StudioGenerateResponse>("/v1/studio/generate", { method: "POST", body: request, signal });
 
 /**
  * `timeOfDay` is the client's local hint (`"morning"`, `"afternoon"`,

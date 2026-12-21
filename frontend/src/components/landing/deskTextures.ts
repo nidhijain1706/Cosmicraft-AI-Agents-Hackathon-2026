@@ -21,7 +21,6 @@ export interface TextRun {
   weight?: number;
   color?: string;
   italic?: boolean;
-  mono?: boolean;
 }
 
 export interface Shape {
@@ -47,20 +46,16 @@ export interface Drawing {
 }
 
 let displayFamily = "ui-sans-serif, system-ui, sans-serif";
-let monoFamily = "ui-monospace, monospace";
 
-/** Read the page's Gabarito and JetBrains Mono families (next/font gives them generated names). */
+/** Read the page's Gabarito family (next/font gives it a generated name). */
 export async function loadDeskFonts(root: HTMLElement): Promise<void> {
   const style = getComputedStyle(root);
   const display = style.getPropertyValue("--theme-display").trim();
-  const mono = style.getPropertyValue("--font-jetbrains").trim();
   if (display) displayFamily = display;
-  if (mono) monoFamily = `${mono}, ui-monospace, monospace`;
   try {
     await Promise.all([
       document.fonts.load(`500 48px ${displayFamily}`),
       document.fonts.load(`600 48px ${displayFamily}`),
-      document.fonts.load(`400 48px ${monoFamily}`),
     ]);
   } catch {
     // Fall back to system fonts; the text still reads.
@@ -99,8 +94,7 @@ function paint(canvas: HTMLCanvasElement, drawing: Drawing) {
   ctx.textBaseline = "alphabetic";
   for (const run of drawing.runs ?? []) {
     ctx.fillStyle = run.color ?? T.ink;
-    const family = run.mono ? monoFamily : displayFamily;
-    ctx.font = `${run.italic ? "italic " : ""}${run.weight ?? 500} ${run.size * PX}px ${family}`;
+    ctx.font = `${run.italic ? "italic " : ""}${run.weight ?? 500} ${run.size * PX}px ${displayFamily}`;
     ctx.fillText(run.text, run.x * PX, run.y * PX);
   }
 }
@@ -155,7 +149,7 @@ export const NOTEBOOK_FACTS: Drawing = {
   ],
 };
 
-/** The monitor's screen (4.7 x 3.4 units), at rest: "Studio" and three bars. */
+/** The monitor's screen (4.7 x 3.4 units): "Study" and three chat lines. */
 export const SCREEN_REST: Drawing = {
   w: 4.7,
   h: 3.4,
@@ -165,38 +159,7 @@ export const SCREEN_REST: Drawing = {
     { kind: "line", x: 0.3, x2: 3.55, y: 1.45, width: 0.12, color: T.pink },
     { kind: "line", x: 0.3, x2: 2.05, y: 1.85, width: 0.12, color: T.blue },
   ],
-  runs: [{ text: "Studio", x: 0.3, y: 0.7, size: 0.42 }],
-};
-
-const TRACE_ROWS: Array<[string, string, string, string, string, string]> = [
-  ["Author", "Draft 1: lights strobe every 120 ms", "draft", T.blue, "#e5ebff", T.blueLip],
-  ["Tester", "Flash under 250 ms. Not safe.", "rejected", T.pink, "#ffe4e9", "#b4234a"],
-  ["Author", "Draft 2: pulses every 400 ms", "draft", T.blue, "#e5ebff", T.blueLip],
-  ["Tester", "Every flash is 250 ms or longer", "passed", T.pink, T.ink, "#ffffff"],
-];
-
-/** The Studio trace: the Author drafts, the Tester rejects, the second draft passes. */
-export const SCREEN_TRACE: Drawing = {
-  w: 4.7,
-  h: 3.4,
-  background: T.top,
-  shapes: [
-    ...TRACE_ROWS.flatMap(([, , , dot, tagFill], i): Shape[] => [
-      { kind: "dot", x: 0.3, y: 0.88 + i * 0.48, r: 0.1, color: dot },
-      { kind: "rect", x: 3.9, y: 0.72 + i * 0.48, w: 0.66, h: 0.27, r: 0.08, color: tagFill },
-    ]),
-    { kind: "rect", x: 0.2, y: 2.85, w: 1.9, h: 0.34, r: 0.08, color: T.blue },
-  ],
-  runs: [
-    { text: "\u201cdisco strobe party\u201d", x: 0.2, y: 0.45, size: 0.3, weight: 600 },
-    ...TRACE_ROWS.flatMap(([who, what, verdict, , , tagInk], i): TextRun[] => [
-      { text: who, x: 0.5, y: 0.94 + i * 0.48, size: 0.17, weight: 600 },
-      { text: what, x: 1.35, y: 0.94 + i * 0.48, size: 0.16, color: T.pencil },
-      { text: verdict, x: 3.97, y: 0.92 + i * 0.48, size: 0.15, weight: 600, color: tagInk },
-    ]),
-    { text: "Export BehaviorJSON", x: 0.35, y: 3.08, size: 0.16, weight: 600, color: "#ffffff" },
-    { text: "disco_strobe_party.v2", x: 2.25, y: 3.08, size: 0.14, color: T.pencil, mono: true },
-  ],
+  runs: [{ text: "Study", x: 0.3, y: 0.7, size: 0.42 }],
 };
 
 /** The streak calendar's front (3 x 2.1 units). */

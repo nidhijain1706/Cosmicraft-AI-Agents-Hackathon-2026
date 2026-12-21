@@ -33,7 +33,6 @@ import {
   NOTEBOOK_FACTS,
   NOTEBOOK_LINES,
   SCREEN_REST,
-  SCREEN_TRACE,
   deskLabel,
   loadDeskFonts,
   makeTexture,
@@ -205,8 +204,7 @@ function buildWorld(): World {
   add(spine, unlessHidden("notebook"), { drop: "a" });
 
   const screenY = 0.9;
-  add(printed(SCREEN_REST, "front", 10.85, screenY, 4.8, repaints), (i) => (SCENES[i].id === "studio" ? 0 : unlessHidden("monitor")(i)), { drop: "a" });
-  add(printed(SCREEN_TRACE, "front", 10.85, screenY, 4.8, repaints), inScenes("studio"), { drop: "a" });
+  add(printed(SCREEN_REST, "front", 10.85, screenY, 4.8, repaints), unlessHidden("monitor"), { drop: "a" });
 
   const calendar = SOLIDS.find((s) => s.id === "calendar")!;
   add(printed(CALENDAR_FRONT, "front", calendar.x, calendar.y + calendar.d, calendar.h, repaints), unlessHidden("calendar"), { drop: "b" });

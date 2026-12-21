@@ -1,7 +1,7 @@
 /**
  * The Desk Diorama world: one isometric study desk whose objects are REVA's
  * features (notebook = Memory, tomato timer = Focus, Simon pads = break games,
- * calendar = streak, monitor = Studio, drawer chest = Wardrobe).
+ * calendar = streak, monitor = Study, drawer chest = Wardrobe).
  *
  * Coordinates are desk units: `x` runs to the lower right, `y` to the lower
  * left and `z` up. `project` turns them into flat iso screen units, used by
@@ -116,7 +116,7 @@ export const TOMATO_SPOT = { x: 4.9, y: 5.6 } as const;
 /** Where REVA stands, and the still each scene shows. */
 export const REVA_SPOT = { x: 9.5, y: 5.1 } as const;
 
-export type SceneId = "hero" | "memory" | "focus" | "studio" | "wardrobe";
+export type SceneId = "hero" | "memory" | "focus" | "wardrobe";
 
 export interface SceneCamera {
   /** Desk point the camera looks at. */
@@ -136,7 +136,7 @@ export interface SceneDef {
   reva: { src: string; x: number; y: number; height: number } | null;
   /** Things this scene leaves out (they fade out during the camera move). */
   hide: readonly string[];
-  /** Where the copy sits: the Studio scene puts it under the monitor. */
+  /** Where the copy sits: above the desk, or under it for close-ups high on the screen. */
   copy: "top" | "bottom";
 }
 
@@ -145,7 +145,7 @@ const MONITOR = ["monitor", "monitor-neck", "monitor-base"];
 
 /**
  * Scene order and cameras. Desktop zooms keep the ratios of the design's
- * per-scene `S` values (58, 150, 118, 200, 108), calibrated so the hero desk
+ * per-scene `S` values (58, 150, 118, 108), calibrated so the hero desk
  * spans the frame the way `landing-02-hero` does.
  */
 export const SCENES: readonly SceneDef[] = [
@@ -172,14 +172,6 @@ export const SCENES: readonly SceneDef[] = [
     reva: null,
     hide: ["chest", "drawer", ...MONITOR, "coins", "star", "pencil", "block"],
     copy: "top",
-  },
-  {
-    id: "studio",
-    camera: { at: [13.2, 0.7, 3.1], scale: 118, frame: [0.68, 0.42] },
-    mobile: { at: [13.2, 0.7, 3.1], scale: 52, frame: [0.5, 0.5] },
-    reva: null,
-    hide: ["notebook", "pencil", "calendar", ...PADS, "chest", "drawer", "note", "tomato", "coins", "star"],
-    copy: "bottom",
   },
   {
     id: "wardrobe",

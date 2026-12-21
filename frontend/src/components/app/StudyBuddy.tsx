@@ -5,7 +5,7 @@
  * way to drive it in one card.
  *
  * It shows the same robot state as the dock (`useRevaRobot`), so chat replies,
- * the greeting, Surprise Me and Studio previews all play here too. It waves
+ * the greeting and Surprise Me all play here too. It waves
  * when a reply lands and nods when the student sends a message.
  *
  * Controls, in three tabs plus a row that is always there:

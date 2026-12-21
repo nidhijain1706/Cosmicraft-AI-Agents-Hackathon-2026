@@ -44,7 +44,7 @@ export const HERO_TOUR: readonly TourStop[] = [
   { at: HOME, look: null, eyes: "wink", act: "nod", hold: 2.2 },
   { at: [6.9, 5.4], look: [4.9, 5.6], eyes: "focused", act: "nod", hold: 2.6 }, // tomato timer
   { at: HOME, look: null, eyes: "happy", act: null, hold: 1.2 },
-  { at: [11.0, 3.0], look: [13.0, 0.7], eyes: "thinking", act: null, hold: 2.6 }, // Studio monitor
+  { at: [11.0, 3.0], look: [13.0, 0.7], eyes: "thinking", act: null, hold: 2.6 }, // the Study monitor
   { at: HOME, look: null, eyes: "happy", act: "wave", hold: 2.6 },
 ];
 

@@ -6,7 +6,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "REVA · AI Desk Buddy",
   description:
-    "REVA is an expressive AI desk buddy for students, with a multi-agent behavior studio.",
+    "REVA is an expressive AI desk buddy for students, built from a team of AI agents.",
 };
 
 export const viewport: Viewport = {

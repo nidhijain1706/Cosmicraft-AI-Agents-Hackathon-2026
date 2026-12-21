@@ -106,7 +106,7 @@ Full request and response shapes: [docs/API_CONTRACTS.md §7–§9](./docs/API_C
 - Start fresh: `docker compose -f infra/docker-compose.yml down -v`, then
   `docker compose -f infra/docker-compose.yml up --build -d`. Wait until `ps` shows both services `healthy`.
 - For step 3's self-correction, use a real LLM: `LLM_PROVIDER` plus its API key in `.env`. The
-  offline mock LLM runs every agent too, but its first Studio draft always passes the Tester.
+  offline mock LLM runs every agent too, but its first draft always passes the Tester.
   Even a real LLM may write a safe first draft (the Author knows the rules), so rehearse step 3
   once and keep the backup line below ready.
 - Open http://localhost:3000 with the sound on. Click once anywhere so the browser allows audio.
@@ -115,11 +115,11 @@ Full request and response shapes: [docs/API_CONTRACTS.md §7–§9](./docs/API_C
 | :--- | :--- | :--- | :--- |
 | 0:00 | **1. Onboarding & Socratic Study Mode** | Chat: *"Hi, I'm Aarav and I'm studying Linear Algebra for Friday's exam"*. Toggle **Study Mode** on and ask: *"I'm stuck on eigenvalues. Explain step by step."* Click a quick-reply chip (**Try a practice problem** / **60s recall quiz** / **Explain simpler**). | First-visit greeting and live agent steps (`Memory → Personality → Author → Tester`); Study Mode shifts REVA into bite-sized tutoring ending with a check-in question, while extracting `weak_topic` (`eigenvalues`) cleanly to memory. |
 | 0:45 | **2. Focus → Check-In → Break → Round 2** | **Focus & Games** → enter topic (e.g., *Eigenvalues*) → select **15s Quick demo** → toggle **Ambient sound** → **Start**. When it finishes, answer **"Did you finish [topic]?"** with *Yes, nailed it!* (*Still working on it* → **Ask REVA for help** jumps to Chat in Study Mode; come back to **Focus & Games** afterwards). Click **Take a 5m break with REVA**, show **Play Simon Says** (keys `1`–`4`), then **Reset** to move on. | REVA holds `focused` eyes while brown-noise ambient focus sound plays cleanly (`Mute` stops it). Sprint Check-In persists milestones (`last_completed_goal`) or struggles (`weak_topic`). When a real 5-minute break ends, REVA asks *"Break's up — ready for round 2?"* and offers **Start next focus sprint**, so the break loop keeps students from doomscrolling. |
-| 1:35 | **3. Surprise Rotation & Studio Self-Correction** | Click **Surprise Me** 2–3 times across brain breaks. Then open **REVA Studio** → type *"disco strobe party: flash every 50ms!"* → **Generate**. | **Surprise Me** rotates cleanly across riddles, fun facts, and micro-stretches without repeating back-to-back. In Studio, Tester flags unsafe <250ms strobe drafts as **FAIL** and the Author retries until **PASS** (`Download .json` exports valid `BehaviorJSON`). |
+| 1:35 | **3. Surprise Rotation & Safety Self-Correction** | Click **Surprise Me** 2–3 times across brain breaks. Then in the **Study** chat type *"do a disco strobe party: flash every 50ms!"* → **Send**. | **Surprise Me** rotates cleanly across riddles, fun facts, and micro-stretches without repeating back-to-back. In the reply's agent steps, the Tester flags the unsafe <250ms strobe draft as **failed** and the Author retries until it **passes**, then REVA plays the safe version. |
 | 2:15 | **4. Reload Continuity & Proactive Quiz** | Reload the browser tab. | Previous turns hydrate automatically from `GET /v1/turns` above the **"Earlier conversation"** divider, while REVA greets Aarav proactively with a **60-second recall quiz** on `weak_topic` (`eigenvalues`) and a **Simon Says** rematch offer. |
 | 2:40 | **5. Memory Dashboard & Persistence** | **Memory Dashboard** tab. Edit or delete one memory; optionally run `docker compose -f infra/docker-compose.yml restart` and refresh (or click **Reset All**). | Everything REVA learned (`profile`, `subject`/`weak_topic`, `goal`, `focus_stat`, `game_result`), live mood meters, and SQLite durability across container restarts. |
 
-**If something goes wrong:** if the Tester passes the first Studio draft, say *"every draft goes
+**If something goes wrong:** if the Tester passes the first draft, say *"every draft goes
 through the Tester; this one was already safe"* and point at the PASS step. If the Tester never
 approves, REVA plays a pre-validated safe fallback (badge **Safe fallback**). If the LLM is
 unreachable, REVA answers with a canned line instead of failing.
