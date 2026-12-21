@@ -118,7 +118,7 @@ export function StudyBuddy({
             framing="full"
             shadow={false}
             testId="study-reva"
-            className="absolute inset-0 size-full"
+            className="absolute inset-x-0 top-0 h-[94%] w-full"
           />
         </div>
       </div>
