@@ -57,6 +57,7 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/SimonSaysGame.tsx` | Simon Says on REVA's eyes, aura and tones; game rules in `src/lib/simonSays.ts` |
 | `src/components/MemoryDashboard.tsx` | Memory tab: mood meters, grouped memories, inline edit, delete, Reset All |
 | `src/components/StorePanel.tsx` | Store tab: coin balance, category filters, item cards, free combo Preview, Buy (with confirmation), Wear, Remove |
+| `src/components/reva3d/TurnableReva.tsx` | The Wardrobe REVA you can turn round (drag, the turn buttons, or arrow keys; Home faces it front) to see a look from every side. View only: nothing is saved |
 | `src/lib/useStore.ts` | Store state used by `RevaSessionProvider`: wallet, wardrobe, preview and the wearables REVA shows |
 | `src/components/wearables/` | SVG drawings of every Store item, layered on `RevaRobot` slot by slot |
 | `src/components/app/StudyBuddy.tsx` | The Study card beside the chat (38/62 split): REVA (no ring), voice replies and Sound, Today's mission (GET /v1/streaks), Start focus (+coins), and Hype me / Quiz me (POST /v1/chat) / Break, which opens the Break window. REVA dances while the break-over song plays |

@@ -25,6 +25,8 @@ export interface RevaSceneProps {
   squash?: number;
   /** Do the horse-riding dance while true. */
   dancing?: boolean;
+  /** Turn REVA on the spot, in degrees (0 = facing the viewer, 180 = its back). */
+  yawDeg?: number;
   /** Hold still: no idle motion, render only on change. */
   still: boolean;
   /** Camera framing. `bust` crops to head and chest. */
@@ -81,6 +83,11 @@ function Rig(props: RevaSceneProps) {
     rig.dance(Boolean(props.dancing));
     invalidate();
   }, [rig, invalidate, props.dancing]);
+
+  useEffect(() => {
+    rig.setYaw(props.yawDeg ?? 0);
+    invalidate();
+  }, [rig, invalidate, props.yawDeg]);
 
   useFrame((_, dt) => {
     elapsed.current += Math.min(dt, 0.1);

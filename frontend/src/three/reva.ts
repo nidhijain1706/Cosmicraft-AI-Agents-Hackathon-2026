@@ -108,6 +108,8 @@ export interface RevaRig {
    * gallop bounce on the beat, holding the reins, then swinging a lasso.
    */
   dance(on: boolean): void;
+  /** Turn REVA on the spot to `deg` (0 faces the viewer). It eases there. */
+  setYaw(deg: number): void;
   /** Idle motion (breathing, blinking, speech). `still` freezes everything. */
   update(dt: number, elapsed: number, still?: boolean): boolean;
   dispose(): void;
@@ -282,6 +284,7 @@ export function createReva(): RevaRig {
   let nodStart = -1;
   let squashStart = -1;
   let danceStart = -1;
+  let yawTarget = 0;
   let clock = 0;
   let faceDirty = true;
 
@@ -368,6 +371,9 @@ export function createReva(): RevaRig {
     squash() {
       squashStart = clock;
     },
+    setYaw(deg) {
+      yawTarget = Number.isFinite(deg) ? THREE.MathUtils.degToRad(deg) : 0;
+    },
     dance(on) {
       if (on && danceStart < 0) danceStart = clock;
       if (!on) danceStart = -1;
@@ -376,6 +382,8 @@ export function createReva(): RevaRig {
       clock = elapsed;
       let moving = false;
       if (still) {
+        // Holding still (reduced motion, off screen): turn at once, no easing.
+        root.rotation.y = yawTarget;
         head.rotation.z = tiltTarget;
         bodyGroup.position.y = 0;
         bodyGroup.scale.set(1, 1, 1);
@@ -405,6 +413,13 @@ export function createReva(): RevaRig {
         mouthOpen = targetMouth < 0.1 ? 0 : targetMouth;
         faceDirty = true;
       }
+
+      // Turning: ease round to the requested angle.
+      const turnGap = yawTarget - root.rotation.y;
+      if (Math.abs(turnGap) > 0.0005) {
+        root.rotation.y += turnGap * Math.min(1, dt * 14);
+        moving = true;
+      } else root.rotation.y = yawTarget;
 
       // Breathing bob.
       let y = Math.sin(elapsed * 2) * 0.025;
