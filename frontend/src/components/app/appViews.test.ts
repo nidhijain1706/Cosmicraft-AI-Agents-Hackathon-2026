@@ -14,7 +14,7 @@ describe("app views", () => {
     expect(viewForPath("/app/nope")).toBe("today");
     expect(viewForPath(null)).toBe("today");
   });
-  it("keeps the old tab ids for the five panels", () => {
-    expect(APP_VIEWS.map((v) => v.id)).toEqual(["today", "chat", "focus", "store", "memory"]);
+  it("keeps the old tab ids, with Games right after Focus", () => {
+    expect(APP_VIEWS.map((v) => v.id)).toEqual(["today", "chat", "focus", "games", "store", "memory"]);
   });
 });

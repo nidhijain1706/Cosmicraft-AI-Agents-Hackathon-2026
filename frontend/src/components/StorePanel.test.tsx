@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { RobotPane } from "@/components/layout/RobotPane";
+import { SessionReva } from "@/test/SessionReva";
 import { RevaSessionProvider } from "@/components/RevaSession";
 import { describeStoreError, isActingOn, studyMinutesFor, StorePanel } from "@/components/StorePanel";
 import * as api from "@/lib/api";
@@ -51,7 +51,7 @@ async function renderStore(state: StoreStateResponse = storeState({ coins: 100 }
   vi.mocked(api.getStoreState).mockResolvedValue(state);
   const view = render(
     <RevaSessionProvider>
-      <RobotPane />
+      <SessionReva />
       <StorePanel />
     </RevaSessionProvider>,
   );
@@ -121,6 +121,15 @@ describe("StorePanel", () => {
     expect(first.getAttribute("aria-label")).toMatch(/ on REVA$/);
   });
 
+  it("shows the big REVA in a white card with a Mint border", async () => {
+    await renderStore();
+    const stage = document.querySelector<HTMLElement>("[data-testid=wardrobe-stage]")!;
+    const classes = stage.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(["border-[3px]", "border-tb-mint", "bg-white"]));
+    expect(classes).not.toContain("bg-tb-mint");
+    expect(stage.querySelector("[data-testid=wardrobe-reva]")).not.toBeNull();
+  });
+
   it("filters by category", async () => {
     await renderStore();
     await click(byTestId("store-filter-helmets"));
@@ -141,14 +150,14 @@ describe("StorePanel", () => {
 
   it("previews a combo on the robot for free, and Cancel preview takes it off", async () => {
     await renderStore(storeState({ coins: 0 }));
-    expect(byTestId("preview-pill")).toBeNull();
+    expect(byTestId("store-preview-banner")).toBeNull();
 
     // Even a too-expensive item can be tried on.
     await click(byTestId("store-preview-helm_star"));
     await click(byTestId("store-preview-face_focus_glasses"));
     await click(byTestId("store-preview-world_aura_observatory"));
 
-    expect(byTestId("preview-pill")!.textContent).toBe("Previewing, not bought yet");
+    expect(byTestId("store-preview-banner")!.textContent).toContain("Previewing, not bought yet");
     expect(robot().dataset.wearing).toBe("world:aura_observatory face:focus_glasses head:star_helmet");
     expect(byTestId("store-preview-helm_star")!.getAttribute("aria-pressed")).toBe("true");
     const banner = byTestId("store-preview-banner")!;
@@ -158,7 +167,7 @@ describe("StorePanel", () => {
     expect((byTestId("store-preview-buy") as HTMLButtonElement).disabled).toBe(true);
 
     await click(byTestId("store-preview-cancel"));
-    expect(byTestId("preview-pill")).toBeNull();
+    expect(byTestId("store-preview-banner")).toBeNull();
     expect(byTestId("store-preview-banner")).toBeNull();
     expect(robot().dataset.wearing).toBeUndefined();
     expect(api.buyStoreItem).not.toHaveBeenCalled();
@@ -250,7 +259,7 @@ describe("StorePanel", () => {
       "color_nebula_violet",
     ]);
     expect(byTestId("store-coins")!.textContent).toContain("0 coins");
-    expect(byTestId("preview-pill")).toBeNull();
+    expect(byTestId("store-preview-banner")).toBeNull();
     expect(byTestId("store-notice")!.textContent).toContain("Bought Cyber Focus Glasses and Nebula Violet Theme!");
     // One celebration for the combo, with the last reaction.
     expect(byTestId("store-reaction")!.textContent).toContain("Violet AND glasses? I love it!");
@@ -279,7 +288,7 @@ describe("StorePanel", () => {
     expect(byTestId("store-reaction")!.textContent).toContain("Ooh, I love it! Thank you!");
     expect(card("face_focus_glasses").dataset.state).toBe("worn");
     // The one not bought is still being previewed.
-    expect(byTestId("preview-pill")).not.toBeNull();
+    expect(byTestId("store-preview-banner")).not.toBeNull();
     expect(robot().dataset.wearing).toBe("color:nebula_violet face:focus_glasses");
   });
 
