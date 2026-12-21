@@ -13,7 +13,7 @@
  */
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { RevaRobot, wearingSummary, type RevaRobotProps } from "@/components/RevaRobot";
 import { canUseWebGL } from "@/components/reva3d/webgl";
@@ -21,6 +21,26 @@ import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 import { IDLE_POSE } from "@/lib/keyframePlayer";
 import { REVA_DEFAULT_BADGE, REVA_DEFAULT_PAINT } from "@/three/reva";
 import { resolvePreset } from "@/three/revaFace";
+
+/**
+ * Whether `ref`'s element is on screen. The app keeps hidden pages mounted
+ * (display: none), so an avatar there would otherwise keep drawing frames.
+ * Without IntersectionObserver it reports true.
+ */
+function useOnScreen(ref: React.RefObject<HTMLElement | null>, enabled: boolean): boolean {
+  const [onScreen, setOnScreen] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (entry) setOnScreen(entry.isIntersecting);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref, enabled]);
+  return onScreen;
+}
 
 const RevaScene = dynamic(() => import("@/components/reva3d/RevaScene"), {
   ssr: false,
@@ -78,6 +98,7 @@ export function RevaAvatar({
   const [mounted, setMounted] = useState(false);
   const [webgl, setWebgl] = useState(false);
   const reducedMotion = usePrefersReducedMotion();
+  const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Feature detection has to wait for the browser.
@@ -87,6 +108,7 @@ export function RevaAvatar({
   }, []);
 
   const renderer = chooseRenderer({ mounted, webgl, forceSvg });
+  const onScreen = useOnScreen(box, renderer === "3d");
   const preset = resolvePreset(eyes);
   // The pose colour lights the chest badge; REVA's default cyan reads as the
   // brand Sunflower there.
@@ -111,6 +133,7 @@ export function RevaAvatar({
 
   return (
     <div
+      ref={box}
       role="img"
       aria-label={label ?? `REVA looks ${preset}`}
       className={className}
@@ -134,7 +157,8 @@ export function RevaAvatar({
           wave={wave}
           nod={nod}
           squash={squash}
-          still={reducedMotion}
+          // Off screen (a hidden page, scrolled away): hold still and stop drawing.
+          still={reducedMotion || !onScreen}
           framing={framing}
           shadow={shadow}
         />

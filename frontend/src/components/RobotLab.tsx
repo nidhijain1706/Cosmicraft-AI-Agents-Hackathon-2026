@@ -40,7 +40,7 @@ const SAMPLES: { label: string; behavior: BehaviorJSON }[] = [
 ];
 
 const buttonClass =
-  "rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
+  "rounded-full border-2 border-tb-ink bg-tb-white px-4 py-1.5 text-sm font-semibold text-tb-ink transition-colors hover:bg-tb-cloud focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 
 export function RobotLab() {
   const player = useBehaviorPlayer();
@@ -65,18 +65,18 @@ export function RobotLab() {
   const { pose } = player;
 
   return (
-    <div className="min-h-dvh bg-slate-950 px-4 py-6 text-slate-100 sm:px-8">
+    <div className="theme-toybox min-h-dvh bg-tb-cloud px-4 py-6 text-tb-ink sm:px-8">
       <header className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-semibold tracking-tight">
-          REVA robot lab <span className="font-normal text-slate-400">· expressions &amp; playback</span>
+        <h1 className="font-display text-2xl font-semibold tracking-tight">
+          REVA robot lab <span className="font-normal text-tb-muted">· expressions &amp; playback</span>
         </h1>
-        <Link href="/" className="text-sm text-sky-300 underline-offset-4 hover:underline">
+        <Link href="/" className="text-sm font-semibold text-tb-cobalt underline-offset-4 hover:underline">
           Back to REVA
         </Link>
       </header>
 
       <section aria-labelledby="playback-title" className="mb-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="relative h-96 overflow-hidden rounded-2xl border border-slate-800 bg-linear-to-b from-slate-900 to-slate-950">
+        <div className="relative h-96 overflow-hidden rounded-3xl border-2 border-tb-ink bg-tb-sunflower-tint">
           <RevaRobot
             eyes={pose.eyes}
             tiltDeg={pose.tiltDeg}
@@ -87,7 +87,7 @@ export function RobotLab() {
           />
         </div>
         <div className="flex flex-col gap-4">
-          <h2 id="playback-title" className="text-lg font-semibold">
+          <h2 id="playback-title" className="font-display text-lg font-semibold">
             Keyframe playback
           </h2>
           <div className="flex flex-wrap gap-2">
@@ -111,20 +111,20 @@ export function RobotLab() {
           </div>
           <MuteToggle className="self-start" />
           <dl
-            className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm"
+            className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-2xl border-2 border-tb-ink bg-tb-white p-4 text-sm"
             data-testid="playback-state"
           >
-            <dt className="text-slate-400">Status</dt>
+            <dt className="text-tb-muted">Status</dt>
             <dd data-testid="state-status">{player.status}</dd>
-            <dt className="text-slate-400">Behavior</dt>
+            <dt className="text-tb-muted">Behavior</dt>
             <dd data-testid="state-behavior">{player.behaviorId ?? "—"}</dd>
-            <dt className="text-slate-400">Keyframe</dt>
+            <dt className="text-tb-muted">Keyframe</dt>
             <dd data-testid="state-keyframe">{player.keyframeIndex}</dd>
-            <dt className="text-slate-400">Eyes</dt>
+            <dt className="text-tb-muted">Eyes</dt>
             <dd>{pose.eyes}</dd>
-            <dt className="text-slate-400">Tilt</dt>
+            <dt className="text-tb-muted">Tilt</dt>
             <dd>{pose.tiltDeg}°</dd>
-            <dt className="text-slate-400">Color</dt>
+            <dt className="text-tb-muted">Color</dt>
             <dd className="flex items-center gap-2">
               <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: pose.color }} />
               {pose.color}
@@ -134,22 +134,22 @@ export function RobotLab() {
       </section>
 
       <section aria-labelledby="gallery-title">
-        <h2 id="gallery-title" className="mb-4 text-lg font-semibold">
+        <h2 id="gallery-title" className="mb-4 font-display text-lg font-semibold">
           Expressions &amp; emotions
         </h2>
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5" data-testid="preset-gallery">
           {EYE_PRESETS.map((preset) => (
             <li
               key={preset}
-              className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900"
+              className="overflow-hidden rounded-2xl border-2 border-tb-ink bg-tb-white"
               data-testid={`preset-${preset}`}
             >
-              <div className="relative aspect-square bg-linear-to-b from-slate-900 to-slate-950">
+              <div className="relative aspect-square bg-tb-cobalt-tint">
                 <RevaRobot eyes={preset} className="absolute inset-0 h-full w-full" />
               </div>
-              <div className="border-t border-slate-800 px-3 py-2 text-center">
+              <div className="border-t-2 border-tb-ink px-3 py-2 text-center">
                 <p className="text-sm font-semibold uppercase tracking-wide">{preset}</p>
-                <p className="text-xs text-slate-400">{PRESET_NOTES[preset]}</p>
+                <p className="text-xs text-tb-muted">{PRESET_NOTES[preset]}</p>
               </div>
             </li>
           ))}
