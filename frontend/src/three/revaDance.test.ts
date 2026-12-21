@@ -56,3 +56,24 @@ describe("REVA's horse-riding dance", () => {
     rig.dispose();
   });
 });
+
+describe("turning REVA (the Wardrobe preview)", () => {
+  it("eases round to the angle asked for", () => {
+    const rig = createReva();
+    rig.setYaw(180);
+    play(rig, 0, 0.05);
+    expect(rig.root.rotation.y).toBeGreaterThan(0.1);
+    expect(rig.root.rotation.y).toBeLessThan(Math.PI - 0.1); // still on its way
+    play(rig, 0.05, 1.5);
+    expect(rig.root.rotation.y).toBeCloseTo(Math.PI, 3);
+    rig.dispose();
+  });
+
+  it("turns at once when holding still (reduced motion)", () => {
+    const rig = createReva();
+    rig.setYaw(90);
+    rig.update(1 / 60, 0, true);
+    expect(rig.root.rotation.y).toBeCloseTo(Math.PI / 2, 6);
+    rig.dispose();
+  });
+});

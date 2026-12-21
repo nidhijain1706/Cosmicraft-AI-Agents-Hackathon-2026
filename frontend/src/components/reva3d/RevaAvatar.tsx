@@ -70,6 +70,10 @@ export interface RevaAvatarProps extends RevaRobotProps {
   squash?: number;
   /** Do the horse-riding dance while true (3D only; the SVG REVA stays put). */
   dancing?: boolean;
+  /** Turn REVA on the spot, in degrees (3D only). 0 faces the viewer. */
+  yawDeg?: number;
+  /** Told which renderer is in use, e.g. to hide 3D-only controls on the SVG REVA. */
+  onRendererChange?: (renderer: AvatarRenderer) => void;
   framing?: "full" | "bust";
   shadow?: boolean;
   /** Always use the SVG robot. */
@@ -93,6 +97,8 @@ export function RevaAvatar({
   nod,
   squash,
   dancing = false,
+  yawDeg = 0,
+  onRendererChange,
   framing = "full",
   shadow,
   forceSvg,
@@ -112,6 +118,9 @@ export function RevaAvatar({
 
   const renderer = chooseRenderer({ mounted, webgl, forceSvg });
   const onScreen = useOnScreen(box, renderer === "3d");
+  useEffect(() => {
+    onRendererChange?.(renderer);
+  }, [renderer, onRendererChange]);
   const preset = resolvePreset(eyes);
   // The pose colour lights the chest badge; REVA's default cyan reads as the
   // brand Sunflower there.
@@ -153,6 +162,7 @@ export function RevaAvatar({
       data-paint={paintOf(wearables)}
       data-speaking={speaking ? "true" : "false"}
       data-dancing={dancing ? "true" : "false"}
+      data-yaw={yawDeg}
     >
       {renderer === "3d" && (
         <RevaScene
@@ -167,6 +177,7 @@ export function RevaAvatar({
           nod={nod}
           squash={squash}
           dancing={dancing}
+          yawDeg={yawDeg}
           // Off screen (a hidden page, scrolled away): hold still and stop drawing.
           still={reducedMotion || !onScreen}
           framing={framing}

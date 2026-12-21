@@ -23,7 +23,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
+import { TurnableReva } from "@/components/reva3d/TurnableReva";
 import { RevaThumbnail } from "@/components/reva3d/RevaThumbnail";
 import { useRevaRobot, useRevaSession, useRevaStore } from "@/components/RevaSession";
 import { ApiError } from "@/lib/api";
@@ -346,7 +346,8 @@ export function StorePanel() {
           data-testid="wardrobe-stage"
           className="relative flex h-[340px] sm:h-[clamp(420px,calc(100vh-220px),720px)] flex-col overflow-hidden rounded-[28px] border-[3px] border-tb-mint bg-white xl:sticky xl:top-0"
         >
-          <RevaAvatar
+          {/* Drag (or use the buttons or arrow keys) to turn REVA and see a look from every side. */}
+          <TurnableReva
             eyes={pose.eyes}
             tiltDeg={pose.tiltDeg}
             color={pose.color}
@@ -357,7 +358,9 @@ export function StorePanel() {
             framing="full"
             label="REVA in the wardrobe"
             testId="wardrobe-reva"
-            className="min-h-0 flex-1 px-[12%] py-[8%]"
+            turnTestId="wardrobe-turn"
+            className="min-h-0 flex-1"
+            avatarClassName="px-[12%] pt-[6%]"
           />
         </div>
 
