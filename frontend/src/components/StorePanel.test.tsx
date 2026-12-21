@@ -121,6 +121,15 @@ describe("StorePanel", () => {
     expect(first.getAttribute("aria-label")).toMatch(/ on REVA$/);
   });
 
+  it("shows the big REVA in a white card with a Mint border", async () => {
+    await renderStore();
+    const stage = document.querySelector<HTMLElement>("[data-testid=wardrobe-stage]")!;
+    const classes = stage.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(["border-[3px]", "border-tb-mint", "bg-white"]));
+    expect(classes).not.toContain("bg-tb-mint");
+    expect(stage.querySelector("[data-testid=wardrobe-reva]")).not.toBeNull();
+  });
+
   it("filters by category", async () => {
     await renderStore();
     await click(byTestId("store-filter-helmets"));
