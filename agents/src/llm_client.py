@@ -623,6 +623,11 @@ def _format_ambient_reward_hint(
         goal_m = _as_int(streak_context.get("daily_goal_minutes"), 60) or 60
         if days > 0:
             hints.append(f"Day {days} streak ({today_m} of {goal_m}m today)")
+        elif streak_context.get("streak_broken") and today_m < goal_m:
+            hints.append(
+                f"streak paused — finish {goal_m - today_m}m today to restart with a "
+                f"+{_as_int(streak_context.get('comeback_bonus'), 15)} comeback bonus"
+            )
         elif today_m > 0:
             hints.append(f"{today_m} of {goal_m} minutes today")
     if isinstance(store_context, dict) and store_context:

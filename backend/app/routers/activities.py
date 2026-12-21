@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.repositories.activities_repo import ActivitiesRepository
 from app.repositories.streaks_repo import LocalDateOutOfRangeError
+from app.routers.chat import RevaServiceDep
 from app.schemas.activities import (
     FocusCheckinRequest,
     FocusCheckinResponse,
@@ -48,13 +50,15 @@ def start_focus(
 
 
 @router.post("/focus/complete", response_model=FocusCompleteResponse)
-def complete_focus(
+async def complete_focus(
     payload: FocusCompleteRequest,
     repo: ActivitiesRepoDep,
+    service: RevaServiceDep,
 ) -> FocusCompleteResponse:
     """Mark a focus sprint completed or cancelled and update focus_stat memories."""
     try:
-        result = repo.complete_focus(
+        result = await asyncio.to_thread(
+            repo.complete_focus,
             session_id=payload.session_id,
             focus_id=payload.focus_id,
             completed=payload.completed,
@@ -70,6 +74,11 @@ def complete_focus(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Focus session '{payload.focus_id}' not found.",
+        )
+    if result.reward_summary is not None:
+        result.reward_summary.reaction = await service.generate_streak_reaction(
+            session_id=payload.session_id,
+            reward_summary=result.reward_summary,
         )
     return result
 

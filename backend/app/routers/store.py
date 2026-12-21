@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse
 
+from app.economy_config import get_catalog_item
 from app.repositories.store_repo import (
     StoreAlreadyOwnedError,
     StoreInsufficientCoinsError,
@@ -14,6 +16,8 @@ from app.repositories.store_repo import (
     StoreItemNotOwnedError,
     StoreRepository,
 )
+from app.routers.chat import RevaServiceDep
+from app.schemas.chat import ReactionPayload
 from app.schemas.memory import NonBlankStr
 from app.schemas.store import (
     StoreBuyRequest,
@@ -21,6 +25,7 @@ from app.schemas.store import (
     StoreCatalogResponse,
     StoreEquipRequest,
     StoreEquipResponse,
+    StoreReactRequest,
     StoreStateResponse,
     StoreUnequipRequest,
     StoreUnequipResponse,
@@ -53,13 +58,18 @@ def get_store_state(
 
 
 @router.post("/buy", response_model=StoreBuyResponse)
-def buy_store_item(
+async def buy_store_item(
     payload: StoreBuyRequest,
     repo: StoreRepoDep,
+    service: RevaServiceDep,
 ) -> StoreBuyResponse | JSONResponse:
     """Purchase a Store item atomically, add to wardrobe, and equip its slot."""
     try:
-        return repo.buy_item(session_id=payload.session_id, item_id=payload.item_id)
+        result = await asyncio.to_thread(
+            repo.buy_item,
+            session_id=payload.session_id,
+            item_id=payload.item_id,
+        )
     except StoreItemNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except StoreAlreadyOwnedError as exc:
@@ -74,20 +84,42 @@ def buy_store_item(
                 "price": exc.price,
             },
         )
+    result.reaction = await service.generate_store_reaction(
+        session_id=payload.session_id,
+        kind="purchase",
+        item_id=result.purchased_item.id,
+        coins=result.coins,
+        item_name=result.purchased_item.name,
+        slot=result.purchased_item.slot.value,
+        price=result.purchased_item.price,
+    )
+    return result
 
 
 @router.post("/equip", response_model=StoreEquipResponse)
-def equip_store_item(
+async def equip_store_item(
     payload: StoreEquipRequest,
     repo: StoreRepoDep,
+    service: RevaServiceDep,
 ) -> StoreEquipResponse:
     """Equip an owned item at zero coin cost."""
     try:
-        return repo.equip_item(session_id=payload.session_id, item_id=payload.item_id)
+        result = await asyncio.to_thread(
+            repo.equip_item,
+            session_id=payload.session_id,
+            item_id=payload.item_id,
+        )
     except StoreItemNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except StoreItemNotOwnedError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    result.reaction = await service.generate_store_reaction(
+        session_id=payload.session_id,
+        kind="equip",
+        item_id=result.equipped_item_id,
+        coins=result.coins,
+    )
+    return result
 
 
 @router.post("/unequip", response_model=StoreUnequipResponse)
@@ -97,3 +129,29 @@ def unequip_store_slot(
 ) -> StoreUnequipResponse:
     """Remove the equipped item from a slot while keeping it in owned_items."""
     return repo.unequip_slot(session_id=payload.session_id, slot=payload.slot)
+
+
+@router.post("/react", response_model=ReactionPayload)
+async def react_store_item(
+    payload: StoreReactRequest,
+    repo: StoreRepoDep,
+    service: RevaServiceDep,
+) -> ReactionPayload:
+    """Generate an on-demand REVA reaction/nudge for a Store item without mutating state."""
+    item = get_catalog_item(payload.item_id)
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Store item '{payload.item_id}' not found.",
+        )
+    state = await asyncio.to_thread(repo.get_state, payload.session_id)
+    return await service.generate_store_reaction(
+        session_id=payload.session_id,
+        kind=payload.kind,
+        item_id=item.id,
+        coins=state.coins,
+        coins_needed=max(0, item.price - state.coins),
+        item_name=item.name,
+        slot=item.slot.value,
+        price=item.price,
+    )

@@ -11,13 +11,14 @@ import threading
 import time
 from collections import OrderedDict, deque
 from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from app.economy_config import COMEBACK_BONUS_COINS, STORE_CATALOG, get_catalog_item
 from app.schemas.chat import (
     SAFE_FALLBACK_BEHAVIOR,
     AgentTraceStep,
@@ -28,12 +29,23 @@ from app.schemas.chat import (
     MemoryFact,
     PersonalityState,
     ProactiveResponse,
+    ReactionPayload,
     StudioGenerateRequest,
     StudioGenerateResponse,
     SurpriseRequest,
     SurpriseResponse,
     ValidationStatus,
 )
+from app.schemas.store import StoreReactionKind
+from app.schemas.streaks import RewardSummary, StreakStatusResponse
+
+StreakReactionKind = Literal[
+    "daily_progress",
+    "goal_completed",
+    "milestone_reached",
+    "streak_comeback",
+    "rest_day",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +133,24 @@ class MemoryRepositoryProtocol(Protocol):
     ) -> Any: ...
 
     def get_recent_turns(self, session_id: str, limit: int = 20) -> list[Any]: ...
+
+
+class StoreRepositoryProtocol(Protocol):
+    """Minimal Store repository contract used by RevaService for economy context."""
+
+    def get_state(self, session_id: str) -> Any: ...
+
+
+class StreaksRepositoryProtocol(Protocol):
+    """Minimal Streaks repository contract used by RevaService for streak context."""
+
+    def get_status(
+        self,
+        *,
+        session_id: str,
+        local_date: str | None = None,
+        timezone_offset_min: int | None = None,
+    ) -> Any: ...
 
 
 class _InMemoryFallbackRepository:
@@ -227,6 +257,26 @@ def get_default_memory_repo() -> MemoryRepositoryProtocol:
     return MemoryRepository(initialize=False)
 
 
+def get_default_store_repo(db_path: str | Path | None = None) -> StoreRepositoryProtocol | None:
+    """Return SQLite StoreRepository bound to `db_path` (or configured default)."""
+    try:
+        from app.repositories.store_repo import StoreRepository  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    return StoreRepository(db_path=db_path, initialize=False)
+
+
+def get_default_streaks_repo(db_path: str | Path | None = None) -> StreaksRepositoryProtocol | None:
+    """Return SQLite StreaksRepository bound to `db_path` (or configured default)."""
+    try:
+        from app.repositories.streaks_repo import (
+            StreaksRepository,  # type: ignore[import-not-found]
+        )
+    except ImportError:
+        return None
+    return StreaksRepository(db_path=db_path, initialize=False)
+
+
 class OrchestratorTurnPayload(BaseModel):
     """Flexible request payload passed to orchestrator.run_turn / stream_turn."""
 
@@ -239,6 +289,8 @@ class OrchestratorTurnPayload(BaseModel):
     memories: list[dict[str, Any]] = Field(default_factory=list)
     personality_state: dict[str, Any] = Field(default_factory=dict)
     recent_turns: list[dict[str, Any]] = Field(default_factory=list)
+    store_context: dict[str, Any] | None = None
+    streak_context: dict[str, Any] | None = None
 
     def get(self, key: str, default: Any = None) -> Any:
         """Allow dict-like .get() access in orchestrator implementations."""
@@ -466,6 +518,253 @@ def _prioritize_study_memories(memories: list[MemoryFact]) -> list[MemoryFact]:
     return sorted(memories, key=_memory_priority_rank)
 
 
+def _extract_local_date_hints(context: dict[str, Any] | None) -> tuple[str | None, int | None]:
+    """Safely read optional local_date and timezone_offset_min hints from chat context."""
+    if not isinstance(context, dict):
+        return (None, None)
+    raw_date = context.get("local_date")
+    local_date: str | None = None
+    if isinstance(raw_date, str):
+        candidate = raw_date.strip()
+        if len(candidate) == 10:
+            try:
+                date.fromisoformat(candidate)
+                local_date = candidate
+            except ValueError:
+                local_date = None
+
+    raw_offset = context.get("timezone_offset_min")
+    timezone_offset_min: int | None = None
+    if isinstance(raw_offset, int) and not isinstance(raw_offset, bool):
+        if -840 <= raw_offset <= 840:
+            timezone_offset_min = raw_offset
+
+    return (local_date, timezone_offset_min)
+
+
+def _build_store_context_snapshot(state: Any) -> dict[str, Any] | None:
+    """Build lightweight store_context snapshot matching docs/API_CONTRACTS.md Section 9.2."""
+    coins = int(getattr(state, "coins", 0) or 0)
+    owned_items = list(getattr(state, "owned_items", None) or [])
+    equipped_items = getattr(state, "equipped_items", None) or {}
+
+    worn_items: list[dict[str, str]] = []
+    for raw_slot, raw_item_id in equipped_items.items():
+        if not raw_item_id:
+            continue
+        item_def = get_catalog_item(str(raw_item_id))
+        if item_def is None:
+            continue
+        slot_val = str(getattr(raw_slot, "value", raw_slot))
+        worn_items.append({"slot": slot_val, "item_id": item_def.id, "name": item_def.name})
+
+    # Keep brand-new 0-coin / empty-wardrobe sessions clean for first-time onboarding.
+    if coins <= 0 and not owned_items and not worn_items:
+        return None
+
+    owned_set = {str(item_id) for item_id in owned_items}
+    unowned = [item for item in STORE_CATALOG if item.id not in owned_set]
+    unaffordable = [item for item in unowned if item.price > coins]
+    if unaffordable:
+        nearest = min(unaffordable, key=lambda item: (item.price - coins, item.price, item.id))
+    elif unowned:
+        nearest = min(unowned, key=lambda item: (item.price, item.id))
+    else:
+        nearest = None
+
+    snapshot: dict[str, Any] = {
+        "coins": coins,
+        "worn_items": worn_items,
+    }
+    if nearest is not None:
+        snapshot["nearest_item"] = {
+            "id": nearest.id,
+            "name": nearest.name,
+            "price": nearest.price,
+            "coins_needed": max(0, nearest.price - coins),
+        }
+    return snapshot
+
+
+def _build_streak_context_snapshot(status: Any) -> dict[str, Any] | None:
+    """Build lightweight streak_context snapshot matching docs/API_CONTRACTS.md Section 9.2."""
+    current_streak = int(getattr(status, "current_streak", 0) or 0)
+    longest_streak = int(getattr(status, "longest_streak", 0) or 0)
+    today_minutes = int(getattr(status, "today_minutes", 0) or 0)
+    daily_goal_minutes = int(getattr(status, "daily_goal_minutes", 60) or 60)
+    freezes_available = int(getattr(status, "freezes_available", 0) or 0)
+    streak_broken = bool(getattr(status, "streak_broken", False))
+
+    if (
+        current_streak <= 0
+        and longest_streak <= 0
+        and today_minutes <= 0
+        and freezes_available <= 0
+        and not streak_broken
+    ):
+        return None
+
+    next_ms = getattr(status, "next_milestone", None)
+    next_milestone_dict = _to_plain_dict(next_ms) if next_ms is not None else None
+
+    return {
+        "current_streak": current_streak,
+        "longest_streak": longest_streak,
+        "today_minutes": today_minutes,
+        "daily_goal_minutes": daily_goal_minutes,
+        "freezes_available": freezes_available,
+        "streak_broken": streak_broken,
+        # Lets agents word the comeback offer from config instead of a hard-coded number.
+        "comeback_bonus": COMEBACK_BONUS_COINS,
+        "next_milestone": next_milestone_dict,
+    }
+
+
+def _build_store_fallback_dialogue(
+    *,
+    kind: StoreReactionKind,
+    item_name: str | None,
+    coins_needed: int | None,
+) -> str:
+    """Construct a friendly offline fallback reaction for Store interactions."""
+    label = item_name or "new item"
+    if kind == "equip":
+        return f"Looking cozy in my {label}! Ready for our next sprint?"
+    if kind == "too_expensive_nudge":
+        if coins_needed is not None and coins_needed > 0:
+            return (
+                f"You're just {coins_needed} coins away from {label}—"
+                "one quick focus sprint gets you closer!"
+            )
+        if coins_needed == 0:
+            return f"You have enough coins for {label}—ready to unlock it?"
+        return f"You're getting closer to {label}—keep stacking study coins!"
+    return (
+        f"Ooh, I love the {label}! Thank you so much!"
+        if item_name
+        else "Ooh, I love it! Thank you!"
+    )
+
+
+def _build_streak_reaction_event(
+    *,
+    reward_summary: RewardSummary | dict[str, Any] | None = None,
+    streak_status: StreakStatusResponse | dict[str, Any] | None = None,
+    kind: StreakReactionKind | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Build orchestrator event dict and offline fallback dialogue for streak events."""
+    if reward_summary is not None:
+        rs = _to_plain_dict(reward_summary)
+        milestone_days = rs.get("milestone_reached")
+        milestone_bonus = int(rs.get("milestone_bonus_coins") or 0)
+        freeze_earned = int(rs.get("freeze_earned") or 0)
+        comeback_bonus = int(rs.get("comeback_bonus") or 0)
+        daily_goal_just_completed = bool(rs.get("daily_goal_just_completed"))
+        current_streak = int(rs.get("streak") or 0)
+        today_minutes = int(rs.get("today_minutes") or 0)
+        daily_goal_minutes = int(rs.get("daily_goal_minutes") or 60)
+        coins_earned = int(rs.get("coins_earned") or 0)
+        next_ms = rs.get("next_milestone")
+        next_milestone_days = (
+            int(_to_plain_dict(next_ms)["days"])
+            if next_ms is not None and "days" in _to_plain_dict(next_ms)
+            else None
+        )
+
+        if kind is not None:
+            resolved_kind = kind
+        elif milestone_days:
+            resolved_kind = "milestone_reached"
+        elif comeback_bonus > 0:
+            resolved_kind = "streak_comeback"
+        elif daily_goal_just_completed:
+            resolved_kind = "goal_completed"
+        else:
+            resolved_kind = "daily_progress"
+
+        event: dict[str, Any] = {
+            "kind": resolved_kind,
+            "current_streak": current_streak,
+            "today_minutes": today_minutes,
+            "daily_goal_minutes": daily_goal_minutes,
+            "coins_earned": coins_earned,
+        }
+        if milestone_days is not None:
+            event["milestone_days"] = int(milestone_days)
+        if milestone_bonus > 0:
+            event["milestone_bonus"] = milestone_bonus
+        if freeze_earned > 0:
+            event["freeze_earned"] = freeze_earned
+        if comeback_bonus > 0:
+            event["comeback_bonus"] = comeback_bonus
+        if next_milestone_days is not None:
+            event["next_milestone_days"] = next_milestone_days
+    elif streak_status is not None:
+        st = _to_plain_dict(streak_status)
+        resolved_kind = kind or "rest_day"
+        current_streak = int(st.get("current_streak") or 0)
+        today_minutes = int(st.get("today_minutes") or 0)
+        daily_goal_minutes = int(st.get("daily_goal_minutes") or 60)
+        coins_earned = 0
+        milestone_days = None
+        milestone_bonus = 0
+        freeze_earned = 0
+        comeback_bonus = 0
+        event = {
+            "kind": resolved_kind,
+            "current_streak": current_streak,
+            "today_minutes": today_minutes,
+            "daily_goal_minutes": daily_goal_minutes,
+        }
+    else:
+        resolved_kind = kind or "daily_progress"
+        current_streak = 0
+        today_minutes = 0
+        daily_goal_minutes = 60
+        coins_earned = 0
+        milestone_days = None
+        milestone_bonus = 0
+        freeze_earned = 0
+        comeback_bonus = 0
+        event = {"kind": resolved_kind, "daily_goal_minutes": daily_goal_minutes}
+
+    if resolved_kind == "milestone_reached":
+        m_days = int(milestone_days or current_streak)
+        freeze_part = f" and +{freeze_earned} Streak Freeze" if freeze_earned > 0 else ""
+        bonus_part = (
+            f" (+{milestone_bonus} bonus coins{freeze_part}!)" if milestone_bonus > 0 else ""
+        )
+        fallback = f"Day {m_days}! What a milestone{bonus_part} I'm so proud of you!"
+    elif resolved_kind == "streak_comeback":
+        bonus_val = comeback_bonus or COMEBACK_BONUS_COINS
+        fallback = (
+            "No worries—everyone misses a day sometimes! "
+            f"Let's start again together with a +{bonus_val} coin comeback bonus."
+        )
+    elif resolved_kind == "goal_completed":
+        coin_note = f"+{coins_earned} coins! " if coins_earned > 0 else ""
+        day_label = f"Day {current_streak}" if current_streak > 0 else "Today's goal"
+        fallback = f"{coin_note}{day_label} complete—all {daily_goal_minutes} minutes locked in!"
+    elif resolved_kind == "rest_day":
+        streak_note = f"Day {current_streak} streak is" if current_streak > 0 else "streak is"
+        fallback = (
+            f"Resting helps learning stick! Your {streak_note} safely protected today—"
+            "take a real breather."
+        )
+    else:
+        remaining = max(0, daily_goal_minutes - today_minutes)
+        coin_note = f"+{coins_earned} coins! " if coins_earned > 0 else ""
+        if remaining > 0:
+            fallback = (
+                f"{coin_note}You're at {today_minutes} of {daily_goal_minutes} minutes today—"
+                f"just {remaining} minutes more and today counts!"
+            )
+        else:
+            fallback = f"{coin_note}You hit all {daily_goal_minutes} minutes today—awesome focus!"
+
+    return (event, fallback)
+
+
 class RevaService:
     """Orchestration service connecting SQLite memory, agents, and fallback handling."""
 
@@ -473,27 +772,60 @@ class RevaService:
         self,
         *,
         memory_repo: MemoryRepositoryProtocol | None = None,
+        store_repo: StoreRepositoryProtocol | None = None,
+        streaks_repo: StreaksRepositoryProtocol | None = None,
         orchestrator: Any | None = None,
         llm_timeout_sec: float = 30.0,
+        reaction_timeout_sec: float = 6.0,
     ) -> None:
         self._repo = memory_repo or get_default_memory_repo()
+        repo_db_path = getattr(self._repo, "db_path", None)
+        if store_repo is not None:
+            self._store_repo: StoreRepositoryProtocol | None = store_repo
+        elif memory_repo is None or repo_db_path is not None:
+            self._store_repo = get_default_store_repo(repo_db_path)
+        else:
+            self._store_repo = None
+        if streaks_repo is not None:
+            self._streaks_repo: StreaksRepositoryProtocol | None = streaks_repo
+        elif memory_repo is None or repo_db_path is not None:
+            self._streaks_repo = get_default_streaks_repo(repo_db_path)
+        else:
+            self._streaks_repo = None
         self._orchestrator_injected = orchestrator is not None
         self._orchestrator = (
             orchestrator if orchestrator is not None else _load_default_orchestrator()
         )
         self._llm_timeout_sec = llm_timeout_sec
+        self._reaction_timeout_sec = reaction_timeout_sec
 
-    async def _invoke_callable(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    def _reaction_budget_sec(self) -> float:
+        """Time budget for Store/Streak reactions: the HTTP wait and the agent pipeline deadline.
+
+        Passing it as the pipeline's deadline_sec stops Author/Tester retries once it is used
+        up, so a timed-out reaction does not keep spending LLM calls in the background. A
+        single in-flight LLM request still finishes (bounded by LLM_TIMEOUT_SEC).
+        """
+        return min(self._reaction_timeout_sec, self._llm_timeout_sec)
+
+    async def _invoke_callable(
+        self,
+        fn: Callable[..., Any],
+        *args: Any,
+        timeout_sec: float | None = None,
+        **kwargs: Any,
+    ) -> Any:
         """Execute a sync or async orchestrator callable with timeout protection."""
+        effective_timeout = self._llm_timeout_sec if timeout_sec is None else timeout_sec
         if inspect.iscoroutinefunction(fn):
-            return await asyncio.wait_for(fn(*args, **kwargs), timeout=self._llm_timeout_sec)
+            return await asyncio.wait_for(fn(*args, **kwargs), timeout=effective_timeout)
 
         result = await asyncio.wait_for(
             asyncio.to_thread(fn, *args, **kwargs),
-            timeout=self._llm_timeout_sec,
+            timeout=effective_timeout,
         )
         if inspect.isawaitable(result):
-            return await asyncio.wait_for(result, timeout=self._llm_timeout_sec)
+            return await asyncio.wait_for(result, timeout=effective_timeout)
         return result
 
     def _should_short_circuit_fallback(self) -> str | None:
@@ -513,6 +845,7 @@ class RevaService:
         personality_state: PersonalityState,
         fallback_fn_name: str | None = None,
         kwargs: dict[str, Any] | None = None,
+        timeout_sec: float | None = None,
     ) -> _NormalizedOrchestratorResult:
         """Invoke an orchestrator entrypoint or return SAFE_FALLBACK_BEHAVIOR on failure."""
         short_circuit_reason = self._should_short_circuit_fallback()
@@ -536,7 +869,9 @@ class RevaService:
         supported_kwargs = _filter_supported_kwargs(target_fn, kwargs)
         started = time.perf_counter()
         try:
-            raw_result = await self._invoke_callable(target_fn, *args, **supported_kwargs)
+            raw_result = await self._invoke_callable(
+                target_fn, *args, timeout_sec=timeout_sec, **supported_kwargs
+            )
             return self._normalize_result(raw_result, fallback_dialogue=fallback_dialogue)
         except Exception as exc:
             elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -699,6 +1034,40 @@ class RevaService:
 
         return persisted_memories, final_personality
 
+    def _load_economy_context(
+        self,
+        session_id: str,
+        *,
+        local_date: str | None = None,
+        timezone_offset_min: int | None = None,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Load optional lightweight Store and Streak snapshots without failing turns."""
+        store_context: dict[str, Any] | None = None
+        if self._store_repo is not None:
+            try:
+                state = self._store_repo.get_state(session_id=session_id)
+                store_context = _build_store_context_snapshot(state)
+            except Exception:
+                logger.warning(
+                    "Failed to load store context for session %s.", session_id, exc_info=True
+                )
+
+        streak_context: dict[str, Any] | None = None
+        if self._streaks_repo is not None:
+            try:
+                status_obj = self._streaks_repo.get_status(
+                    session_id=session_id,
+                    local_date=local_date,
+                    timezone_offset_min=timezone_offset_min,
+                )
+                streak_context = _build_streak_context_snapshot(status_obj)
+            except Exception:
+                logger.warning(
+                    "Failed to load streak context for session %s.", session_id, exc_info=True
+                )
+
+        return store_context, streak_context
+
     def _load_session_context(
         self,
         session_id: str,
@@ -737,8 +1106,11 @@ class RevaService:
         memories: list[MemoryFact],
         personality: PersonalityState,
         turns: list[dict[str, Any]],
+        *,
+        store_context: dict[str, Any] | None = None,
+        streak_context: dict[str, Any] | None = None,
     ) -> tuple[OrchestratorTurnPayload, dict[str, Any] | None]:
-        """Build an OrchestratorTurnPayload and optional study_mode kwargs for chat turns."""
+        """Build an OrchestratorTurnPayload and optional kwargs for chat turns."""
         study_mode = _extract_study_mode(request.context)
         payload_context = dict(request.context or {})
         if study_mode is not None:
@@ -753,9 +1125,17 @@ class RevaService:
             memories=[m.model_dump() for m in memories],
             personality_state=personality.model_dump(),
             recent_turns=turns,
+            store_context=store_context,
+            streak_context=streak_context,
         )
-        turn_kwargs = {"study_mode": study_mode} if study_mode is not None else None
-        return payload, turn_kwargs
+        turn_kwargs: dict[str, Any] = {}
+        if study_mode is not None:
+            turn_kwargs["study_mode"] = study_mode
+        if store_context is not None:
+            turn_kwargs["store_context"] = store_context
+        if streak_context is not None:
+            turn_kwargs["streak_context"] = streak_context
+        return payload, turn_kwargs or None
 
     async def run_chat(self, request: ChatRequest) -> ChatResponse:
         """Execute a synchronous chat turn with persistence and graceful fallback."""
@@ -763,11 +1143,25 @@ class RevaService:
         memories, personality, turns = await asyncio.to_thread(
             self._load_session_context, request.session_id
         )
+        local_date, timezone_offset_min = _extract_local_date_hints(request.context)
+        store_context, streak_context = await asyncio.to_thread(
+            self._load_economy_context,
+            request.session_id,
+            local_date=local_date,
+            timezone_offset_min=timezone_offset_min,
+        )
         fallback_dialogue = (
             "I'm right here with you! My cloud brain is taking a breather, "
             "so let's keep going together."
         )
-        payload, turn_kwargs = self._build_chat_turn_payload(request, memories, personality, turns)
+        payload, turn_kwargs = self._build_chat_turn_payload(
+            request,
+            memories,
+            personality,
+            turns,
+            store_context=store_context,
+            streak_context=streak_context,
+        )
         normalized = await self._run_with_fallback(
             fn_name="run_turn",
             args=(payload,),
@@ -823,8 +1217,20 @@ class RevaService:
             for step in normalized.trace:
                 yield ("agent_step", step.model_dump())
         else:
+            local_date, timezone_offset_min = _extract_local_date_hints(request.context)
+            store_context, streak_context = await asyncio.to_thread(
+                self._load_economy_context,
+                request.session_id,
+                local_date=local_date,
+                timezone_offset_min=timezone_offset_min,
+            )
             payload, turn_kwargs = self._build_chat_turn_payload(
-                request, memories, personality, turns
+                request,
+                memories,
+                personality,
+                turns,
+                store_context=store_context,
+                streak_context=streak_context,
             )
             try:
                 async with asyncio.timeout(self._llm_timeout_sec):
@@ -964,6 +1370,8 @@ class RevaService:
         *,
         session_id: str,
         time_of_day: str | None = None,
+        local_date: str | None = None,
+        timezone_offset_min: int | None = None,
     ) -> ProactiveResponse:
         """Generate a memory-driven proactive greeting or first-time onboarding prompt."""
         memories, personality, _turns = await asyncio.to_thread(
@@ -971,10 +1379,26 @@ class RevaService:
             session_id,
             memory_limit=_PROACTIVE_MEMORY_LIMIT,
         )
+        store_context, streak_context = await asyncio.to_thread(
+            self._load_economy_context,
+            session_id,
+            local_date=local_date,
+            timezone_offset_min=timezone_offset_min,
+        )
         prioritized_memories = _prioritize_study_memories(memories)
-        is_returning = len(prioritized_memories) > 0
+        is_returning = bool(prioritized_memories or store_context or streak_context)
         resolved_time = time_of_day or _infer_time_of_day()
-        fallback_dialogue = _build_proactive_fallback_dialogue(prioritized_memories, is_returning)
+        fallback_dialogue = _build_proactive_fallback_dialogue(
+            prioritized_memories,
+            is_returning,
+            store_context=store_context,
+            streak_context=streak_context,
+        )
+        proactive_kwargs: dict[str, Any] = {}
+        if store_context is not None:
+            proactive_kwargs["store_context"] = store_context
+        if streak_context is not None:
+            proactive_kwargs["streak_context"] = streak_context
 
         normalized = await self._run_with_fallback(
             fn_name="run_proactive_greeting",
@@ -983,6 +1407,7 @@ class RevaService:
                 personality.model_dump(),
                 resolved_time,
             ),
+            kwargs=proactive_kwargs or None,
             fallback_dialogue=fallback_dialogue,
             personality_state=personality,
         )
@@ -1060,6 +1485,105 @@ class RevaService:
             personality_state=final_personality,
         )
 
+    async def generate_store_reaction(
+        self,
+        *,
+        session_id: str,
+        kind: StoreReactionKind,
+        item_id: str,
+        coins: int | None = None,
+        coins_needed: int | None = None,
+        item_name: str | None = None,
+        slot: str | None = None,
+        price: int | None = None,
+    ) -> ReactionPayload:
+        """Generate a Tester-validated celebration or coin nudge for Store interactions."""
+        item_def = get_catalog_item(item_id)
+        resolved_name = item_name or (item_def.name if item_def is not None else None)
+        resolved_slot = slot or (item_def.slot.value if item_def is not None else None)
+        resolved_price = price if price is not None else (item_def.price if item_def else None)
+
+        resolved_coins = coins
+        if resolved_coins is None and self._store_repo is not None:
+            try:
+                state = await asyncio.to_thread(self._store_repo.get_state, session_id)
+                resolved_coins = int(getattr(state, "coins", 0) or 0)
+            except Exception:
+                logger.warning(
+                    "Failed to load store state for reaction on session %s.",
+                    session_id,
+                    exc_info=True,
+                )
+
+        resolved_needed = coins_needed
+        if resolved_needed is None and resolved_price is not None and resolved_coins is not None:
+            resolved_needed = max(0, resolved_price - resolved_coins)
+
+        memories, personality, _turns = await asyncio.to_thread(
+            self._load_session_context, session_id
+        )
+        event: dict[str, Any] = {"kind": kind, "item_id": item_id}
+        if resolved_name is not None:
+            event["item_name"] = resolved_name
+        if resolved_slot is not None:
+            event["slot"] = resolved_slot
+        if resolved_price is not None:
+            event["price"] = resolved_price
+        if resolved_coins is not None:
+            event["coins"] = resolved_coins
+        if resolved_needed is not None:
+            event["coins_needed"] = resolved_needed
+
+        fallback_dialogue = _build_store_fallback_dialogue(
+            kind=kind,
+            item_name=resolved_name,
+            coins_needed=resolved_needed,
+        )
+        normalized = await self._run_with_fallback(
+            fn_name="run_store_reaction",
+            args=(event, [m.model_dump() for m in memories], personality.model_dump()),
+            fallback_dialogue=fallback_dialogue,
+            personality_state=personality,
+            kwargs={"deadline_sec": self._reaction_budget_sec()},
+            timeout_sec=self._reaction_budget_sec(),
+        )
+        return ReactionPayload(
+            dialogue=normalized.dialogue,
+            validation_status=normalized.validation_status,
+            behavior=normalized.behavior,
+        )
+
+    async def generate_streak_reaction(
+        self,
+        *,
+        session_id: str,
+        reward_summary: RewardSummary | dict[str, Any] | None = None,
+        streak_status: StreakStatusResponse | dict[str, Any] | None = None,
+        kind: StreakReactionKind | None = None,
+    ) -> ReactionPayload:
+        """Generate a Tester-validated celebration or nudge for Streak/Focus events."""
+        memories, personality, _turns = await asyncio.to_thread(
+            self._load_session_context, session_id
+        )
+        event, fallback_dialogue = _build_streak_reaction_event(
+            reward_summary=reward_summary,
+            streak_status=streak_status,
+            kind=kind,
+        )
+        normalized = await self._run_with_fallback(
+            fn_name="run_streak_reaction",
+            args=(event, [m.model_dump() for m in memories], personality.model_dump()),
+            fallback_dialogue=fallback_dialogue,
+            personality_state=personality,
+            kwargs={"deadline_sec": self._reaction_budget_sec()},
+            timeout_sec=self._reaction_budget_sec(),
+        )
+        return ReactionPayload(
+            dialogue=normalized.dialogue,
+            validation_status=normalized.validation_status,
+            behavior=normalized.behavior,
+        )
+
 
 def _infer_time_of_day() -> str:
     """Return a coarse time-of-day label based on local server hour."""
@@ -1076,6 +1600,9 @@ def _infer_time_of_day() -> str:
 def _build_proactive_fallback_dialogue(
     memories: list[MemoryFact],
     is_returning: bool,
+    *,
+    store_context: dict[str, Any] | None = None,
+    streak_context: dict[str, Any] | None = None,
 ) -> str:
     """Construct a friendly offline proactive greeting prioritizing weak_topic and goal."""
     if not is_returning:
@@ -1122,6 +1649,35 @@ def _build_proactive_fallback_dialogue(
             parts.append(f"(Keeping your {goal_fact} in mind!)")
         else:
             parts.append(f"Your {goal_fact} is coming up—want a quick 60-second recall quiz?")
+
+    ambient_hints: list[str] = []
+    if streak_context:
+        days = int(streak_context.get("current_streak") or 0)
+        today_m = int(streak_context.get("today_minutes") or 0)
+        goal_m = int(streak_context.get("daily_goal_minutes") or 60)
+        streak_broken = bool(streak_context.get("streak_broken"))
+        if days > 0:
+            ambient_hints.append(f"Day {days} streak ({today_m} of {goal_m}m today)")
+        elif streak_broken and today_m < goal_m:
+            ambient_hints.append(
+                f"streak paused — finish {goal_m - today_m}m today to restart with a "
+                f"+{int(streak_context.get('comeback_bonus') or COMEBACK_BONUS_COINS)} "
+                "comeback bonus"
+            )
+        elif today_m > 0:
+            ambient_hints.append(f"{today_m} of {goal_m} minutes today")
+    if store_context:
+        worn = store_context.get("worn_items") or []
+        if worn and isinstance(worn[0], dict) and worn[0].get("name"):
+            ambient_hints.append(f"loving the {worn[0]['name']}")
+        nearest = store_context.get("nearest_item")
+        if isinstance(nearest, dict) and int(nearest.get("coins_needed") or 0) > 0:
+            ambient_hints.append(
+                f"{int(nearest['coins_needed'])} coins away from {nearest.get('name')}"
+            )
+    if ambient_hints:
+        parts.append(f"Plus: {'; '.join(ambient_hints)}!")
+
     if len(parts) == 1:
         parts.append("Ready for a focused study sprint or a quick brain break?")
     return " ".join(parts)
