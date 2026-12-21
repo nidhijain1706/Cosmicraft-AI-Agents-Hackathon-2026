@@ -22,7 +22,8 @@
  * - Focus -> Break -> Focus: after a sprint, one click starts the option's break
  *   (not logged as a sprint, and Simon Says stays playable), and when it ends
  *   one click starts the next sprint.
- * - Optional ambient brown noise plays only while a focus sprint is running.
+ * - Optional ambient brown noise: on means it plays, sprint or not, until it is
+ *   turned off (or REVA is muted).
  * - The countdown is computed from a deadline, not by counting ticks, so it
  *   stays accurate when the browser throttles timers in a background tab.
  * - If the backend is down the timer still runs; the sprint just isn't saved.
@@ -254,13 +255,13 @@ export function FocusTimer({
     [setRestingPose, sessionId],
   );
 
-  // Ambient noise only while a focus sprint runs: pausing, resetting, finishing,
-  // a break and unmounting all stop it (the synth also respects Mute).
+  // Ambient noise plays for as long as it is on, sprint or not, and stops when
+  // turned off or unmounted (the synth also respects Mute).
   useEffect(() => {
-    if (!ambientOn || mode !== "focus" || phase !== "running") return;
+    if (!ambientOn) return;
     soundSynth.startAmbient("brown_noise");
     return () => soundSynth.stopAmbient();
-  }, [ambientOn, mode, phase]);
+  }, [ambientOn]);
 
   const finish = useEffectEvent(async () => {
     setPhase("done");
@@ -646,7 +647,7 @@ export function FocusTimer({
             aria-pressed={ambientOn}
             aria-describedby={ambientOn && audio.muted ? ambientHintId : undefined}
             onClick={() => setAmbientOn(!ambientOn)}
-            title="Soft brown noise while a focus sprint runs"
+            title="Soft brown noise in the background until you turn it off"
             data-testid="focus-ambient"
             className={[
               "rounded-full px-4 py-2 text-[15px] font-medium transition-colors",
