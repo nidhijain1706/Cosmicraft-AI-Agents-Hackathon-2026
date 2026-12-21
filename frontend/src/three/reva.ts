@@ -6,7 +6,7 @@
  *
  * `createReva()` returns a rig: a `THREE.Group` and setters for expression,
  * paint, badge colour, wearables and one-shot moves (hop, wave, nod,
- * squash). `RevaRig.update()` advances idle motion; call it every frame.
+ * squash), plus the horse-riding dance (`dance`) for the end of a break. `RevaRig.update()` advances idle motion; call it every frame.
  * The R3F wrappers in `@/components/reva3d` own the canvas.
  *
  * Units: REVA stands on y = 0 and is about 3.3 units tall.
@@ -103,6 +103,11 @@ export interface RevaRig {
   nod(): void;
   /** Quick squash, e.g. when an item swaps on. */
   squash(): void;
+  /**
+   * Start or stop the horse-riding dance (the break-over celebration): a
+   * gallop bounce on the beat, holding the reins, then swinging a lasso.
+   */
+  dance(on: boolean): void;
   /** Idle motion (breathing, blinking, speech). `still` freezes everything. */
   update(dt: number, elapsed: number, still?: boolean): boolean;
   dispose(): void;
@@ -142,6 +147,9 @@ function screenGeometry(w: number, h: number, r: number): THREE.ShapeGeometry {
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const safeHex = (hex: string | null | undefined, fallback: string) =>
   hex && HEX.test(hex) ? hex : fallback;
+
+/** One beat of the break-over song (Gangnam Style, 132 BPM), in seconds. */
+export const DANCE_BEAT_S = 60 / 132;
 
 export function createReva(): RevaRig {
   const root = new THREE.Group();
@@ -273,6 +281,7 @@ export function createReva(): RevaRig {
   let hopStart = -1;
   let nodStart = -1;
   let squashStart = -1;
+  let danceStart = -1;
   let clock = 0;
   let faceDirty = true;
 
@@ -359,6 +368,10 @@ export function createReva(): RevaRig {
     squash() {
       squashStart = clock;
     },
+    dance(on) {
+      if (on && danceStart < 0) danceStart = clock;
+      if (!on) danceStart = -1;
+    },
     update(dt, elapsed, still = false) {
       clock = elapsed;
       let moving = false;
@@ -418,8 +431,22 @@ export function createReva(): RevaRig {
           moving = true;
         }
       }
+      // The dance: beats at the song's 132 BPM. A gallop bounce every beat,
+      // a step to each side every two, and the pose swaps every eight beats:
+      // both hands on the reins, then the right hand swings a lasso overhead.
+      const dancing = danceStart >= 0;
+      const beat = dancing ? (elapsed - danceStart) / DANCE_BEAT_S : 0;
+      const lasso = dancing && Math.floor(beat / 8) % 2 === 1;
+      let sway = 0;
+      if (dancing) {
+        y += Math.abs(Math.sin(Math.PI * beat)) * 0.16;
+        sway = Math.sin((Math.PI * beat) / 2);
+        moving = true;
+      }
       bodyGroup.position.y = y;
       bodyGroup.scale.set(sx, sy, sx);
+      bodyGroup.position.x += (sway * 0.12 - bodyGroup.position.x) * Math.min(1, dt * 12);
+      bodyGroup.rotation.z += (sway * 0.07 - bodyGroup.rotation.z) * Math.min(1, dt * 12);
 
       // Head tilt eases toward the pose; nods dip it forward.
       head.rotation.z += (tiltTarget - head.rotation.z) * Math.min(1, dt * 8);
@@ -432,15 +459,36 @@ export function createReva(): RevaRig {
           moving = true;
         }
       }
-      head.rotation.x = nod;
+      head.rotation.x = dancing ? Math.sin(2 * Math.PI * beat) * 0.08 : nod;
 
-      // Right arm (viewer's left) waves.
-      const right = arms[0];
-      if (elapsed < waveUntil) {
-        right.rotation.z = -2.5 + Math.sin(elapsed * 10) * 0.35;
-        moving = true;
+      // Arms. Each eases toward where it should be this frame.
+      const ease = Math.min(1, dt * 14);
+      const [right, left] = arms; // right is the viewer's left
+      if (dancing) {
+        // Reins: hands forward and crossed at the wrists, pumping on the beat.
+        const pump = Math.sin(2 * Math.PI * beat) * 0.12;
+        left.rotation.x += (-1.25 + pump - left.rotation.x) * ease;
+        left.rotation.z += (-0.45 - left.rotation.z) * ease;
+        if (lasso) {
+          // Lasso: the right hand up high, circling once a beat.
+          const turn = 2 * Math.PI * beat;
+          right.rotation.x += (Math.sin(turn) * 0.45 - right.rotation.x) * ease;
+          right.rotation.z += (-2.8 + Math.cos(turn) * 0.3 - right.rotation.z) * ease;
+        } else {
+          right.rotation.x += (-1.25 + pump - right.rotation.x) * ease;
+          right.rotation.z += (0.45 - right.rotation.z) * ease;
+        }
       } else {
-        right.rotation.z += (-0.28 - right.rotation.z) * Math.min(1, dt * 10);
+        left.rotation.x += (0 - left.rotation.x) * ease;
+        left.rotation.z += (0.28 - left.rotation.z) * ease;
+        right.rotation.x += (0 - right.rotation.x) * ease;
+        if (elapsed < waveUntil) {
+          // Right arm waves.
+          right.rotation.z = -2.5 + Math.sin(elapsed * 10) * 0.35;
+          moving = true;
+        } else {
+          right.rotation.z += (-0.28 - right.rotation.z) * Math.min(1, dt * 10);
+        }
       }
 
       // Slow orbit for world props that spin.

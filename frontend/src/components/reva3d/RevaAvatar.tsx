@@ -68,6 +68,8 @@ export interface RevaAvatarProps extends RevaRobotProps {
   wave?: number;
   nod?: number;
   squash?: number;
+  /** Do the horse-riding dance while true (3D only; the SVG REVA stays put). */
+  dancing?: boolean;
   framing?: "full" | "bust";
   shadow?: boolean;
   /** Always use the SVG robot. */
@@ -90,6 +92,7 @@ export function RevaAvatar({
   wave,
   nod,
   squash,
+  dancing = false,
   framing = "full",
   shadow,
   forceSvg,
@@ -149,6 +152,7 @@ export function RevaAvatar({
       data-wearing={wearingSummary(wearables)}
       data-paint={paintOf(wearables)}
       data-speaking={speaking ? "true" : "false"}
+      data-dancing={dancing ? "true" : "false"}
     >
       {renderer === "3d" && (
         <RevaScene
@@ -162,6 +166,7 @@ export function RevaAvatar({
           wave={wave}
           nod={nod}
           squash={squash}
+          dancing={dancing}
           // Off screen (a hidden page, scrolled away): hold still and stop drawing.
           still={reducedMotion || !onScreen}
           framing={framing}

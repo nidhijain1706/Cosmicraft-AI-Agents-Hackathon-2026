@@ -8,7 +8,8 @@
  * - today's mission: minutes studied of the daily goal (`GET /v1/streaks`);
  * - Start focus, with the coins a 25-minute sprint earns (from the server);
  * - Hype me and Quiz me, which ask REVA in the chat (`POST /v1/chat`),
- *   and Break, which opens a Simon Says break on the Games page.
+ *   and Break, which opens the Break window: a 2 to 15 minute timer, then
+ *   Gangnam Style while REVA does the horse-riding dance (`GET /v1/breaks/config`).
  *
  * It shows the session's robot state (`useRevaRobot`), so chat replies and the
  * greeting play here too. It waves when a reply lands and nods when the
@@ -17,11 +18,12 @@
  * Its test ids start with `buddy-`.
  */
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { QUICK_REPLIES } from "@/components/ChatPanel";
 import { useSoundSettings } from "@/components/MuteToggle";
 import { useRevaRobot, useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
+import { BreakWindow } from "@/components/app/BreakWindow";
 import { revaStatus } from "@/components/app/revaStatus";
 import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
 
@@ -42,8 +44,6 @@ export function quizMessage(topic: string | null): string {
 export interface StudyBuddyActions {
   /** Go to Focus, ready to start a sprint on `topic`. */
   startSprint: (topic: string) => void;
-  /** Go to Games, ready to start Simon Says. */
-  playSimon: () => void;
 }
 
 export function StudyBuddy({
@@ -63,6 +63,14 @@ export function StudyBuddy({
   const { muted, toggleMuted } = useSoundSettings();
   const [wave, setWave] = useState(0);
   const [nod, setNod] = useState(0);
+  const [breakOpen, setBreakOpen] = useState(false);
+  const [dancing, setDancing] = useState(false);
+  const breakButton = useRef<HTMLButtonElement>(null);
+  const closeBreak = useCallback(() => {
+    setBreakOpen(false);
+    setDancing(false);
+    breakButton.current?.focus();
+  }, []);
   const titleId = useId();
   const missionId = useId();
   const status = revaStatus({ busy, speaking, aloud: speech.speaking, eyes: pose.eyes });
@@ -105,9 +113,9 @@ export function StudyBuddy({
           height, so the stage fills the whole area (not a square) and REVA is
           as big as the card allows, with its waving arm still in view. */}
       <div className="flex min-h-0 max-lg:h-[260px] lg:flex-[7_1_0%]">
-        <div data-testid="buddy-stage" className="relative size-full">
+        <div data-testid="buddy-stage" data-dancing={dancing ? "true" : "false"} className="relative size-full">
           <RevaAvatar
-            eyes={pose.eyes}
+            eyes={dancing ? "excited" : pose.eyes}
             tiltDeg={pose.tiltDeg}
             color={pose.color}
             transitionMs={pose.transitionMs}
@@ -115,6 +123,7 @@ export function StudyBuddy({
             wearables={wornWearables}
             wave={wave}
             nod={nod}
+            dancing={dancing}
             framing="full"
             shadow={false}
             testId="study-reva"
@@ -225,7 +234,9 @@ export function StudyBuddy({
           <ActionChip
             tone="bg-tb-mint-tint text-tb-ink hover:bg-tb-mint/25"
             iconTone="text-tb-mint-floor"
-            onClick={actions.playSimon}
+            onClick={() => (breakOpen ? closeBreak() : setBreakOpen(true))}
+            expanded={breakOpen}
+            buttonRef={breakButton}
             testId="buddy-break"
             label="Break"
           >
@@ -233,6 +244,7 @@ export function StudyBuddy({
           </ActionChip>
         </div>
       </div>
+      {breakOpen && <BreakWindow onClose={closeBreak} onDancingChange={setDancing} />}
     </aside>
   );
 }
@@ -290,6 +302,8 @@ function ActionChip({
   iconTone,
   onClick,
   disabled = false,
+  expanded,
+  buttonRef,
   testId,
   label,
   children,
@@ -298,6 +312,9 @@ function ActionChip({
   iconTone: string;
   onClick: () => void;
   disabled?: boolean;
+  /** For a button that opens a window: whether it is open. */
+  expanded?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
   testId: string;
   label: string;
   children: ReactNode;
@@ -309,6 +326,8 @@ function ActionChip({
         if (!disabled) onClick();
       }}
       aria-disabled={disabled || undefined}
+      aria-expanded={expanded}
+      ref={buttonRef}
       data-testid={testId}
       className={`flex flex-col items-center gap-1 rounded-2xl px-2 py-2 text-[13px] font-medium transition-colors aria-disabled:opacity-60 ${tone} ${FOCUS_RING}`}
     >

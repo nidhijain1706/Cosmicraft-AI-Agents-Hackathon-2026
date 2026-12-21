@@ -562,6 +562,13 @@ export interface FocusRewardSummary {
 }
 
 /** Response of `GET /v1/streaks`. */
+/** GET /v1/breaks/config: what the Study card's Break window offers. */
+export interface BreakConfigResponse {
+  durations_minutes: number[];
+  /** Played (with REVA dancing) when the break is over, via YouTube's embedded player. */
+  song: { title: string; artist: string; youtube_id: string };
+}
+
 export interface StreakStatusResponse {
   session_id: string;
   coins: number;

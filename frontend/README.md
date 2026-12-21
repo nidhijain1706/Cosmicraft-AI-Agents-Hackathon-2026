@@ -45,7 +45,7 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | :--- | :--- |
 | `src/app/page.tsx` | Split-pane shell |
 | `src/components/layout/` | `workspaceNav.ts`: lets a page open another page |
-| `src/components/RevaSession.tsx` | `RevaSessionProvider`: one robot player, the chat transcript, mood, proactive greeting, Surprise Me and voice, shared by both panes |
+| `src/components/RevaSession.tsx` | `RevaSessionProvider`: one robot player, the chat transcript, mood, proactive greeting, Surprise Me and voice, shared by both panes. The app shows no Mood or Surprise Me buttons now; the session still sends `mood` (null) and can call `POST /v1/surprise` |
 | `src/components/ChatPanel.tsx` | Chat tab: streamed replies with live agent progress, composer, optional dictation |
 | `src/components/FocusPanel.tsx` | Focus page: `FocusTimer` with REVA beside it, then the streak pill and `StreakWidget` |
 | `src/components/GamesPanel.tsx` | Games page: `SimonSaysGame` with a big live REVA that coaches you in a bubble and nods, hops and waves |
@@ -59,7 +59,9 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/StorePanel.tsx` | Store tab: coin balance, category filters, item cards, free combo Preview, Buy (with confirmation), Wear, Remove |
 | `src/lib/useStore.ts` | Store state used by `RevaSessionProvider`: wallet, wardrobe, preview and the wearables REVA shows |
 | `src/components/wearables/` | SVG drawings of every Store item, layered on `RevaRobot` slot by slot |
-| `src/components/app/StudyBuddy.tsx` | The Study card beside the chat (38/62 split): REVA (no ring), voice replies and Sound, Today's mission (GET /v1/streaks), Start focus (+coins), and Hype me / Quiz me (POST /v1/chat) / Break (Simon Says). Mood and Surprise Me live under the chat box |
+| `src/components/app/StudyBuddy.tsx` | The Study card beside the chat (38/62 split): REVA (no ring), voice replies and Sound, Today's mission (GET /v1/streaks), Start focus (+coins), and Hype me / Quiz me (POST /v1/chat) / Break, which opens the Break window. REVA dances while the break-over song plays |
+| `src/components/app/BreakWindow.tsx` | The Break window: pick 2, 5, 10 or 15 minutes (`GET /v1/breaks/config`), a countdown, then Gangnam Style in YouTube's player while REVA does the horse-riding dance (`src/three/reva.ts` `dance`) |
+| `src/lib/youtube.ts` | Loads YouTube's IFrame Player API once, for the Break window's song |
 | `src/lib/useWebSpeech.ts` | Optional Web Speech dictation and read-aloud; degrades gracefully when unsupported or denied |
 | `src/lib/timeOfDay.ts` | Browser-local time of day sent with greetings and chat |
 | `src/components/RevaRobot.tsx` | Expressive SVG REVA: 10 eye presets, blinking, gaze, tilt, accent aura, breathing, speaking pulse, Store wearables |
