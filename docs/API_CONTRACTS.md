@@ -559,6 +559,23 @@ Clears all stored memories for a specific session (used by the Memory Dashboard 
 
 ## 5. Student Activities: Focus Mode & Simon Says Endpoints
 
+### `GET /v1/focus/presets`
+The Pomodoro options on the Focus page: each is a focus sprint and the break offered after it. The frontend has the same options built in, so the page still works if this call fails.
+
+**Response `200 OK`:**
+```json
+{
+  "presets": [
+    { "id": "25-5", "focus_minutes": 25, "break_minutes": 5, "label": "Pomodoro" },
+    { "id": "45-5", "focus_minutes": 45, "break_minutes": 5, "label": "Deep work" },
+    { "id": "50-10", "focus_minutes": 50, "break_minutes": 10, "label": "Long" },
+    { "id": "90-15", "focus_minutes": 90, "break_minutes": 15, "label": "Flow" }
+  ],
+  "default_id": "25-5"
+}
+```
+- Starting a sprint sends `focus_minutes * 60` as `duration_sec` to `POST /v1/focus/start`; the break is not logged on the server.
+
 ### `POST /v1/focus/start`
 Starts and persists a new focus sprint record.
 
@@ -570,7 +587,7 @@ Starts and persists a new focus sprint record.
   "topic": "Linear Algebra"
 }
 ```
-- `duration_sec` (`int`, required): Must be `>= 1` (e.g., `15` for quick demo, `1500` for 25m Pomodoro).
+- `duration_sec` (`int`, required): Must be `>= 1` (e.g., `1500` for the 25/5 Pomodoro, `2700` for 45/5).
 - `topic` (`string | null`, optional): Study subject for the sprint.
 
 **Response (`201 Created`):**

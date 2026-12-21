@@ -562,6 +562,19 @@ export interface FocusRewardSummary {
 }
 
 /** Response of `GET /v1/streaks`. */
+/** One Pomodoro option on the Focus page (GET /v1/focus/presets). */
+export interface FocusPreset {
+  id: string;
+  focus_minutes: number;
+  break_minutes: number;
+  label: string;
+}
+
+export interface FocusPresetsResponse {
+  presets: FocusPreset[];
+  default_id: string;
+}
+
 /** GET /v1/breaks/config: what the Study card's Break window offers. */
 export interface BreakConfigResponse {
   durations_minutes: number[];

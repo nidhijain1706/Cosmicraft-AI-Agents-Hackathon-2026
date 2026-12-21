@@ -50,7 +50,7 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/FocusPanel.tsx` | Focus page: `FocusTimer` with REVA beside it, then the streak pill and `StreakWidget` |
 | `src/components/GamesPanel.tsx` | Games page: `SimonSaysGame` with a big live REVA that coaches you in a bubble and nods, hops and waves |
 | `src/components/activityLock.tsx` | Lets only one of a focus sprint and a Simon Says game run at a time (they share the robot) |
-| `src/components/FocusTimer.tsx` | Focus sprint countdown (25m, 5m, 1m, 15s presets) that holds REVA in focused eyes and shows what each sprint earned |
+| `src/components/FocusTimer.tsx` | Focus sprint countdown with Pomodoro options (25/5, 45/5, 50/10, 90/15 minutes of focus/break, from `GET /v1/focus/presets`) that holds REVA in focused eyes and shows what each sprint earned |
 | `src/components/FocusReward.tsx` | A completed sprint's coins, Store goal, minutes, and milestone or comeback celebration (confetti skipped for reduced motion) |
 | `src/components/StreakWidget.tsx` | Daily 60-minute bar, streak/longest/freezes, next milestone, the 3 to 100 day ladder, and the Weekly Rest Day |
 | `src/lib/useStreaks.ts` | Streak state used by `RevaSessionProvider`, always for the student's local day (`localDay()`) |

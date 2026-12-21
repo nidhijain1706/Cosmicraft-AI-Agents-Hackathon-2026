@@ -23,6 +23,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...actual,
+    getFocusPresets: vi.fn(() => new Promise(() => {})),
     getProactiveGreeting: vi.fn(),
     getConversationTurns: vi.fn(() => Promise.resolve({ session_id: "student_default", turns: [] })),
     getStoreCatalog: vi.fn(),
@@ -74,9 +75,9 @@ async function runSprint(response: FocusCompleteResponse | Promise<FocusComplete
   });
   if (response instanceof Error) vi.mocked(api.completeFocus).mockRejectedValueOnce(response);
   else vi.mocked(api.completeFocus).mockReturnValueOnce(Promise.resolve(response));
-  await click("focus-preset-1m");
+  await click("focus-preset-25-5");
   await click("focus-start");
-  await advance(60_000);
+  await advance(25 * 60_000);
 }
 
 async function renderTimer({ owned = ["face_focus_glasses"], coins = 0 } = {}) {
@@ -108,7 +109,7 @@ function stubReducedMotion(reduce: boolean) {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date(2026, 11, 20, 23, 50, 0));
+  vi.setSystemTime(new Date(2026, 11, 20, 23, 20, 0)); // a 25-minute sprint ends at 11:45 PM
   stubReducedMotion(false);
 });
 
@@ -128,7 +129,7 @@ describe("Focus coin rewards", () => {
 
     await runSprint(completed(rewardSummary({ coins_earned: 20, total_coins: 20, minutes_added: 25, today_minutes: 25 })));
 
-    // 11:50 PM local time still counts for that day.
+    // 11:45 PM local time still counts for that day.
     expect(api.completeFocus).toHaveBeenCalledWith({
       session_id: "student_default",
       focus_id: "foc_1",
@@ -329,11 +330,37 @@ describe("FocusTimer prefill from Today", () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(topic, "Matrices");
       topic.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await click("focus-preset-1m");
+    await click("focus-preset-45-5");
     await click("focus-start");
     await act(async () => view.rerender(ui({ text: "Eigenvalues", nonce: 1 })));
     await click("focus-reset");
     expect((byTestId("focus-topic") as HTMLInputElement).value).toBe("Matrices");
-    expect(byTestId("focus-preset-1m")!.getAttribute("aria-pressed")).toBe("true");
+    expect(byTestId("focus-preset-45-5")!.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("FocusTimer options", () => {
+  it("shows the Pomodoro pairs, 25/5 first, and no demo lengths", async () => {
+    await renderTimer();
+    const options = [...document.querySelectorAll('[data-testid^="focus-preset-"]')];
+    expect(options.map((o) => o.textContent)).toEqual(["25/5 Pomodoro", "45/5 Deep work", "50/10 Long", "90/15 Flow"]);
+    expect(options[0].getAttribute("aria-pressed")).toBe("true");
+    expect(options[0].getAttribute("aria-label")).toBe("25 minutes focus, 5 minutes break (Pomodoro)");
+    expect(byTestId("focus-clock")!.textContent).toBe("25:00");
+  });
+
+  it("uses the options the server sends (GET /v1/focus/presets)", async () => {
+    vi.mocked(api.getFocusPresets).mockResolvedValueOnce({
+      presets: [
+        { id: "25-5", focus_minutes: 25, break_minutes: 5, label: "Pomodoro" },
+        { id: "30-10", focus_minutes: 30, break_minutes: 10, label: "Custom" },
+      ],
+      default_id: "25-5",
+    });
+    await renderTimer();
+    expect(api.getFocusPresets).toHaveBeenCalledTimes(1);
+    await click("focus-preset-30-10");
+    expect(byTestId("focus-clock")!.textContent).toBe("30:00");
+    expect(document.querySelector('[data-testid="focus-preset-90-15"]')).toBeNull();
   });
 });
