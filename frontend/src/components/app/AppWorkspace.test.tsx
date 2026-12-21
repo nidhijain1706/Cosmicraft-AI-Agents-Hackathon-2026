@@ -101,6 +101,23 @@ describe("AppWorkspace", () => {
     }
   });
 
+  it("every nav link shows its page's icon, in the rail and the phone tab bar", async () => {
+    pendingGreetingAndMemories();
+    render(<Harness />);
+    await act(async () => {});
+    for (const view of APP_VIEWS) {
+      const links = [...document.querySelectorAll<HTMLAnchorElement>(`nav a[href="${view.href}"]`)];
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        const icon = link.querySelector("svg[data-icon]")!;
+        expect(icon.getAttribute("data-icon")).toBe(view.id);
+        // Decorative: the link is still named by its label alone.
+        expect(icon.getAttribute("aria-hidden")).toBe("true");
+        expect(link.textContent!.trim()).toBe(view.label);
+      }
+    }
+  });
+
   it("nav links are real links to the page URLs", async () => {
     pendingGreetingAndMemories();
     render(<Harness />);
