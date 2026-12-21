@@ -171,7 +171,11 @@ export function FocusTimer({
   const active = timerActive && mode === "focus";
 
   // Prefill from Today (adjusting state during render, once per nonce).
-  if (initialTopic && initialTopic.nonce !== appliedPrefill && !timerActive) {
+  // A request that arrives mid-sprint is dropped, not saved for later: it
+  // would otherwise overwrite the topic once the sprint ends.
+  if (initialTopic && initialTopic.nonce !== appliedPrefill && timerActive) {
+    setAppliedPrefill(initialTopic.nonce);
+  } else if (initialTopic && initialTopic.nonce !== appliedPrefill) {
     setAppliedPrefill(initialTopic.nonce);
     setTopic(initialTopic.text.slice(0, FOCUS_TOPIC_MAX_LENGTH));
     if (mode === "focus") {
