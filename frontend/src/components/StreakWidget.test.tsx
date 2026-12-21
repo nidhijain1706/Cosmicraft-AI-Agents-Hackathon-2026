@@ -151,6 +151,13 @@ describe("StreakWidget", () => {
     });
     expect(byTestId("streak-rest-confirm")).toBeNull();
     expect(document.activeElement).toBe(byTestId("streak-rest-day"));
+
+    await click("streak-rest-day");
+    await act(async () => {
+      byTestId("streak-rest-yes")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(byTestId("streak-rest-confirm")).toBeNull();
+    expect(document.activeElement).toBe(byTestId("streak-rest-day"));
     expect(api.activateRestDay).not.toHaveBeenCalled();
   });
 

@@ -277,6 +277,9 @@ export function StreakWidget({ className = "" }: { className?: string }) {
               <div
                 role="group"
                 aria-labelledby={confirmId}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") closeConfirm();
+                }}
                 data-testid="streak-rest-confirm"
                 className="flex flex-col gap-2 rounded-xl border border-slate-700 bg-slate-950/60 p-3"
               >
@@ -296,9 +299,6 @@ export function StreakWidget({ className = "" }: { className?: string }) {
                     ref={cancelRef}
                     type="button"
                     onClick={closeConfirm}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") closeConfirm();
-                    }}
                     data-testid="streak-rest-cancel"
                     className={`${BUTTON} border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
                   >
