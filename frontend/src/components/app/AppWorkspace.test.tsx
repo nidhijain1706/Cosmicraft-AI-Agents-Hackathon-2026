@@ -138,7 +138,7 @@ describe("AppWorkspace", () => {
     await act(async () => {});
     expect(document.querySelector("#robot-pane-title")).toBeNull();
     expect(document.querySelector("[data-testid=robot-stage]")).toBeNull();
-    expect(document.querySelectorAll("[data-testid=buddy-surprise]")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-testid=surprise-button]")).toHaveLength(1);
     expect(document.querySelectorAll("[data-testid=buddy-mute]")).toHaveLength(1);
   });
 

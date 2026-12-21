@@ -68,6 +68,9 @@ class StreakStatusResponse(BaseModel):
     today_date: str
     today_minutes: int
     daily_goal_minutes: int
+    coins_per_25_minutes: int = Field(
+        default=20, description="Coins a completed 25-minute focus sprint earns."
+    )
     freezes_available: int
     rest_day_available_this_week: bool
     last_rest_date: str | None = None

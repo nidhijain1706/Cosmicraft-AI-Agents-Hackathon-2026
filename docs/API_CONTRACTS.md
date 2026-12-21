@@ -1220,6 +1220,7 @@ Returns the student's coin wallet summary, daily 60-minute progress, freeze & re
   "today_date": "2026-12-20",
   "today_minutes": 42,
   "daily_goal_minutes": 60,
+  "coins_per_25_minutes": 20,
   "freezes_available": 1,
   "rest_day_available_this_week": true,
   "last_rest_date": null,
@@ -1233,6 +1234,7 @@ Returns the student's coin wallet summary, daily 60-minute progress, freeze & re
 }
 ```
 - `next_milestone` is `null` once all milestones (`100` days) have been claimed.
+- `coins_per_25_minutes` is what a completed 25-minute focus sprint earns (`REVA_COINS_PER_25M`, default `20`). The Study card shows it on **Start focus** ("+20 coins") and shows `today_minutes` of `daily_goal_minutes` as **Today's mission**.
 
 ### `POST /v1/streaks/rest-day`
 Marks `local_date` (today) as the student's protected **Weekly Rest Day** so missing today's 60-minute goal does not break `current_streak`. Allowed once per `REST_DAY_WINDOW_DAYS` (`7` days).

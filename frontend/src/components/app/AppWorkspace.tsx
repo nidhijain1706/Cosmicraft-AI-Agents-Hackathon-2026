@@ -229,7 +229,8 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
                 aria-label={v.title}
                 hidden={v.id !== active}
                 data-view={v.id}
-                className="flex min-h-full flex-col"
+                // Study fills the page and never scrolls on desktop: only its chat log does.
+                className={`flex min-h-full flex-col ${v.id === "chat" ? "lg:h-full" : ""}`}
               >
                 <ViewContent
                   id={v.id}
@@ -280,10 +281,15 @@ function ViewContent({
     case "today":
       return <TodayPage memories={memories} today={today} actions={actions} />;
     case "chat":
-      // REVA at the bottom left, the chat to its right (stacked on phones).
+      // REVA on the left (40%), the chat on the right (60%), whether the nav is
+      // open or collapsed; stacked on phones. Neither column scrolls the page:
+      // the chat log scrolls inside the chat.
       return (
-        <div className="flex min-h-0 flex-1 flex-col gap-6 lg:grid lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-10">
-          <StudyBuddy className="lg:sticky lg:bottom-0 lg:self-end" />
+        <div
+          data-testid="study-layout"
+          className="flex min-h-0 flex-1 flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-8"
+        >
+          <StudyBuddy actions={actions} topic={memories.current_subject ?? null} className="lg:h-full" />
           <ChatPanel />
         </div>
       );

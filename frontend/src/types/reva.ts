@@ -574,6 +574,8 @@ export interface StreakStatusResponse {
   today_date: string;
   today_minutes: number;
   daily_goal_minutes: number;
+  /** Coins a completed 25-minute focus sprint earns (server setting, default 20). */
+  coins_per_25_minutes: number;
   freezes_available: number;
   rest_day_available_this_week: boolean;
   last_rest_date: string | null;

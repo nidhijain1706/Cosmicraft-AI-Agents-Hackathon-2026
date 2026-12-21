@@ -789,7 +789,10 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
     compact_hint = _format_ambient_reward_hint(store_context, streak_context, compact=True)
     hint_suffix = f" ({compact_hint})" if compact_hint else ""
 
-    if study_mode == "socratic" and trigger_type == "user_chat":
+    # "Quiz me" (the Study card's button) gets a quiz question, in Study Mode
+    # too (see below); other study messages that mention a quiz stay Socratic.
+    asks_for_quiz = "quiz me" in intent.lower()
+    if study_mode == "socratic" and trigger_type == "user_chat" and not asks_for_quiz:
         focus_topic = topic_label or "this concept"
         level_note = f" (keeping it {grade_or_level}-friendly)" if grade_or_level else ""
         style_note = f" using {explanation_style}" if explanation_style else ""
@@ -834,7 +837,25 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
         }
 
     lowered = intent.lower()
-    if any(word in lowered for word in ("tired", "sleepy", "exhausted", "stressed")):
+    if any(word in lowered for word in ("hype", "pep talk", "motivat")):
+        eyes = "excited"
+        color = "#F97316"
+        sound = "fanfare"
+        topic_note = f" {topic_label} doesn't stand a chance." if topic_label else ""
+        dialogue = (
+            f"{greeting_prefix}You showed up, and that's the hardest part!{topic_note} "
+            f"One focused sprint at a time—let's go!{hint_suffix}"
+        )
+    elif "quiz" in lowered:
+        eyes = "thinking"
+        color = "#8B5CF6"
+        sound = "boop"
+        on_topic = f" on {topic_label}" if topic_label else ""
+        dialogue = (
+            f"{greeting_prefix}Quiz time{on_topic}! Question 1: explain the key idea "
+            f"in one sentence, as if to a friend. Take your time.{hint_suffix}"
+        )
+    elif any(word in lowered for word in ("tired", "sleepy", "exhausted", "stressed")):
         eyes = "happy"
         color = "#60A5FA"
         sound = "chime"

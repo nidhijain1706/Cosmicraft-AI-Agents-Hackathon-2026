@@ -13,6 +13,7 @@ from app.economy_config import (
     MILESTONE_BY_DAYS,
     REST_DAY_WINDOW_DAYS,
     STREAK_MILESTONES,
+    get_coins_per_25m,
     get_daily_goal_minutes,
     get_max_local_date_skew_days,
 )
@@ -462,6 +463,7 @@ class StreaksRepository:
                 today_date=target_iso,
                 today_minutes=0,
                 daily_goal_minutes=daily_goal_minutes,
+                coins_per_25_minutes=get_coins_per_25m(),
                 freezes_available=0,
                 rest_day_available_this_week=True,
                 last_rest_date=None,
@@ -505,6 +507,7 @@ class StreaksRepository:
             today_date=target_iso,
             today_minutes=today_minutes,
             daily_goal_minutes=daily_goal_minutes,
+            coins_per_25_minutes=get_coins_per_25m(),
             freezes_available=freezes_available,
             rest_day_available_this_week=rest_available,
             last_rest_date=last_rest_date,

@@ -498,3 +498,15 @@ def test_default_skew_guard_blocks_future_date_that_would_freeze_streak(
     assert day1["reward_summary"]["streak"] == 1
     assert day2["reward_summary"]["streak"] == 2
     assert day2["reward_summary"]["today_minutes"] == 60
+
+
+def test_streak_status_reports_the_sprint_reward_from_the_server_setting(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Study card shows "+N coins" from this field, so it follows REVA_COINS_PER_25M."""
+    params = {"session_id": "coins_per_sprint", "local_date": "2026-12-01"}
+    assert api_client.get("/v1/streaks", params=params).json()["coins_per_25_minutes"] == 20
+
+    monkeypatch.setenv("REVA_COINS_PER_25M", "35")
+    assert api_client.get("/v1/streaks", params=params).json()["coins_per_25_minutes"] == 35

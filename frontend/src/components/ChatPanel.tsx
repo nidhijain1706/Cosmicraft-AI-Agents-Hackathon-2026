@@ -15,7 +15,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
-import { MOODS, useRevaSession, type ChatMessage } from "@/components/RevaSession";
+import { MOODS, useRevaSession, type ChatMessage, type Mood } from "@/components/RevaSession";
 import type { AgentStepStatus, AgentTraceStep } from "@/types/reva";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
@@ -229,7 +229,7 @@ const MIC_UNSUPPORTED = "Voice input isn't supported in this browser. You can st
 const STICKY_SCROLL_PX = 48;
 
 export function ChatPanel() {
-  const { messages, busy, mood, sendMessage, speech, studyMode, setStudyMode } = useRevaSession();
+  const { messages, busy, mood, setMood, surprise, sendMessage, speech, studyMode, setStudyMode } = useRevaSession();
   const [draft, setDraft] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -321,7 +321,9 @@ export function ChatPanel() {
         onScroll={handleScroll}
         role="log"
         aria-label="Conversation with REVA"
-        className="flex max-h-[60vh] min-h-64 flex-1 flex-col gap-6 overflow-y-auto pr-1 lg:max-h-none"
+        // `relative`: the messages' screen-reader labels (sr-only, absolutely
+        // positioned) stay inside the log instead of stretching the page's scroll.
+        className="relative flex max-h-[60vh] min-h-64 flex-1 flex-col gap-6 overflow-y-auto pr-1 lg:max-h-none"
         data-testid="chat-log"
       >
         {messages.length === 0 ? (
@@ -351,7 +353,7 @@ export function ChatPanel() {
       </div>
 
       <form onSubmit={handleSubmit} className="flex shrink-0 flex-col gap-2" aria-label="Message REVA">
-        <div className="flex items-center gap-2 rounded-[30px] bg-tb-cloud p-2 pl-5 focus-within:outline-2 focus-within:outline-tb-cobalt">
+        <div className="flex items-center gap-2 rounded-[30px] bg-tb-cloud p-2 pl-5 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-tb-cobalt">
           <label htmlFor={inputId} className="sr-only">
             Message REVA
           </label>
@@ -424,8 +426,22 @@ export function ChatPanel() {
           >
             {micHint ?? ""}
           </p>
-          <div className="flex items-center gap-3">
-            {moodLabel && <p data-testid="chat-mood">Mood: {moodLabel}</p>}
+          <div className="flex items-center gap-2">
+            <MoodMenu mood={mood} label={moodLabel} onPick={setMood} />
+            {/* aria-disabled, not disabled: disabling the focused button would drop focus to <body>. */}
+            <button
+              type="button"
+              onClick={() => {
+                if (busy === null) void surprise();
+              }}
+              aria-disabled={busy !== null || undefined}
+              aria-busy={busy === "surprise"}
+              title="REVA invents a quick riddle, fact or mini challenge for you."
+              data-testid="surprise-button"
+              className={`rounded-full bg-tb-tomato-tint px-3 py-1.5 text-[13px] font-medium text-tb-ink hover:bg-tb-tomato/20 aria-disabled:opacity-60 ${FOCUS_RING}`}
+            >
+              {busy === "surprise" ? "Thinking…" : "Surprise me"}
+            </button>
             <button
               type="button"
               aria-pressed={studyMode}
@@ -451,6 +467,83 @@ export function ChatPanel() {
           </div>
         </div>
       </form>
+    </div>
+  );
+}
+
+/**
+ * The student's mood (FR-13): a small button that opens the five mood pills.
+ * The mood goes with every chat turn and Surprise Me; picking it again clears it.
+ */
+function MoodMenu({
+  mood,
+  label,
+  onPick,
+}: {
+  mood: Mood | null;
+  label: string | undefined;
+  onPick: (mood: Mood | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  return (
+    <div
+      className="relative"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.stopPropagation();
+          setOpen(false);
+          buttonRef.current?.focus();
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((value) => !value)}
+        data-testid="chat-mood"
+        className={`rounded-full px-3 py-1.5 text-[13px] font-medium ${
+          label ? "bg-tb-mint-tint text-tb-ink" : "bg-tb-cloud text-tb-ink hover:bg-tb-cloud-floor"
+        } ${FOCUS_RING}`}
+      >
+        {label ? `Mood: ${label}` : "Mood"}
+      </button>
+      {open && (
+        <div
+          id={menuId}
+          role="group"
+          aria-label="How are you feeling?"
+          className="absolute right-0 bottom-full z-10 mb-2 flex gap-1.5 rounded-full bg-white p-1.5 shadow-[0_8px_24px_rgba(18,26,51,0.14)]"
+        >
+          {MOODS.map(({ value, label: moodName }) => {
+            const selected = mood === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => {
+                  onPick(selected ? null : value);
+                  setOpen(false);
+                  buttonRef.current?.focus();
+                }}
+                data-testid={`mood-${value}`}
+                className={`rounded-full px-3 py-1.5 text-[13px] font-medium whitespace-nowrap ${
+                  selected ? "bg-tb-mint text-tb-ink" : "bg-tb-cloud text-tb-ink hover:bg-tb-cloud-floor"
+                } ${FOCUS_RING}`}
+              >
+                {moodName}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
