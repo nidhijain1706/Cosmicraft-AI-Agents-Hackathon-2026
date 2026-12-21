@@ -26,6 +26,7 @@ import {
 } from "react";
 
 import { ChatPanel } from "@/components/ChatPanel";
+import { StudyBuddy } from "@/components/app/StudyBuddy";
 import { FocusAndGamesPanel } from "@/components/FocusAndGamesPanel";
 import { MemoryDashboard } from "@/components/MemoryDashboard";
 import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
@@ -268,7 +269,13 @@ function ViewContent({
     case "today":
       return <TodayPage memories={memories} today={today} actions={actions} />;
     case "chat":
-      return <ChatPanel />;
+      // REVA at the bottom left, the chat to its right (stacked on phones).
+      return (
+        <div className="flex min-h-0 flex-1 flex-col gap-6 lg:grid lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-10">
+          <StudyBuddy className="lg:sticky lg:bottom-0 lg:self-end" />
+          <ChatPanel />
+        </div>
+      );
     case "studio":
       return <StudioPanel />;
     case "focus":
