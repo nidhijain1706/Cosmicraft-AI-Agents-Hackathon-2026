@@ -111,6 +111,16 @@ describe("StorePanel", () => {
     expect(robot().dataset.wearing).toBe("head:scholar_beanie");
   });
 
+  it("shows each item on a small REVA in its row", async () => {
+    await renderStore();
+    const rows = document.querySelectorAll("[data-testid^=store-item-]");
+    const thumbs = document.querySelectorAll("[data-testid=store-thumb]");
+    expect(thumbs.length).toBe(rows.length);
+    expect(rows.length).toBeGreaterThan(0);
+    const first = rows[0].querySelector("[data-testid=store-thumb]")!;
+    expect(first.getAttribute("aria-label")).toMatch(/ on REVA$/);
+  });
+
   it("filters by category", async () => {
     await renderStore();
     await click(byTestId("store-filter-helmets"));

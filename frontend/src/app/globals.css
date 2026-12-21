@@ -12,7 +12,7 @@
  */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 .theme-toybox {
@@ -29,6 +29,11 @@
   --tb-mint: #2fcb8a;
   --tb-mint-floor: #29b87c;
   --tb-ink: #121a33;
+  /* Soft fills for status rows (ink text on all of them). */
+  --tb-cobalt-tint: #e5ebff;
+  --tb-sunflower-tint: #fff3cf;
+  --tb-tomato-tint: #ffe4dd;
+  --tb-mint-tint: #dcf6ea;
   /* Ink at 64%, flattened onto white. */
   --tb-muted: #676c7c;
   --theme-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
@@ -77,6 +82,10 @@
   --color-tb-mint: var(--tb-mint);
   --color-tb-mint-floor: var(--tb-mint-floor);
   --color-tb-ink: var(--tb-ink);
+  --color-tb-cobalt-tint: var(--tb-cobalt-tint);
+  --color-tb-sunflower-tint: var(--tb-sunflower-tint);
+  --color-tb-tomato-tint: var(--tb-tomato-tint);
+  --color-tb-mint-tint: var(--tb-mint-tint);
   --color-tb-muted: var(--tb-muted);
 
   --color-desk-sky: var(--desk-sky);
@@ -91,4 +100,35 @@
   --color-desk-pink: var(--desk-pink);
   --color-desk-ink: var(--desk-ink);
   --color-desk-pencil: var(--desk-pencil);
+}
+
+@keyframes today-pop {
+  from {
+    opacity: 0;
+    transform: translateX(-1.5rem) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-1.5rem) scale(1);
+  }
+}
+
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }

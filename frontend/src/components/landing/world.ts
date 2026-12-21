@@ -1,0 +1,203 @@
+/**
+ * The Desk Diorama world: one isometric study desk whose objects are REVA's
+ * features (notebook = Memory, tomato timer = Focus, Simon pads = break games,
+ * calendar = streak, monitor = Studio, drawer chest = Wardrobe).
+ *
+ * Coordinates are desk units: `x` runs to the lower right, `y` to the lower
+ * left and `z` up. `project` turns them into flat iso screen units, used by
+ * the server-rendered stills (`IsoDesk`); the 3D scene uses the same numbers
+ * as world positions, so both agree on where everything sits.
+ */
+
+export const COS30 = Math.cos(Math.PI / 6);
+
+/** Flat iso projection: desk units to screen units (y grows downwards). */
+export function project(x: number, y: number, z = 0): [number, number] {
+  return [(x - y) * COS30, (x + y) * 0.5 - z];
+}
+
+/** The 3 flat tones of a solid: its top, its lower-left face and its lower-right face. */
+export interface Tones {
+  top: string;
+  left: string;
+  right: string;
+}
+
+export interface Solid {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  /** Size along x. */
+  w: number;
+  /** Size along y. */
+  d: number;
+  /** Height. */
+  h: number;
+  tones: Tones;
+}
+
+export const DESK_TONES = {
+  sky: "#eaf1ff",
+  top: "#ffffff",
+  edge: "#c8d6f5",
+  left: "#d5e0f7",
+  right: "#bcccf0",
+  blue: "#3a62ff",
+  blueLip: "#2643c4",
+  highlighter: "#ffe04a",
+  pink: "#ff9db4",
+  ink: "#1b2440",
+  pencil: "#56618a",
+  coin: "#ffd21f",
+} as const;
+
+const T = DESK_TONES;
+
+export const DESK: Solid = {
+  id: "desk",
+  x: 0,
+  y: 0,
+  z: -0.9,
+  w: 16,
+  d: 10,
+  h: 0.9,
+  tones: { top: T.top, left: T.left, right: T.right },
+};
+
+/** Fixed solids, back to front. */
+export const SOLIDS: Solid[] = [
+  { id: "monitor-base", x: 12.3, y: 0.5, z: 0, w: 2, d: 1.6, h: 0.16, tones: { top: T.top, left: T.left, right: T.right } },
+  { id: "monitor-neck", x: 13.1, y: 0.6, z: 0.16, w: 0.4, d: 0.3, h: 1.1, tones: { top: T.ink, left: T.ink, right: "#11182e" } },
+  { id: "monitor", x: 10.6, y: 0.45, z: 1.15, w: 5.2, d: 0.45, h: 3.9, tones: { top: "#2c375e", left: T.ink, right: "#11182e" } },
+  { id: "notebook", x: 4, y: 1.4, z: 0, w: 5, d: 3.2, h: 0.32, tones: { top: T.top, left: T.blue, right: T.blueLip } },
+  { id: "calendar", x: 0.4, y: 6.3, z: 0, w: 2.8, d: 0.8, h: 2.1, tones: { top: T.top, left: T.top, right: T.right } },
+  { id: "chest", x: 12.8, y: 3.6, z: 0, w: 3, d: 3.1, h: 3.6, tones: { top: T.top, left: T.left, right: T.right } },
+  { id: "pad-blue", x: 6.2, y: 6.3, z: 0, w: 1.5, d: 1.5, h: 0.36, tones: { top: T.blue, left: T.blueLip, right: T.blueLip } },
+  { id: "pad-yellow", x: 7.8, y: 6.3, z: 0, w: 1.5, d: 1.5, h: 0.36, tones: { top: T.highlighter, left: "#e0bd1d", right: "#c9a812" } },
+  { id: "pad-pink", x: 6.2, y: 7.9, z: 0, w: 1.5, d: 1.5, h: 0.36, tones: { top: T.pink, left: "#e88aa1", right: "#d97690" } },
+  { id: "pad-ink", x: 7.8, y: 7.9, z: 0, w: 1.5, d: 1.5, h: 0.36, tones: { top: T.ink, left: "#11182e", right: "#0b1020" } },
+  { id: "block", x: 8.4, y: 9.5, z: 0, w: 0.8, d: 0.8, h: 0.8, tones: { top: T.pink, left: "#f5a9bb", right: "#e88aa1" } },
+];
+
+/** The drawer, closed (hero) or pulled out 1.5 units with coins inside (Wardrobe scene). */
+export function drawer(open: boolean): Solid {
+  return {
+    id: "drawer",
+    x: 13.1,
+    // Its front sits 0.8 proud of the chest (front face at y = 6.7), or 1.5 units further out.
+    y: (open ? 9 : 7.5) - 2.6,
+    z: 1.9,
+    w: 2.5,
+    d: 2.6,
+    h: 1.4,
+    tones: { top: T.blueLip, left: T.blue, right: T.blueLip },
+  };
+}
+
+/** A printed label lying flat on the desk top, reading towards the lower right. */
+export interface DeskLabel {
+  text: string;
+  x: number;
+  y: number;
+  size: number;
+}
+
+export const DESK_LABELS: DeskLabel[] = [
+  { text: "Memory", x: 4.3, y: 5.15, size: 0.42 },
+  { text: "Focus", x: 3.6, y: 6.55, size: 0.42 },
+  { text: "Break games", x: 5.7, y: 9.75, size: 0.42 },
+  { text: "Wardrobe", x: 12.4, y: 9.55, size: 0.42 },
+];
+
+/** Where the tomato timer sits. */
+export const TOMATO_SPOT = { x: 4.9, y: 5.6 } as const;
+
+/** Where REVA stands, and the still each scene shows. */
+export const REVA_SPOT = { x: 9.5, y: 5.1 } as const;
+
+export type SceneId = "hero" | "memory" | "focus" | "studio" | "wardrobe";
+
+export interface SceneCamera {
+  /** Desk point the camera looks at. */
+  at: [number, number, number];
+  /** Zoom: screen pixels per desk unit at the reference size (1440 x 900, or 390 x 440 on phones). */
+  scale: number;
+  /** Where on screen the target lands, as fractions of width and height. */
+  frame: [number, number];
+}
+
+export interface SceneDef {
+  id: SceneId;
+  camera: SceneCamera;
+  /** Phone camera, for a portrait still below the copy. */
+  mobile: SceneCamera;
+  /** REVA in this scene: which still, and where she stands. */
+  reva: { src: string; x: number; y: number; height: number } | null;
+  /** Things this scene leaves out (they fade out during the camera move). */
+  hide: readonly string[];
+  /** Where the copy sits: the Studio scene puts it under the monitor. */
+  copy: "top" | "bottom";
+}
+
+const PADS = ["pad-blue", "pad-yellow", "pad-pink", "pad-ink", "block"];
+const MONITOR = ["monitor", "monitor-neck", "monitor-base"];
+
+/**
+ * Scene order and cameras. Desktop zooms keep the ratios of the design's
+ * per-scene `S` values (58, 150, 118, 200, 108), calibrated so the hero desk
+ * spans the frame the way `landing-02-hero` does.
+ */
+export const SCENES: readonly SceneDef[] = [
+  {
+    id: "hero",
+    camera: { at: [8, 5, 0], scale: 43, frame: [0.7, 0.62] },
+    mobile: { at: [9, 4.4, 1], scale: 21, frame: [0.5, 0.5] },
+    reva: { src: "/landing/reva-happy.webp", x: REVA_SPOT.x, y: REVA_SPOT.y, height: 6.2 },
+    hide: ["note"],
+    copy: "top",
+  },
+  {
+    id: "memory",
+    camera: { at: [6.5, 3, 0.3], scale: 92, frame: [0.6, 0.7] },
+    mobile: { at: [6.9, 3.2, 0.3], scale: 40, frame: [0.5, 0.45] },
+    reva: { src: "/landing/reva-happy.webp", x: 11.4, y: 4.1, height: 6.2 },
+    hide: ["calendar", ...PADS, "chest", "drawer", ...MONITOR, "note", "tomato", "coins", "star"],
+    copy: "top",
+  },
+  {
+    id: "focus",
+    camera: { at: [6, 7.2, 0.5], scale: 72, frame: [0.62, 0.56] },
+    mobile: { at: [6.3, 7.4, 0.5], scale: 30, frame: [0.5, 0.5] },
+    reva: null,
+    hide: ["chest", "drawer", ...MONITOR, "coins", "star", "pencil", "block"],
+    copy: "top",
+  },
+  {
+    id: "studio",
+    camera: { at: [13.2, 0.7, 3.1], scale: 118, frame: [0.68, 0.42] },
+    mobile: { at: [13.2, 0.7, 3.1], scale: 52, frame: [0.5, 0.5] },
+    reva: null,
+    hide: ["notebook", "pencil", "calendar", ...PADS, "chest", "drawer", "note", "tomato", "coins", "star"],
+    copy: "bottom",
+  },
+  {
+    id: "wardrobe",
+    camera: { at: [12.4, 6, 1.6], scale: 80, frame: [0.62, 0.5] },
+    mobile: { at: [12.6, 6.2, 1.6], scale: 31, frame: [0.5, 0.5] },
+    reva: { src: "/landing/reva-dressed.webp", x: 10.3, y: 6.4, height: 6.2 },
+    hide: ["notebook", "pencil", "calendar", ...PADS, ...MONITOR, "note", "tomato", "coins", "star"],
+    copy: "top",
+  },
+];
+
+export const DESKTOP_VIEW = [1440, 900] as const;
+export const MOBILE_VIEW = [390, 440] as const;
+
+/** The SVG viewBox for a camera on a reference viewport of `width` x `height` pixels. */
+export function viewBoxFor(camera: SceneCamera, width: number, height: number): [number, number, number, number] {
+  const unitsWide = width / camera.scale;
+  const unitsHigh = height / camera.scale;
+  const [cx, cy] = project(...camera.at);
+  return [cx - camera.frame[0] * unitsWide, cy - camera.frame[1] * unitsHigh, unitsWide, unitsHigh];
+}

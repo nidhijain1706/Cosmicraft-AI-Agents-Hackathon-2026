@@ -2,8 +2,8 @@
 
 /**
  * Expressive SVG REVA (PRD FR-02), drawn from the team's character sheet:
- * a porcelain android with a navy bob and glowing streaks, white headphones
- * with cat ears, large glowing eyes, and a white chest plate with the heart-R
+ * a porcelain android with a navy bob and glowing streaks, white headphones,
+ * large glowing eyes, and a white chest plate with the heart-R
  * emblem.
  *
  * Every part is its own SVG group, animated with CSS transforms and opacity:
@@ -207,7 +207,7 @@ const BROW_Y = 170;
 
 /**
  * The drawing spans x 0..400. The viewBox adds 28 units on each side so the
- * outer cat ear and headphone cup stay inside it at the full ±25° tilt.
+ * outer headphone cup stays inside it at the full ±25° tilt.
  */
 const VIEW_BOX = "-28 0 456 460";
 
@@ -284,7 +284,7 @@ export interface RevaRobotProps {
 }
 
 /** E.g. `"head:star_helmet face:star_visor"`, bottom layer first; `undefined` when bare. */
-function wearingSummary(wearables: RobotWearables | undefined): string | undefined {
+export function wearingSummary(wearables: RobotWearables | undefined): string | undefined {
   const worn = WEARABLE_SLOTS.filter((slot) => wearables?.[slot]).map(
     (slot) => `${slot}:${wearables?.[slot]?.asset_key}`,
   );
@@ -874,36 +874,9 @@ function FaceDetails() {
   );
 }
 
-function CatEar() {
-  return (
-    <g data-part="cat-ear">
-      <path
-        d="M96,108 Q90,62 102,28 Q144,38 172,64 Z"
-        fill={SHELL}
-        stroke={SHELL_EDGE}
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M108,92 Q105,62 113,44 Q138,52 157,68 Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="7"
-        strokeOpacity="0.35"
-        strokeLinejoin="round"
-      />
-      <path d="M108,92 Q105,62 113,44 Q138,52 157,68 Z" fill="currentColor" />
-    </g>
-  );
-}
-
 function Headband() {
   return (
     <g data-part="headband">
-      <CatEar />
-      <g transform="matrix(-1 0 0 1 400 0)">
-        <CatEar />
-      </g>
       <path
         d="M80,178 C76,96 138,52 200,52 C262,52 324,96 320,178"
         fill="none"

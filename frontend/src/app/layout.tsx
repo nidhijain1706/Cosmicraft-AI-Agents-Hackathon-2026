@@ -10,14 +10,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#020617",
-  colorScheme: "dark",
+  themeColor: "#f3f5fa",
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en" className={`h-full antialiased ${fontVariables}`}>
-      <body className="min-h-full bg-slate-950 font-sans text-slate-100">{children}</body>
+      <body className="min-h-full bg-[#f3f5fa] font-sans text-[#121a33]">{children}</body>
     </html>
   );
 }

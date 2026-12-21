@@ -26,9 +26,9 @@ export const CATEGORY_LABELS: Readonly<Record<MemoryCategory, string>> = {
 };
 
 const METERS = [
-  { key: "energy", label: "Energy", bar: "bg-amber-400" },
-  { key: "playfulness", label: "Playfulness", bar: "bg-fuchsia-400" },
-  { key: "warmth", label: "Warmth", bar: "bg-emerald-400" },
+  { key: "energy", label: "Energy", bar: "bg-tb-ink" },
+  { key: "playfulness", label: "Playfulness", bar: "bg-tb-ink" },
+  { key: "warmth", label: "Warmth", bar: "bg-tb-ink" },
 ] as const;
 
 /** `current_subject` -> `Current subject`. */
@@ -44,9 +44,9 @@ function clampMeter(value: number): number {
   return Number.isFinite(value) ? Math.round(Math.min(100, Math.max(0, value))) : 0;
 }
 
-const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 const SMALL_BUTTON =
-  "rounded-md border px-2 py-1 text-xs font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+  "rounded-full px-3 py-1.5 text-[16.5px] font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
 interface Loaded {
   /** Which request this result belongs to. */
@@ -77,6 +77,13 @@ export function MemoryDashboard() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [notice, setNotice] = useState("");
+  /** The row just saved, which shows a Mint tick for 1.2 s. */
+  const [savedId, setSavedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!savedId) return;
+    const timer = setTimeout(() => setSavedId(null), 1200);
+    return () => clearTimeout(timer);
+  }, [savedId]);
   /**
    * Where keyboard focus goes after the next render: a row's Edit button once
    * its editor closes, or the heading once the focused row (or all) is gone.
@@ -173,6 +180,7 @@ export function MemoryDashboard() {
       replaceMemories((all) => all.map((m) => (m.id === memory.id ? memory : m)));
       reloadIfLoading();
       setNotice(`Updated ${humanizeKey(memory.key)}.`);
+      setSavedId(memory.id);
       closeEdit(editing.id);
     } catch (error) {
       setEditing((current) =>
@@ -267,230 +275,284 @@ export function MemoryDashboard() {
   const firstLoad = loading && !loaded;
   const empty = !firstLoad && !loaded?.error && memories.length === 0;
 
+  const meters = (
+    <section
+      aria-label="REVA's mood and personality"
+      data-testid="personality-meters"
+      className="flex flex-col gap-4"
+    >
+      <h3 className="border-b border-tb-cloud-floor pb-3 text-[15px] font-medium text-tb-muted">
+        REVA&apos;s mood right now:{" "}
+        <span className="capitalize text-tb-ink" data-testid="personality-mood">
+          {personality?.mood ?? "unknown"}
+        </span>
+      </h3>
+      {METERS.map(({ key, label, bar }) => {
+        const value = clampMeter(personality?.[key] ?? 0);
+        return (
+          <div key={key} className="grid grid-cols-[6.5rem_1fr_2rem] items-center gap-3">
+            <span id={`${titleId}-${key}`} className="text-[16.5px] font-medium text-tb-ink">
+              {label}
+            </span>
+            <div
+              role="meter"
+              aria-labelledby={`${titleId}-${key}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={value}
+              data-testid={`meter-${key}`}
+              className="h-3 overflow-hidden rounded-full bg-tb-cloud"
+            >
+              <div
+                className={`h-full rounded-full ${bar} transition-[width] duration-700 ease-out motion-reduce:transition-none`}
+                style={{ width: `${value}%` }}
+              />
+            </div>
+            <span aria-hidden="true" className="text-right text-[15px] tabular-nums text-tb-muted">
+              {value}
+            </span>
+          </div>
+        );
+      })}
+      <p className="text-[15px] leading-relaxed text-tb-muted">
+        Mood rises when you finish sprints and dips if you skip days. It changes how REVA talks, never what it
+        teaches.
+      </p>
+    </section>
+  );
+
   return (
-    <section aria-labelledby={titleId} data-testid="memory-dashboard" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id={titleId} ref={headingRef} tabIndex={-1} className="text-base font-semibold text-slate-100 focus:outline-none">
-            Memory Dashboard
-          </h2>
-          <p className="text-sm text-slate-400">Everything REVA remembers about you lives here. Edit or delete anything.</p>
-        </div>
+    <section aria-labelledby={titleId} data-testid="memory-dashboard" className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id={titleId} ref={headingRef} tabIndex={-1} className="text-[17px] text-tb-muted focus:outline-none">
+          What REVA remembers about you
+        </h2>
         <button
           type="button"
           onClick={() => setRefreshCount((n) => n + 1)}
           aria-busy={loading}
           data-testid="memory-refresh"
-          className={`${SMALL_BUTTON} border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
+          className={`${SMALL_BUTTON} bg-tb-cloud text-tb-ink hover:bg-tb-cloud-floor ${FOCUS_RING}`}
         >
           {loading ? "Refreshing…" : "Refresh"}
         </button>
       </div>
 
-      <section
-        aria-label="REVA's mood and personality"
-        data-testid="personality-meters"
-        className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4"
-      >
-        <p className="text-sm text-slate-300">
-          REVA&apos;s mood:{" "}
-          <span className="font-semibold capitalize text-slate-50" data-testid="personality-mood">
-            {personality?.mood ?? "unknown"}
-          </span>
-        </p>
-        {METERS.map(({ key, label, bar }) => {
-          const value = clampMeter(personality?.[key] ?? 0);
-          return (
-            <div key={key} className="flex items-center gap-3">
-              <span id={`${titleId}-${key}`} className="w-24 shrink-0 text-sm text-slate-300">
-                {label}
-              </span>
-              <div
-                role="meter"
-                aria-labelledby={`${titleId}-${key}`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={value}
-                data-testid={`meter-${key}`}
-                className="h-2 flex-1 overflow-hidden rounded-full bg-slate-800"
+      <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          {loaded?.error && (
+            <div
+              role="alert"
+              data-testid="memory-error"
+              className="flex flex-wrap items-center gap-3 rounded-[16px] bg-tb-sunflower-tint p-4 text-[15px] text-tb-ink"
+            >
+              <span>{loaded.error}</span>
+              <button
+                type="button"
+                onClick={() => setRefreshCount((n) => n + 1)}
+                className={`${SMALL_BUTTON} bg-white text-tb-ink ${FOCUS_RING}`}
               >
-                <div className={`h-full rounded-full ${bar} transition-[width] duration-500`} style={{ width: `${value}%` }} />
-              </div>
-              <span aria-hidden="true" className="w-8 text-right font-mono text-xs tabular-nums text-slate-400">
-                {value}
-              </span>
+                Try again
+              </button>
             </div>
-          );
-        })}
-      </section>
+          )}
 
-      {loaded?.error && (
-        <div role="alert" data-testid="memory-error" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-100">
-          <span>{loaded.error}</span>
-          <button
-            type="button"
-            onClick={() => setRefreshCount((n) => n + 1)}
-            className={`${SMALL_BUTTON} border-amber-300/50 text-amber-100 hover:bg-amber-400/20 ${FOCUS_RING}`}
-          >
-            Try again
-          </button>
-        </div>
-      )}
+          {firstLoad && <p className="text-[16.5px] text-tb-muted">Loading REVA&apos;s memory…</p>}
 
-      {firstLoad && <p className="text-sm text-slate-400">Loading REVA&apos;s memory…</p>}
+          {empty && (
+            <div data-testid="memory-empty" className="flex flex-col gap-2 rounded-[16px] bg-tb-cloud p-6">
+              <p className="text-[17px] font-medium text-tb-ink">REVA doesn&apos;t remember anything yet</p>
+              <p className="max-w-md text-[15px] text-tb-muted">
+                Tell REVA your name and what you&apos;re studying in Chat, finish a focus sprint, or play Simon Says.
+                New memories show up here right away.
+              </p>
+            </div>
+          )}
 
-      {empty && (
-        <div
-          data-testid="memory-empty"
-          className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-700 p-6 text-center"
-        >
-          <p className="text-base font-semibold text-slate-100">REVA doesn&apos;t remember anything yet</p>
-          <p className="max-w-sm text-sm text-slate-400">
-            Tell REVA your name and what you&apos;re studying in Chat, finish a focus sprint, or play Simon Says. New
-            memories show up here right away.
-          </p>
-        </div>
-      )}
+          {memories.length > 0 && (
+            <div
+              aria-hidden="true"
+              className="grid grid-cols-[minmax(7rem,1fr)_minmax(0,1.4fr)_5rem_9rem] gap-4 border-b border-tb-cloud-floor pb-3 text-[15px] font-medium text-tb-muted max-md:hidden"
+            >
+              <span>Fact</span>
+              <span>Value</span>
+              <span>Learned</span>
+              <span />
+            </div>
+          )}
 
-      {[...grouped, ...(other.length ? [{ category: null, facts: other }] : [])].map(({ category, facts }) => (
-        <section
-          key={category ?? "other"}
-          aria-label={category ? CATEGORY_LABELS[category] : "Other"}
-          data-testid={`memory-group-${category ?? "other"}`}
-          className="flex flex-col gap-2"
-        >
-          <h3 className="text-xs uppercase tracking-wide text-slate-400">{category ? CATEGORY_LABELS[category] : "Other"}</h3>
-          <ul className="flex flex-col gap-2">
-            {facts.map((fact) => {
-              const isEditing = editingFact?.id === fact.id && editing;
-              const busy = pendingId === fact.id;
-              return (
-                <li
-                  key={fact.id}
-                  data-testid={`memory-${fact.key}`}
-                  className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium uppercase tracking-wide text-slate-400" id={`${editLabelId}-${fact.id}`}>
-                      {humanizeKey(fact.key)}
-                    </span>
-                    {!isEditing && (
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          ref={(node) => {
-                            if (node) editButtonsRef.current.set(fact.id, node);
-                            else editButtonsRef.current.delete(fact.id);
-                          }}
-                          onClick={() => startEdit(fact)}
-                          aria-label={`Edit ${humanizeKey(fact.key)}`}
-                          aria-disabled={busy || undefined}
-                          className={`${SMALL_BUTTON} border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void remove(fact)}
-                          aria-label={`Delete ${humanizeKey(fact.key)}`}
-                          aria-disabled={busy || undefined}
-                          data-testid={`memory-delete-${fact.key}`}
-                          className={`${SMALL_BUTTON} border-rose-400/40 bg-rose-400/10 text-rose-100 hover:bg-rose-400/20 ${FOCUS_RING}`}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                  </div>
+          {[...grouped, ...(other.length ? [{ category: null, facts: other }] : [])].map(({ category, facts }) => (
+            <section
+              key={category ?? "other"}
+              aria-label={category ? CATEGORY_LABELS[category] : "Other"}
+              data-testid={`memory-group-${category ?? "other"}`}
+              className="flex flex-col"
+            >
+              <h3 className="text-[13px] font-medium text-tb-muted">{category ? CATEGORY_LABELS[category] : "Other"}</h3>
+              <ul className="flex flex-col divide-y divide-tb-cloud-floor">
+                {facts.map((fact) => {
+                  const isEditing = editingFact?.id === fact.id && editing;
+                  const busy = pendingId === fact.id;
+                  return (
+                    <li
+                      key={fact.id}
+                      data-testid={`memory-${fact.key}`}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-4 md:grid-cols-[minmax(7rem,1fr)_minmax(0,1.4fr)_5rem_9rem] md:gap-y-2"
+                    >
+                      <span className="text-[16.5px] text-tb-ink max-md:text-[13px] max-md:text-tb-muted" id={`${editLabelId}-${fact.id}`}>
+                        {humanizeKey(fact.key)}
+                      </span>
 
-                  {isEditing ? (
-                    <div className="flex flex-col gap-2">
-                      <div className="flex flex-wrap gap-2">
-                        <input
-                          type="text"
-                          value={editing.draft}
-                          autoFocus
-                          aria-labelledby={`${editLabelId}-${fact.id}`}
-                          aria-invalid={editing.error ? true : undefined}
-                          onChange={(event) => setEditing({ ...editing, draft: event.target.value, error: null })}
-                          onKeyDown={onEditKeyDown}
-                          data-testid={`memory-edit-input-${fact.key}`}
-                          className={`min-w-0 flex-1 rounded-lg border border-slate-600 bg-slate-950 px-2 py-1 text-sm text-slate-100 ${FOCUS_RING}`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => void saveEdit()}
-                          aria-disabled={busy || undefined}
-                          data-testid={`memory-save-${fact.key}`}
-                          className={`${SMALL_BUTTON} border-emerald-400/50 bg-emerald-400/10 text-emerald-100 hover:bg-emerald-400/20 ${FOCUS_RING}`}
-                        >
-                          {busy ? "Saving…" : "Save"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => closeEdit(fact.id)}
-                          className={`${SMALL_BUTTON} border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                      {editing.error && (
-                        <p role="alert" className="text-xs text-amber-200">
-                          {editing.error}
+                      {isEditing ? (
+                        <div className="flex flex-col gap-1.5 max-md:col-start-1 max-md:row-start-2">
+                          <input
+                            type="text"
+                            value={editing.draft}
+                            autoFocus
+                            aria-labelledby={`${editLabelId}-${fact.id}`}
+                            aria-invalid={editing.error ? true : undefined}
+                            onChange={(event) => setEditing({ ...editing, draft: event.target.value, error: null })}
+                            onKeyDown={onEditKeyDown}
+                            data-testid={`memory-edit-input-${fact.key}`}
+                            className="min-w-0 rounded-[14px] bg-white px-4 py-2.5 text-[16.5px] text-tb-ink outline-2 outline-tb-cobalt"
+                          />
+                          {editing.error && (
+                            <p role="alert" className="text-[13px] text-tb-ink">
+                              {editing.error}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="flex items-center gap-2 break-words text-[16.5px] text-tb-ink max-md:col-start-1 max-md:row-start-2">
+                          <span className="min-w-0 motion-safe:animate-[fade-in_300ms_ease-out]" key={fact.value}>
+                            {fact.value}
+                          </span>
+                          {savedId === fact.id && (
+                            <span
+                              role="img"
+                              aria-label="Saved"
+                              className="grid size-5 shrink-0 place-items-center rounded-full bg-tb-mint text-[11px] font-bold"
+                            >
+                              ✓
+                            </span>
+                          )}
                         </p>
                       )}
-                    </div>
-                  ) : (
-                    <p className="break-words text-sm text-slate-100">{fact.value}</p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
 
-      {memories.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
-          {confirmReset ? (
-            <>
-              <span className="text-sm text-slate-200">
-                Delete all {memories.length} memories? This can&apos;t be undone.
-              </span>
-              <button
-                type="button"
-                onClick={() => void resetAll()}
-                aria-disabled={resetting || undefined}
-                data-testid="memory-reset-confirm"
-                className={`${SMALL_BUTTON} border-rose-400/60 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30 ${FOCUS_RING}`}
-              >
-                {resetting ? "Resetting…" : "Yes, reset all"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                data-testid="memory-reset-cancel"
-                className={`${SMALL_BUTTON} border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              data-testid="memory-reset"
-              className={`${SMALL_BUTTON} border-rose-400/40 bg-transparent text-rose-200 hover:bg-rose-400/10 ${FOCUS_RING}`}
-            >
-              Reset all memories
-            </button>
+                      <span className="text-[15px] text-tb-muted max-md:hidden">{learnedLabel(fact.updated_at)}</span>
+
+                      <div className="flex justify-end gap-1 max-md:col-start-2 max-md:row-span-2 max-md:row-start-1">
+                        {isEditing ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => void saveEdit()}
+                              aria-disabled={busy || undefined}
+                              data-testid={`memory-save-${fact.key}`}
+                              className={`${SMALL_BUTTON} text-tb-cobalt ${FOCUS_RING}`}
+                            >
+                              {busy ? "Saving…" : "Save"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => closeEdit(fact.id)}
+                              className={`${SMALL_BUTTON} text-tb-ink ${FOCUS_RING}`}
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              ref={(node) => {
+                                if (node) editButtonsRef.current.set(fact.id, node);
+                                else editButtonsRef.current.delete(fact.id);
+                              }}
+                              onClick={() => startEdit(fact)}
+                              aria-label={`Edit ${humanizeKey(fact.key)}`}
+                              aria-disabled={busy || undefined}
+                              className={`${SMALL_BUTTON} text-tb-ink hover:bg-tb-cloud ${FOCUS_RING}`}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void remove(fact)}
+                              aria-label={`Delete ${humanizeKey(fact.key)}`}
+                              aria-disabled={busy || undefined}
+                              data-testid={`memory-delete-${fact.key}`}
+                              className={`${SMALL_BUTTON} text-tb-ink hover:bg-tb-tomato-tint ${FOCUS_RING}`}
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+
+          {memories.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3 pt-2 text-[16.5px]">
+              {confirmReset ? (
+                <>
+                  <span className="text-tb-ink">
+                    Reset everything REVA knows? This also clears your coins, wardrobe, streak and chat history.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void resetAll()}
+                    aria-disabled={resetting || undefined}
+                    data-testid="memory-reset-confirm"
+                    className={`${SMALL_BUTTON} bg-tb-tomato text-tb-ink ${FOCUS_RING}`}
+                  >
+                    {resetting ? "Resetting…" : "Yes, reset everything"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    data-testid="memory-reset-cancel"
+                    className={`${SMALL_BUTTON} bg-tb-cloud text-tb-ink ${FOCUS_RING}`}
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <p className="text-tb-muted">
+                  REVA only remembers what you tell it.{" "}
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(true)}
+                    data-testid="memory-reset"
+                    className={`rounded font-medium text-tb-ink underline underline-offset-4 ${FOCUS_RING}`}
+                  >
+                    Forget everything
+                  </button>
+                </p>
+              )}
+            </div>
           )}
-        </div>
-      )}
 
-      <p role="status" data-testid="memory-status" className="min-h-5 text-sm text-slate-300">
-        {notice}
-      </p>
+          <p role="status" data-testid="memory-status" className="min-h-5 text-[15px] text-tb-muted">
+            {notice}
+          </p>
+        </div>
+
+        <aside className="xl:pt-1">{meters}</aside>
+      </div>
     </section>
   );
+}
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "12 Dec" from an ISO timestamp, or "" if it doesn't parse. */
+export function learnedLabel(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getDate()} ${SHORT_MONTHS[date.getMonth()]}`;
 }

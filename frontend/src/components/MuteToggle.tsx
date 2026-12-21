@@ -49,10 +49,10 @@ export function MuteToggle({ className }: { className?: string }) {
         data-audio-status={status}
         className={[
           "relative inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt",
           muted
-            ? "border-amber-400/60 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20"
-            : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700",
+            ? "border-transparent bg-tb-sunflower-tint text-tb-ink hover:brightness-95"
+            : "border-transparent bg-tb-cloud text-tb-ink hover:bg-tb-cloud-floor",
         ].join(" ")}
       >
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4" fill="none">
@@ -72,7 +72,7 @@ export function MuteToggle({ className }: { className?: string }) {
         {hint ? (
           <span
             aria-hidden="true"
-            className="absolute -top-1 -right-1 size-2.5 rounded-full bg-amber-400 ring-2 ring-slate-900"
+            className="absolute -top-1 -right-1 size-2.5 rounded-full bg-tb-sunflower ring-2 ring-white"
             data-testid="sound-warning"
           />
         ) : null}

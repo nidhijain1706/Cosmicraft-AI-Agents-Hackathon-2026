@@ -21,9 +21,9 @@ import { ApiError } from "@/lib/api";
 import { DAILY_GOAL_MINUTES, STREAK_MILESTONES } from "@/lib/useStreaks";
 import type { StreakStatusResponse } from "@/types/reva";
 
-const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 const BUTTON =
-  "rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+  "rounded-full px-4 py-2 text-[15px] font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -87,10 +87,10 @@ export function StreakPill({ className = "" }: { className?: string }) {
   return (
     <p
       data-testid="streak-pill"
-      className={`inline-flex flex-wrap items-center gap-x-3 gap-y-1 justify-self-start rounded-full border border-slate-700 bg-slate-900/80 px-3 py-1 text-xs text-slate-200 ${className}`}
+      className={`inline-flex w-fit flex-wrap items-center gap-x-3 gap-y-1 rounded-full bg-tb-cloud px-4 py-1.5 text-[15px] text-tb-ink ${className}`}
     >
       <span>{streakLabel(streak)}</span>
-      <span aria-hidden="true" className="text-slate-600">
+      <span aria-hidden="true" className="text-tb-muted">
         ·
       </span>
       <span>
@@ -98,10 +98,10 @@ export function StreakPill({ className = "" }: { className?: string }) {
       </span>
       {storeStatus === "ready" && (
         <>
-          <span aria-hidden="true" className="text-slate-600">
+          <span aria-hidden="true" className="text-tb-muted">
             ·
           </span>
-          <span className="font-semibold text-amber-200">{plural(coins, "coin")}</span>
+          <span className="font-medium text-tb-ink">{plural(coins, "coin")}</span>
         </>
       )}
     </p>
@@ -161,28 +161,28 @@ export function StreakWidget({ className = "" }: { className?: string }) {
     <section
       aria-labelledby={titleId}
       data-testid="streak-widget"
-      className={`flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 ${className}`}
+      className={`flex flex-col gap-4 ${className}`}
     >
-      <h2 id={titleId} className="text-base font-semibold text-slate-100">
+      <h2 id={titleId} className="font-display text-[28px] leading-tight tracking-[-0.02em] text-tb-ink">
         Daily Streak
       </h2>
 
       {status === "loading" && (
-        <p className="text-sm text-slate-400" data-testid="streak-loading">
+        <p className="text-[15px] text-tb-muted" data-testid="streak-loading">
           Loading your streak…
         </p>
       )}
 
       {status === "offline" && (
         <div className="flex flex-col items-start gap-2" data-testid="streak-offline">
-          <p className="text-sm text-amber-200">
+          <p className="text-[15px] text-tb-ink">
             REVA can&apos;t reach the backend, so your streak can&apos;t load right now.
           </p>
           <button
             type="button"
             onClick={() => void refreshStreaks()}
             data-testid="streak-retry"
-            className={`${BUTTON} border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700 ${FOCUS_RING}`}
+            className={`${BUTTON} bg-white text-tb-ink shadow-[inset_0_0_0_2px_var(--tb-cloud-floor)] hover:bg-tb-cloud ${FOCUS_RING}`}
           >
             Try again
           </button>
@@ -191,30 +191,30 @@ export function StreakWidget({ className = "" }: { className?: string }) {
 
       {status === "ready" && streak && (
         <>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-[15px]">
             <span
               data-testid="streak-current"
-              className="rounded-full border border-orange-400/50 bg-orange-400/10 px-2.5 py-1 font-semibold text-orange-100"
+              className="rounded-full bg-tb-sunflower px-3 py-1 font-medium text-tb-ink"
             >
               {streakLabel(streak)}
             </span>
             <span
               data-testid="streak-longest"
-              className="rounded-full border border-slate-600 px-2.5 py-1 text-slate-300"
+              className="rounded-full px-1 py-1 text-tb-muted"
             >
               Longest: {plural(streak.longest_streak, "day")}
             </span>
             <span
               data-testid="streak-freezes"
               title="A freeze covers a missed day automatically. You earn one at the 7-day milestone."
-              className="rounded-full border border-sky-400/50 px-2.5 py-1 text-sky-100"
+              className="rounded-full px-1 py-1 text-tb-muted"
             >
               {plural(streak.freezes_available, "freeze")} available
             </span>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <p className="text-sm font-medium text-slate-100" data-testid="streak-today">
+            <p className="text-[15px] font-medium text-tb-ink" data-testid="streak-today">
               {progressLabel(streak.today_minutes, streak.daily_goal_minutes)}
             </p>
             <div
@@ -225,10 +225,10 @@ export function StreakWidget({ className = "" }: { className?: string }) {
               aria-valuenow={Math.min(streak.today_minutes, streak.daily_goal_minutes)}
               aria-valuetext={progressLabel(streak.today_minutes, streak.daily_goal_minutes)}
               data-testid="streak-progress"
-              className="h-2 w-full overflow-hidden rounded-full bg-slate-800"
+              className="h-3 w-full overflow-hidden rounded-full bg-tb-cloud"
             >
               <div
-                className="h-full rounded-full bg-linear-to-r from-amber-400 to-orange-400 transition-[width] duration-500 motion-reduce:transition-none"
+                className="h-full rounded-full bg-tb-sunflower transition-[width] duration-500 motion-reduce:transition-none"
                 style={{
                   width: `${Math.round(
                     Math.min(1, streak.today_minutes / (streak.daily_goal_minutes || DAILY_GOAL_MINUTES)) * 100,
@@ -236,13 +236,13 @@ export function StreakWidget({ className = "" }: { className?: string }) {
                 }}
               />
             </div>
-            <p className="text-sm text-slate-300" data-testid="streak-nudge">
+            <p className="text-[15px] text-tb-muted" data-testid="streak-nudge">
               {dailyNudge(streak)}
             </p>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <p className="text-sm text-slate-200" data-testid="streak-next">
+            <p className="text-[15px] text-tb-ink" data-testid="streak-next">
               {nextMilestoneLabel(streak)}
             </p>
             <ol aria-label="Streak milestones" className="flex flex-wrap gap-1.5" data-testid="streak-roadmap">
@@ -255,12 +255,12 @@ export function StreakWidget({ className = "" }: { className?: string }) {
                     data-testid={`streak-milestone-${rule.days}`}
                     data-state={state}
                     className={[
-                      "rounded-md border px-2 py-0.5 text-xs tabular-nums",
+                      "rounded-full px-2.5 py-1 text-[13px] tabular-nums",
                       state === "claimed"
-                        ? "border-emerald-400/60 bg-emerald-400/15 text-emerald-100"
+                        ? "bg-tb-mint text-tb-ink"
                         : state === "next"
-                          ? "border-amber-400/70 text-amber-100"
-                          : "border-slate-700 text-slate-400",
+                          ? "bg-tb-cloud font-medium text-tb-ink"
+                          : "text-tb-muted",
                     ].join(" ")}
                   >
                     {claimed && <span aria-hidden="true">✓ </span>}
@@ -281,9 +281,9 @@ export function StreakWidget({ className = "" }: { className?: string }) {
                   if (event.key === "Escape") closeConfirm();
                 }}
                 data-testid="streak-rest-confirm"
-                className="flex flex-col gap-2 rounded-xl border border-slate-700 bg-slate-950/60 p-3"
+                className="flex flex-col gap-3 rounded-[18px] bg-tb-cloud p-4"
               >
-                <p id={confirmId} className="text-sm text-slate-100">
+                <p id={confirmId} className="text-[15px] text-tb-ink">
                   Rest today? Your streak stays safe, but you can&apos;t take another rest day for 7 days.
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -291,7 +291,7 @@ export function StreakWidget({ className = "" }: { className?: string }) {
                     type="button"
                     onClick={() => void confirmRestDay()}
                     data-testid="streak-rest-yes"
-                    className={`${BUTTON} border-emerald-400/50 bg-emerald-400/10 text-emerald-100 hover:bg-emerald-400/20 ${FOCUS_RING}`}
+                    className={`${BUTTON} bg-tb-ink text-white hover:bg-tb-ink/90 ${FOCUS_RING}`}
                   >
                     Yes, rest today
                   </button>
@@ -300,7 +300,7 @@ export function StreakWidget({ className = "" }: { className?: string }) {
                     type="button"
                     onClick={closeConfirm}
                     data-testid="streak-rest-cancel"
-                    className={`${BUTTON} border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
+                    className={`${BUTTON} bg-white text-tb-ink shadow-[inset_0_0_0_2px_var(--tb-cloud-floor)] hover:bg-tb-cloud ${FOCUS_RING}`}
                   >
                     Not now
                   </button>
@@ -319,7 +319,7 @@ export function StreakWidget({ className = "" }: { className?: string }) {
                 // after the rest day starts, as the timer's buttons do.
                 aria-disabled={!streak.rest_day_available_this_week || restDayPending || undefined}
                 data-testid="streak-rest-day"
-                className={`${BUTTON} border-violet-400/50 bg-violet-400/10 text-violet-100 hover:bg-violet-400/20 ${FOCUS_RING}`}
+                className={`${BUTTON} bg-white text-tb-ink shadow-[inset_0_0_0_2px_var(--tb-cloud-floor)] hover:bg-tb-cloud ${FOCUS_RING}`}
               >
                 {restDayPending
                   ? "Starting rest day…"
@@ -338,7 +338,7 @@ export function StreakWidget({ className = "" }: { className?: string }) {
         <p
           role={notice.tone === "error" ? "alert" : "status"}
           data-testid="streak-notice"
-          className={`text-sm ${notice.tone === "error" ? "text-amber-200" : "text-emerald-200"}`}
+          className={`text-[15px] ${notice.tone === "error" ? "text-tb-ink" : "text-tb-ink"}`}
         >
           {notice.text}
         </p>

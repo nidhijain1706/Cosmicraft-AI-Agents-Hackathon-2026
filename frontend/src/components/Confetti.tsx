@@ -9,7 +9,8 @@
 import styles from "@/components/Confetti.module.css";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 
-const COLORS = ["#F472B6", "#FBBF24", "#34D399", "#22D3EE", "#A78BFA"];
+/** Toy Box tokens: Cobalt, Sunflower, Tomato, Mint and Ink. */
+const COLORS = ["#2350FF", "#FFC83D", "#FF5B3A", "#2FCB8A", "#121A33"];
 const PIECES = 18;
 
 export function Confetti() {

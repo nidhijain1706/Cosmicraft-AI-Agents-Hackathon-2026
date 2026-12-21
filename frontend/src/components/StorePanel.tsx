@@ -10,7 +10,7 @@
  *   owned (Wear) or worn (Remove).
  * - Preview is a free try-on on the robot. Several slots can be previewed at
  *   once; the banner offers Buy (the whole combo) or Cancel preview. Leaving
- *   the tab cancels it too (see `WorkspaceTabs`).
+ *   the Wardrobe page cancels it too (see `AppWorkspace`).
  * - Buying asks first ("Buy <name> for <price> coins?"), then REVA
  *   celebrates with the backend's reaction, or a local one if it sent none.
  *
@@ -20,8 +20,9 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { RevaRobot } from "@/components/RevaRobot";
-import { useRevaSession, useRevaStore } from "@/components/RevaSession";
+import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
+import { RevaThumbnail } from "@/components/reva3d/RevaThumbnail";
+import { useRevaRobot, useRevaSession, useRevaStore } from "@/components/RevaSession";
 import { ApiError } from "@/lib/api";
 import { STORE_PURCHASE_BEHAVIOR } from "@/lib/sampleBehaviors";
 import type { StorePendingAction, StoreValue } from "@/lib/useStore";
@@ -112,11 +113,25 @@ interface Notice {
   text: string;
 }
 
+/** The coin glyph from the frames: a Sunflower ring with an Ink centre. */
+function CoinIcon({ className = "size-[18px]" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" className={`shrink-0 ${className}`}>
+      <circle cx="10" cy="10" r="8.25" fill="var(--tb-sunflower)" stroke="var(--tb-ink)" strokeWidth="1.5" />
+      <circle cx="10" cy="10" r="4" fill="none" stroke="var(--tb-ink)" strokeWidth="1.5" />
+      <circle cx="10" cy="10" r="1.6" fill="var(--tb-ink)" />
+    </svg>
+  );
+}
+
 export function StorePanel() {
   const titleId = useId();
   const store = useRevaStore();
   const { playBehavior } = useRevaSession();
-  const { status, catalog, coins, previewItems, previewing, pending, itemById } = store;
+  const { pose, speaking } = useRevaRobot();
+  const { status, catalog, coins, previewItems, previewing, pending, itemById, displayedWearables } = store;
+  /** Bumped on every try-on so the big REVA squashes. */
+  const [squash, setSquash] = useState(0);
 
   const [filter, setFilter] = useState<StoreCategory | "all">("all");
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -241,188 +256,232 @@ export function StorePanel() {
   const confirmTotal = confirming?.reduce((sum, item) => sum + item.price, 0) ?? 0;
   const comboShortBy = Math.max(0, previewTotal - coins);
 
+  const worn = Object.values(store.equippedItems)
+    .map((itemId) => (itemId ? itemById(itemId) : undefined))
+    .filter((item): item is StoreItem => item !== undefined);
+
   return (
-    <section aria-labelledby={titleId} data-testid="store-panel" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id={titleId} className="text-base font-semibold text-slate-100">
-            Store
-          </h2>
-          <p className="text-sm text-slate-400">
-            Earn coins in Focus Mode, then dress REVA up. Preview is free and changes nothing.
-          </p>
+    <section aria-labelledby={titleId} data-testid="store-panel" className="flex flex-col gap-6">
+      <h2 id={titleId} className="sr-only">
+        Store
+      </h2>
+
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        {/* The stage: REVA big on a Mint card, wearing what's on or being tried on. */}
+        <div className="relative flex h-[340px] sm:h-[clamp(420px,calc(100vh-220px),720px)] flex-col overflow-hidden rounded-[28px] bg-tb-mint xl:sticky xl:top-0">
+          <RevaAvatar
+            eyes={pose.eyes}
+            tiltDeg={pose.tiltDeg}
+            color={pose.color}
+            transitionMs={pose.transitionMs}
+            speaking={speaking}
+            wearables={displayedWearables}
+            squash={squash}
+            framing="full"
+            label="REVA in the wardrobe"
+            testId="wardrobe-reva"
+            className="min-h-0 flex-1 px-[12%] pt-[8%]"
+          />
+          <div className="flex items-end justify-between gap-4 px-7 pb-7">
+            <div className="min-w-0">
+              <p className="text-[15px] font-medium text-tb-ink/70">{previewing ? "Trying on" : "Wearing"}</p>
+              <p className="font-display text-[clamp(28px,3.4vw,44px)] leading-[1.05] tracking-[-0.03em] text-tb-ink">
+                {previewing
+                  ? joinNames(previewed.map((item) => item.name))
+                  : worn.length > 0
+                    ? joinNames(worn.map((item) => item.name))
+                    : "Just REVA"}
+              </p>
+            </div>
+            {previewing && (
+              <button
+                type="button"
+                onClick={store.clearPreview}
+                className="shrink-0 rounded text-[16.5px] font-medium text-tb-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-ink"
+              >
+                Take off
+              </button>
+            )}
+          </div>
         </div>
-        <p
-          data-testid="store-coins"
-          aria-live="polite"
-          className="flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-sm font-semibold text-amber-200"
-        >
-          <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4">
-            <circle cx="10" cy="10" r="8" fill="#FBBF24" stroke="#B45309" strokeWidth="1.5" />
-            <path d="M10 5.5v9M7.5 8h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" fill="none" stroke="#92400E" strokeWidth="1.4" />
-          </svg>
-          {status === "ready" ? plural(coins, "coin") : "— coins"}
-        </p>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div role="group" aria-label="Filter the Store by category" className="flex flex-wrap gap-1">
+              {STORE_FILTERS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={filter === option.id}
+                  data-testid={`store-filter-${option.id}`}
+                  onClick={() => setFilter(option.id)}
+                  className={`rounded-full px-2.5 py-1.5 text-[16px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt ${
+                    filter === option.id ? "font-medium text-tb-ink" : "text-tb-muted hover:text-tb-ink"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <p
+              data-testid="store-coins"
+              aria-live="polite"
+              className="sr-only"
+            >
+              <CoinIcon />
+              {status === "ready" ? plural(coins, "coin") : "— coins"}
+            </p>
+          </div>
+
+          {reaction && (
+            <p
+              data-testid="store-reaction"
+              className="rounded-[20px] rounded-tl-md bg-tb-cloud px-4 py-3 text-[16.5px] text-tb-ink"
+            >
+              <span className="font-medium">REVA:</span> {reaction}
+            </p>
+          )}
+
+          {notice && (
+            <p
+              role={notice.tone === "error" ? "alert" : "status"}
+              data-testid="store-notice"
+              className={`flex items-center gap-2 rounded-[16px] px-4 py-3 text-[15px] text-tb-ink ${
+                notice.tone === "error" ? "bg-tb-sunflower-tint" : "bg-tb-mint-tint"
+              }`}
+            >
+              {notice.tone !== "error" && (
+                <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full bg-tb-mint text-[11px] font-bold">
+                  ✓
+                </span>
+              )}
+              <span>{notice.text}</span>
+            </p>
+          )}
+
+          {status === "loading" && (
+            <p data-testid="store-loading" className="text-[16.5px] text-tb-muted">
+              Loading the Store…
+            </p>
+          )}
+
+          {status === "offline" && (
+            <div
+              role="alert"
+              data-testid="store-offline"
+              className="flex flex-wrap items-center gap-3 rounded-[16px] bg-tb-sunflower-tint p-4 text-[15px] text-tb-ink"
+            >
+              <p className="flex-1">I can&apos;t reach the Store right now. Is the REVA backend running?</p>
+              <button
+                type="button"
+                data-testid="store-retry"
+                onClick={() => void store.refreshStoreState()}
+                className="rounded-full bg-white px-4 py-1.5 font-medium"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {status === "ready" && items.length === 0 && (
+            <p className="text-[16.5px] text-tb-muted">Nothing in this category yet.</p>
+          )}
+
+          {status === "ready" && items.length > 0 && (
+            <ul className="flex flex-col">
+              {items.map((item) => {
+                const state = cardStateFor(item, store);
+                return (
+                  <StoreCard
+                    key={item.id}
+                    item={item}
+                    state={state}
+                    coins={coins}
+                    previewed={previewItems[item.slot] === item.id}
+                    busy={busy}
+                    acting={isActingOn(pending, item, state)}
+                    onPreview={() => {
+                      store.previewItem(item.id);
+                      setSquash((n) => n + 1);
+                    }}
+                    onBuy={() => askToBuy([item])}
+                    onWear={() => void wear(item)}
+                    onRemove={() => void remove(item)}
+                  />
+                );
+              })}
+            </ul>
+          )}
+
+          {/* The Ink bar: a pending try-on, then the "Buy ...?" question. */}
+          {confirming ? (
+            <div
+              role="alertdialog"
+              aria-labelledby={`${titleId}-confirm`}
+              data-testid="store-confirm"
+              onKeyDown={onConfirmKeyDown}
+              className="sticky bottom-4 mt-auto flex flex-wrap items-center gap-4 rounded-[24px] bg-tb-ink p-4 pl-6 text-white"
+            >
+              <div className="min-w-0 flex-1">
+                <p id={`${titleId}-confirm`} className="text-[17px] font-medium">
+                  Buy {joinNames(confirming.map((item) => item.name))} for {plural(confirmTotal, "coin")}?
+                </p>
+                <p className="text-[15px] text-white/70">You&apos;ll have {plural(Math.max(0, coins - confirmTotal), "coin")} left.</p>
+              </div>
+              <button
+                type="button"
+                data-testid="store-confirm-cancel"
+                onClick={closeConfirm}
+                className="rounded-full px-4 py-2.5 text-[16.5px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                Cancel
+              </button>
+              <button
+                ref={confirmButtonRef}
+                type="button"
+                data-testid="store-confirm-buy"
+                onClick={() => void confirmBuy()}
+                className="rounded-full bg-tb-mint px-6 py-3 text-[17px] font-medium text-tb-ink hover:bg-tb-mint-floor focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                Buy
+              </button>
+            </div>
+          ) : (
+            previewing && (
+              <div
+                data-testid="store-preview-banner"
+                className="sticky bottom-4 mt-auto flex flex-wrap items-center gap-4 rounded-[24px] bg-tb-ink p-4 pl-6 text-white"
+              >
+                <p className="min-w-0 flex-1 text-[15px] text-white/70">
+                  <span className="block text-[17px] font-medium text-white">Previewing, not bought yet</span>
+                  {joinNames(previewed.map((item) => item.name))} ({plural(previewTotal, "coin")})
+                  {comboShortBy > 0 && <span className="block">Need {plural(comboShortBy, "more coin")}.</span>}
+                </p>
+                <button
+                  type="button"
+                  data-testid="store-preview-cancel"
+                  onClick={store.clearPreview}
+                  className="rounded-full px-4 py-2.5 text-[16.5px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  Cancel preview
+                </button>
+                <button
+                  type="button"
+                  data-testid="store-preview-buy"
+                  disabled={busy || comboShortBy > 0}
+                  onClick={() => askToBuy(previewed)}
+                  className="rounded-full bg-tb-mint px-6 py-3 text-[17px] font-medium text-tb-ink hover:bg-tb-mint-floor disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  Buy
+                </button>
+              </div>
+            )
+          )}
+        </div>
       </div>
-
-      {previewing && (
-        <div
-          data-testid="store-preview-banner"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/50 bg-amber-400/10 p-3 text-sm text-amber-100"
-        >
-          <p className="flex-1">
-            <span className="font-semibold">Previewing, not bought yet:</span>{" "}
-            {joinNames(previewed.map((item) => item.name))} ({plural(previewTotal, "coin")})
-            {comboShortBy > 0 && <span className="block text-amber-200/80">Need {plural(comboShortBy, "more coin")}.</span>}
-          </p>
-          <button
-            type="button"
-            data-testid="store-preview-buy"
-            disabled={busy || comboShortBy > 0}
-            onClick={() => askToBuy(previewed)}
-            className="rounded-lg bg-amber-400 px-3 py-1.5 font-semibold text-slate-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Buy
-          </button>
-          <button
-            type="button"
-            data-testid="store-preview-cancel"
-            onClick={store.clearPreview}
-            className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200 hover:border-slate-400"
-          >
-            Cancel preview
-          </button>
-        </div>
-      )}
-
-      {confirming && (
-        <div
-          role="alertdialog"
-          aria-labelledby={`${titleId}-confirm`}
-          data-testid="store-confirm"
-          onKeyDown={onConfirmKeyDown}
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-400/50 bg-sky-400/10 p-3 text-sm text-sky-100"
-        >
-          <p id={`${titleId}-confirm`} className="flex-1 font-medium">
-            Buy {joinNames(confirming.map((item) => item.name))} for {plural(confirmTotal, "coin")}?
-          </p>
-          <button
-            ref={confirmButtonRef}
-            type="button"
-            data-testid="store-confirm-buy"
-            onClick={() => void confirmBuy()}
-            className="rounded-lg bg-sky-400 px-3 py-1.5 font-semibold text-slate-950 hover:bg-sky-300"
-          >
-            Buy
-          </button>
-          <button
-            type="button"
-            data-testid="store-confirm-cancel"
-            onClick={closeConfirm}
-            className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200 hover:border-slate-400"
-          >
-            Cancel
-          </button>
-        </div>
-      )}
-
-      {reaction && (
-        <p
-          data-testid="store-reaction"
-          className="rounded-2xl rounded-tl-sm border border-sky-400/30 bg-sky-400/10 px-4 py-2 text-sm text-sky-100"
-        >
-          <span className="font-semibold">REVA:</span> {reaction}
-        </p>
-      )}
-
-      {notice && (
-        <p
-          role={notice.tone === "error" ? "alert" : "status"}
-          data-testid="store-notice"
-          className={`rounded-xl border p-3 text-sm ${
-            notice.tone === "error"
-              ? "border-amber-400/40 bg-amber-400/10 text-amber-100"
-              : "border-slate-700 bg-slate-900/60 text-slate-200"
-          }`}
-        >
-          {notice.text}
-        </p>
-      )}
-
-      <div role="group" aria-label="Filter the Store by category" className="flex flex-wrap gap-2">
-        {STORE_FILTERS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            aria-pressed={filter === option.id}
-            data-testid={`store-filter-${option.id}`}
-            onClick={() => setFilter(option.id)}
-            className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-              filter === option.id
-                ? "border-sky-400 bg-sky-400/15 text-sky-200"
-                : "border-slate-700 text-slate-300 hover:border-slate-500"
-            }`}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-
-      {status === "loading" && (
-        <p data-testid="store-loading" className="text-sm text-slate-400">
-          Loading the Store…
-        </p>
-      )}
-
-      {status === "offline" && (
-        <div role="alert" data-testid="store-offline" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-100">
-          <p className="flex-1">I can&apos;t reach the Store right now. Is the REVA backend running?</p>
-          <button
-            type="button"
-            data-testid="store-retry"
-            onClick={() => void store.refreshStoreState()}
-            className="rounded-lg border border-amber-300/60 px-3 py-1.5 font-medium hover:bg-amber-400/20"
-          >
-            Try again
-          </button>
-        </div>
-      )}
-
-      {status === "ready" && items.length === 0 && (
-        <p className="text-sm text-slate-400">Nothing in this category yet.</p>
-      )}
-
-      {status === "ready" && items.length > 0 && (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {items.map((item) => {
-            const state = cardStateFor(item, store);
-            return (
-              <StoreCard
-                key={item.id}
-                item={item}
-                state={state}
-                coins={coins}
-                previewed={previewItems[item.slot] === item.id}
-                busy={busy}
-                acting={isActingOn(pending, item, state)}
-                onPreview={() => store.previewItem(item.id)}
-                onBuy={() => askToBuy([item])}
-                onWear={() => void wear(item)}
-                onRemove={() => void remove(item)}
-              />
-            );
-          })}
-        </ul>
-      )}
     </section>
   );
 }
-
-const BADGE_STYLES: Record<StoreItem["badge"], string> = {
-  starter: "border-slate-600 text-slate-300",
-  rare: "border-sky-400/60 text-sky-200",
-  legendary: "border-fuchsia-400/60 text-fuchsia-200",
-};
 
 function StoreCard({
   item,
@@ -449,64 +508,64 @@ function StoreCard({
 }) {
   const coinsNeeded = Math.max(0, item.price - coins);
   const button =
-    "rounded-lg px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50";
+    "rounded-full px-3.5 py-1.5 text-[15px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
   const previewButton = (
     <button
       type="button"
       aria-pressed={previewed}
       data-testid={`store-preview-${item.id}`}
       onClick={onPreview}
-      className={`${button} border ${
-        previewed ? "border-amber-400 bg-amber-400/15 text-amber-200" : "border-slate-600 text-slate-200 hover:border-slate-400"
-      }`}
+      className={`${button} ${previewed ? "bg-white text-tb-ink" : "text-tb-ink hover:bg-tb-cloud"}`}
     >
       {previewed ? "Previewing" : "Preview"}
     </button>
   );
+  const statusText =
+    state === "worn" ? "Wearing" : state === "owned" ? "Owned" : null;
 
   return (
     <li
       data-testid={`store-item-${item.id}`}
       data-state={state}
-      className={`flex flex-col gap-3 rounded-2xl border p-3 ${
-        state === "worn" ? "border-emerald-400/60 bg-emerald-400/5" : "border-slate-800 bg-slate-900/60"
+      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-tb-cloud-floor px-3 py-3.5 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto_auto] ${
+        previewed ? "rounded-[18px] border-transparent bg-tb-cloud" : ""
       }`}
     >
-      <div className="h-32 overflow-hidden rounded-xl bg-linear-to-b from-slate-900 to-slate-950">
-        <RevaRobot
-          wearables={{ [item.slot]: item }}
-          autoBlink={false}
-          trackPointer={false}
-          gaze={{ x: 0, y: 0 }}
-          label={`${item.name} on REVA`}
-          testId="store-thumb"
-          className="mx-auto h-full w-full"
-        />
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="font-semibold text-slate-100">{item.name}</h3>
-          <span data-testid="store-price" className="shrink-0 text-sm font-semibold text-amber-200">
-            {plural(item.price, "coin")}
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-1.5 text-xs">
-          <span className="rounded-full border border-slate-600 px-2 py-0.5 text-slate-300">{SLOT_LABELS[item.slot]}</span>
-          <span className={`rounded-full border px-2 py-0.5 capitalize ${BADGE_STYLES[item.badge] ?? BADGE_STYLES.starter}`}>
-            {item.badge}
-          </span>
-          {state === "worn" && (
-            <span className="rounded-full border border-emerald-400/60 px-2 py-0.5 text-emerald-200">Wearing</span>
-          )}
-          {state === "owned" && (
-            <span className="rounded-full border border-slate-500 px-2 py-0.5 text-slate-300">Owned</span>
+      <div className="flex min-w-0 items-center gap-3">
+        {/* What the item looks like on REVA, without having to preview it.
+            Stills from one shared renderer, so a long list doesn't open a
+            WebGL context per row. */}
+        <div
+          className={`relative size-14 shrink-0 overflow-hidden rounded-[16px] ${previewed ? "bg-white" : "bg-tb-cloud"}`}
+        >
+          <RevaThumbnail
+            wearables={{ [item.slot]: item }}
+            label={`${item.name} on REVA`}
+            testId="store-thumb"
+            className="absolute inset-x-0 bottom-0 h-full w-full"
+          />
+          {previewed && (
+            <span aria-hidden="true" className="absolute top-1 right-1 size-2.5 rounded-full bg-tb-mint ring-2 ring-white" />
           )}
         </div>
-        <p className="text-sm text-slate-400">{item.description}</p>
+        <div className="min-w-0">
+          <h3
+            className={`truncate text-[17px] ${previewed ? "font-medium" : ""} ${
+              state === "expensive" ? "text-tb-muted" : "text-tb-ink"
+            }`}
+          >
+            {item.name}
+          </h3>
+          <p className="truncate text-[13px] text-tb-muted" title={item.description}>
+            {SLOT_LABELS[item.slot]}
+            {item.badge !== "starter" && <span className="capitalize"> · {item.badge}</span>} · {item.description}
+          </p>
+        </div>
       </div>
 
-      <div className="mt-auto flex flex-wrap items-center gap-2">
+
+      <div className="col-span-2 flex flex-wrap items-center gap-1 sm:col-span-1 sm:justify-end">
+        {statusText && <span className="px-2 text-[15px] text-tb-muted">{statusText}</span>}
         {state === "affordable" && (
           <>
             {previewButton}
@@ -515,7 +574,7 @@ function StoreCard({
               data-testid={`store-buy-${item.id}`}
               disabled={busy}
               onClick={onBuy}
-              className={`${button} bg-sky-400 text-slate-950 hover:bg-sky-300`}
+              className={`${button} bg-tb-ink text-white`}
             >
               {acting ? "Buying…" : "Buy"}
             </button>
@@ -528,13 +587,10 @@ function StoreCard({
               type="button"
               data-testid={`store-buy-${item.id}`}
               disabled
-              className={`${button} bg-slate-700 text-slate-300`}
+              className={`${button} text-tb-muted`}
             >
               Need {plural(coinsNeeded, "more coin")}
             </button>
-            <p data-testid={`store-nudge-${item.id}`} className="basis-full text-xs text-slate-400">
-              REVA: “Study {studyMinutesFor(coinsNeeded)} minutes and you&apos;ll have it!”
-            </p>
           </>
         )}
         {state === "owned" && (
@@ -543,7 +599,7 @@ function StoreCard({
             data-testid={`store-wear-${item.id}`}
             disabled={busy}
             onClick={onWear}
-            className={`${button} bg-emerald-400 text-slate-950 hover:bg-emerald-300`}
+            className={`${button} bg-tb-mint text-tb-ink hover:bg-tb-mint-floor`}
           >
             {acting ? "Putting on…" : "Wear"}
           </button>
@@ -554,12 +610,25 @@ function StoreCard({
             data-testid={`store-remove-${item.id}`}
             disabled={busy}
             onClick={onRemove}
-            className={`${button} border border-slate-500 text-slate-200 hover:border-slate-300`}
+            className={`${button} text-tb-ink hover:bg-tb-cloud`}
           >
             {acting ? "Taking off…" : "Remove"}
           </button>
         )}
       </div>
+      <span
+        data-testid="store-price"
+        className="flex items-center gap-1.5 justify-self-end text-[17px] font-medium tabular-nums text-tb-ink max-sm:col-start-2 max-sm:row-start-1"
+      >
+        <CoinIcon />
+        <span className="sr-only">{plural(item.price, "coin")}</span>
+        <span aria-hidden="true">{item.price}</span>
+      </span>
+      {state === "expensive" && (
+        <p data-testid={`store-nudge-${item.id}`} className="col-span-full text-[13px] text-tb-muted">
+          REVA: “Study {studyMinutesFor(coinsNeeded)} minutes and you&apos;ll have it!”
+        </p>
+      )}
     </li>
   );
 }

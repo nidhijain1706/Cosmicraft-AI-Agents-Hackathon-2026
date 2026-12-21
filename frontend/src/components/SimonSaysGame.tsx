@@ -57,9 +57,20 @@ function padPose(id: SimonPadId): RobotPose {
   return { eyes: pad.eyes, tiltDeg: 0, color: pad.color, transitionMs: 150 };
 }
 
-const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 const BUTTON =
-  "rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+  "rounded-full px-5 py-2.5 text-[16.5px] font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+/** Toy Box tones for the 4 pads, in pad order: a soft tint at rest, the full colour when lit. */
+// Each pad's colour matches the name it is announced with (simonSays.ts):
+// green, blue, amber, pink. Pink isn't a Toy Box colour, so Wink uses
+// the pad's own pink (#F472B6, the colour REVA glows for it).
+const PAD_TONES: Record<string, { rest: string; lit: string }> = {
+  happy: { rest: "bg-tb-mint-tint text-tb-ink", lit: "bg-tb-mint text-tb-ink" },
+  curious: { rest: "bg-tb-cobalt-tint text-tb-ink", lit: "bg-tb-cobalt text-white" },
+  excited: { rest: "bg-tb-sunflower-tint text-tb-ink", lit: "bg-tb-sunflower text-tb-ink" },
+  wink: { rest: "bg-[#fde4f0] text-tb-ink", lit: "bg-[#f472b6] text-tb-ink" },
+};
+const FALLBACK_TONE = PAD_TONES.happy;
 
 export interface SimonSaysGameProps {
   /** Why a new game can't start right now (e.g. a focus sprint is running). */
@@ -252,14 +263,14 @@ export function SimonSaysGame({ blockedReason = null, onActiveChange, random = M
       aria-describedby={keysHintId}
       data-testid="simon-says"
       onKeyDown={onKeyDown}
-      className="flex flex-col gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4"
+      className="flex flex-col gap-5"
     >
       <div>
-        <h2 id="simon-title" className="text-base font-semibold text-slate-100">
+        <h2 id="simon-title" className="font-display text-[28px] leading-tight tracking-[-0.02em] text-tb-ink">
           Simon Says
         </h2>
-        <p className="text-sm text-slate-400">REVA flashes expressions, colors and tones. Can you repeat them?</p>
-        <p id={keysHintId} className="text-xs text-slate-500">
+        <p className="text-[16.5px] text-tb-muted">REVA flashes expressions, colors and tones. Can you repeat them?</p>
+        <p id={keysHintId} className="text-[13px] text-tb-muted">
           Tip: press keys 1 to 4 for the pads.
         </p>
       </div>
@@ -276,13 +287,8 @@ export function SimonSaysGame({ blockedReason = null, onActiveChange, random = M
               aria-label={`${pad.label} (${pad.colorName})`}
               data-testid={`simon-pad-${pad.id}`}
               data-lit={lit || undefined}
-              style={{
-                borderColor: pad.color,
-                backgroundColor: lit ? pad.color : `${pad.color}26`,
-                boxShadow: lit ? `0 0 24px ${pad.color}` : undefined,
-              }}
-              className={`flex h-20 flex-col items-center justify-center rounded-2xl border-2 text-sm font-semibold transition-[background-color,box-shadow] duration-150 aria-disabled:cursor-not-allowed ${
-                lit ? "text-slate-950" : "text-slate-100"
+              className={`flex h-24 flex-col items-center justify-center rounded-[22px] text-[17px] font-medium transition-[background-color,transform] duration-150 aria-disabled:cursor-not-allowed motion-safe:active:scale-95 ${
+                lit ? `${(PAD_TONES[pad.id] ?? FALLBACK_TONE).lit} motion-safe:scale-[1.03]` : (PAD_TONES[pad.id] ?? FALLBACK_TONE).rest
               } ${FOCUS_RING}`}
             >
               {pad.label}
@@ -300,7 +306,7 @@ export function SimonSaysGame({ blockedReason = null, onActiveChange, random = M
             type="button"
             onClick={stop}
             data-testid="simon-stop"
-            className={`${BUTTON} border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
+            className={`${BUTTON} bg-white text-tb-ink shadow-[inset_0_0_0_2px_var(--tb-cloud-floor)] hover:bg-tb-cloud ${FOCUS_RING}`}
           >
             Stop game
           </button>
@@ -311,19 +317,19 @@ export function SimonSaysGame({ blockedReason = null, onActiveChange, random = M
             aria-disabled={startBlocked || undefined}
             aria-describedby={startBlocked ? blockedId : undefined}
             data-testid="simon-start"
-            className={`${BUTTON} border-fuchsia-400/50 bg-fuchsia-400/10 text-fuchsia-100 hover:bg-fuchsia-400/20 ${FOCUS_RING}`}
+            className={`${BUTTON} bg-tb-ink text-white hover:bg-tb-ink/90 ${FOCUS_RING}`}
           >
             {phase === "idle" ? "Start game" : "Play again"}
           </button>
         )}
         {startBlocked && (
-          <span id={blockedId} className="text-xs text-slate-400">
+          <span id={blockedId} className="text-[13px] text-tb-muted">
             {blockedReason}
           </span>
         )}
       </div>
 
-      <p role="status" data-testid="simon-status" className="min-h-5 text-sm text-slate-300">
+      <p role="status" data-testid="simon-status" className="min-h-5 text-[15px] text-tb-muted">
         {statusText}
       </p>
     </section>
