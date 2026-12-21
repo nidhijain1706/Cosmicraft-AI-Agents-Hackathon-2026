@@ -21,7 +21,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
-import { RevaRobot } from "@/components/RevaRobot";
+import { RevaThumbnail } from "@/components/reva3d/RevaThumbnail";
 import { useRevaRobot, useRevaSession, useRevaStore } from "@/components/RevaSession";
 import { ApiError } from "@/lib/api";
 import { STORE_PURCHASE_BEHAVIOR } from "@/lib/sampleBehaviors";
@@ -533,15 +533,13 @@ function StoreCard({
     >
       <div className="flex min-w-0 items-center gap-3">
         {/* What the item looks like on REVA, without having to preview it.
-            The SVG robot, so a long list doesn't open a WebGL context per row. */}
+            Stills from one shared renderer, so a long list doesn't open a
+            WebGL context per row. */}
         <div
           className={`relative size-14 shrink-0 overflow-hidden rounded-[16px] ${previewed ? "bg-white" : "bg-tb-cloud"}`}
         >
-          <RevaRobot
+          <RevaThumbnail
             wearables={{ [item.slot]: item }}
-            autoBlink={false}
-            trackPointer={false}
-            gaze={{ x: 0, y: 0 }}
             label={`${item.name} on REVA`}
             testId="store-thumb"
             className="absolute inset-x-0 bottom-0 h-full w-full"
