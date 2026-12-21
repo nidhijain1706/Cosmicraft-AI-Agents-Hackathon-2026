@@ -1,0 +1,205 @@
+/**
+ * The landing page (Desk Diorama): a nav, five scenes and an Ink footer, all
+ * server-rendered so the copy reads without JavaScript. Each scene shows its
+ * flat iso still (`IsoDesk`); on desktop the still fills the scene behind
+ * the copy, on phones it sits below the copy (frame `landing-07`).
+ *
+ * The copy is verbatim from the design's `desk/landing.html`.
+ */
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { IsoDesk } from "./IsoDesk";
+import { SCENES, type SceneId } from "./world";
+
+export const REPO_URL = "https://github.com/nidhijain1706/Cosmicraft-AI-Agents-Hackathon-2026";
+
+function Logo() {
+  // The REVA cube: Highlighter top, Graph Blue sides.
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-7">
+      <polygon points="12,2 21,7 12,12 3,7" fill="var(--desk-highlighter)" stroke="var(--desk-ink)" strokeWidth="1.6" strokeLinejoin="round" />
+      <polygon points="3,7 12,12 12,22 3,17" fill="var(--desk-blue)" stroke="var(--desk-ink)" strokeWidth="1.6" strokeLinejoin="round" />
+      <polygon points="21,7 12,12 12,22 21,17" fill="var(--desk-blue-lip)" stroke="var(--desk-ink)" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const FOCUS_RING = "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-desk-blue";
+
+/** The primary button: Graph Blue with a solid 5 px desk-edge lip, no shadow. */
+export function MeetRevaButton({ className = "" }: { className?: string }) {
+  return (
+    <Link
+      href="/app"
+      className={`inline-flex items-center justify-center rounded-[18px] bg-desk-blue px-11 pt-4 pb-[13px] text-[19px] font-medium text-white shadow-[0_5px_0_var(--desk-blue-lip)] transition-transform hover:-translate-y-px active:translate-y-[3px] active:shadow-[0_2px_0_var(--desk-blue-lip)] ${FOCUS_RING} ${className}`}
+    >
+      Meet REVA
+    </Link>
+  );
+}
+
+export function StartStudyingLink({ className = "" }: { className?: string }) {
+  return (
+    <Link
+      href="/app/focus"
+      className={`rounded text-[19px] font-medium text-desk-blue-text underline decoration-desk-edge decoration-2 underline-offset-[7px] hover:decoration-desk-blue-text ${FOCUS_RING} ${className}`}
+    >
+      Start studying
+    </Link>
+  );
+}
+
+function Nav() {
+  return (
+    <header className="absolute inset-x-0 top-0 z-20">
+      <nav aria-label="Main" className="mx-auto flex max-w-[1440px] items-center justify-between px-5 pt-6 sm:px-14 sm:pt-8">
+        <Link href="/" className={`flex items-center gap-2.5 rounded ${FOCUS_RING}`}>
+          <Logo />
+          <span className="font-display text-[24px] font-medium tracking-[-0.035em]">REVA</span>
+        </Link>
+        <div className="flex items-center gap-9">
+          <a href="#memory" className={`text-[17px] max-md:hidden ${FOCUS_RING} rounded`}>
+            How it works
+          </a>
+          <a href="#studio" className={`text-[17px] max-md:hidden ${FOCUS_RING} rounded`}>
+            Studio
+          </a>
+          <a href="#wardrobe" className={`text-[17px] max-md:hidden ${FOCUS_RING} rounded`}>
+            Wardrobe
+          </a>
+          <Link
+            href="/app"
+            className={`rounded-[14px] bg-desk-ink px-5 pt-2.5 pb-2 text-[17px] font-medium text-white shadow-[0_4px_0_#0e1430] ${FOCUS_RING}`}
+          >
+            Sign in
+          </Link>
+        </div>
+      </nav>
+    </header>
+  );
+}
+
+function Scene({
+  id,
+  title,
+  headingLevel = "h2",
+  children,
+  actions,
+  className = "",
+}: {
+  id: SceneId;
+  title: string;
+  headingLevel?: "h1" | "h2";
+  children: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  const Heading = headingLevel;
+  const copyAtBottom = SCENES.find((scene) => scene.id === id)?.copy === "bottom";
+  return (
+    <section
+      id={id}
+      aria-labelledby={`scene-${id}-title`}
+      data-scene={id}
+      className={`relative flex flex-col overflow-hidden md:h-dvh md:min-h-[640px] md:max-h-[1000px] ${className}`}
+    >
+      <div data-scene-still className="pointer-events-none absolute inset-0 max-md:hidden">
+        <IsoDesk scene={id} className="size-full" />
+      </div>
+      <div
+        data-scene-copy
+        className={`relative z-10 mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-5 sm:px-14 ${
+          copyAtBottom ? "md:mt-auto md:pb-[clamp(64px,10vh,120px)]" : "md:pt-[clamp(96px,14vh,170px)]"
+        }`}
+      >
+        <Heading
+          id={`scene-${id}-title`}
+          className={`max-w-[11ch] font-display font-normal leading-[0.98] tracking-[-0.035em] text-balance ${
+            headingLevel === "h1" ? "text-[clamp(52px,6.4vw,92px)]" : "text-[clamp(44px,5vw,72px)]"
+          }`}
+        >
+          {title}
+        </Heading>
+        <div className="max-w-[440px] text-[clamp(17px,1.35vw,19px)] leading-[1.55] text-desk-pencil">{children}</div>
+        {actions}
+      </div>
+      <div data-scene-still className="pointer-events-none relative mt-8 aspect-[39/44] w-full md:hidden">
+        <IsoDesk scene={id} variant="mobile" className="size-full" />
+      </div>
+    </section>
+  );
+}
+
+function Actions({ className = "" }: { className?: string }) {
+  return (
+    <div className={`flex flex-wrap items-center gap-x-11 gap-y-5 pt-4 max-md:hidden ${className}`}>
+      <MeetRevaButton />
+      <StartStudyingLink />
+    </div>
+  );
+}
+
+export function Landing() {
+  return (
+    <div className="theme-desk min-h-dvh overflow-x-clip bg-desk-sky font-ui text-desk-ink" data-landing>
+      <Nav />
+      <main>
+        <Scene id="hero" title="A study buddy for your desk" headingLevel="h1" className="max-md:pt-28" actions={<Actions />}>
+          <p className="max-md:hidden">
+            REVA remembers your exam, sits with you for 60 minutes a day and plays Simon Says on your breaks.
+          </p>
+          <p className="md:hidden">Remembers your exam. Sits with you 60 minutes a day.</p>
+        </Scene>
+        <div className="flex flex-col items-center gap-5 px-5 pb-16 md:hidden">
+          <MeetRevaButton className="w-full" />
+          <StartStudyingLink />
+        </div>
+
+        <Scene id="memory" title="It remembers you" className="max-md:pt-16">
+          <p>
+            Tell REVA once. Next week it still knows your exam is Friday and that{" "}
+            <strong className="font-semibold text-desk-ink">eigenvalues</strong> are the hard part.
+          </p>
+        </Scene>
+        <Scene id="focus" title="Sprint, then play" className="max-md:pt-16">
+          <p>25 minutes on one topic, a check-in, then five minutes of Simon Says. 60 minutes a day keeps the streak.</p>
+        </Scene>
+        <Scene id="studio" title="Agents that check their own work" className="max-md:pt-16">
+          <p>
+            Type an idea. The Author drafts a dance for REVA, the Tester rejects anything unsafe, and the Author tries
+            again until it passes.
+          </p>
+        </Scene>
+        <Scene id="wardrobe" title="Dress REVA up" className="max-md:pt-16" actions={<Actions />}>
+          <p>Every finished sprint pays coins. Spend them on a Scholar Beanie for 90, or save for the Galaxy Suit at 600.</p>
+        </Scene>
+        <div className="flex flex-col items-center gap-5 px-5 pb-16 md:hidden">
+          <MeetRevaButton className="w-full" />
+          <StartStudyingLink />
+        </div>
+      </main>
+
+      <footer className="relative z-10 bg-desk-ink text-white">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-14 gap-y-4 px-5 py-10 sm:px-14">
+          <span className="font-display text-[24px] font-medium tracking-[-0.035em]">REVA</span>
+          <p className="flex-1 text-[16px] text-white/85">
+            Built by a 4-person student team for the Cosmicraft Labs AI Agents Hackathon, 26 to 27 Dec 2026.
+          </p>
+          <nav aria-label="Footer" className="flex gap-10 text-[16px]">
+            <Link href="/app/studio" className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+              Studio
+            </Link>
+            <a href={REPO_URL} className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+              GitHub
+            </a>
+            <Link href="/privacy" className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+              Privacy
+            </Link>
+          </nav>
+        </div>
+      </footer>
+    </div>
+  );
+}
