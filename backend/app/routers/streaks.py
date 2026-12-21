@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date
 from typing import Annotated
 
@@ -12,6 +13,7 @@ from app.repositories.streaks_repo import (
     RestDayAlreadyClaimedError,
     StreaksRepository,
 )
+from app.routers.chat import RevaServiceDep
 from app.schemas.memory import NonBlankStr
 from app.schemas.streaks import RestDayRequest, RestDayResponse, StreakStatusResponse
 
@@ -70,13 +72,15 @@ def get_streak_status(
 
 
 @router.post("/rest-day", response_model=RestDayResponse)
-def claim_weekly_rest_day(
+async def claim_weekly_rest_day(
     payload: RestDayRequest,
     repo: StreaksRepoDep,
+    service: RevaServiceDep,
 ) -> RestDayResponse:
     """Mark a day as a protected Weekly Rest Day (1 per 7 days)."""
     try:
-        return repo.claim_rest_day(
+        result = await asyncio.to_thread(
+            repo.claim_rest_day,
             session_id=payload.session_id,
             local_date=payload.local_date,
             timezone_offset_min=payload.timezone_offset_min,
@@ -88,3 +92,9 @@ def claim_weekly_rest_day(
         ) from exc
     except RestDayAlreadyClaimedError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    result.reaction = await service.generate_streak_reaction(
+        session_id=payload.session_id,
+        streak_status=result,
+        kind="rest_day",
+    )
+    return result

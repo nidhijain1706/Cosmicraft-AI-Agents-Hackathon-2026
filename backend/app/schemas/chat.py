@@ -157,6 +157,14 @@ class SurpriseResponse(BaseModel):
     personality_state: PersonalityState
 
 
+class ReactionPayload(BaseModel):
+    """Tester-validated reaction payload attached to Store/Focus/Streak responses."""
+
+    dialogue: str
+    validation_status: ValidationStatus
+    behavior: BehaviorJSON
+
+
 __all__ = [
     "SAFE_FALLBACK_BEHAVIOR",
     "AgentName",
@@ -171,6 +179,7 @@ __all__ = [
     "NonBlankStr",
     "PersonalityState",
     "ProactiveResponse",
+    "ReactionPayload",
     "SoundPreset",
     "StudioGenerateRequest",
     "StudioGenerateResponse",

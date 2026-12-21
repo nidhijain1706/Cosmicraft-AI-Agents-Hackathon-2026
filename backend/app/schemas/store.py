@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from app.economy_config import CatalogItemDef, StoreBadge, StoreCategory, WearableSlot
+from app.schemas.chat import ReactionPayload
 from app.schemas.memory import NonBlankStr
+
+StoreReactionKind = Literal["purchase", "too_expensive_nudge", "equip"]
 
 
 class StoreItem(BaseModel):
@@ -68,7 +71,7 @@ class StoreBuyResponse(StoreStateResponse):
 
     purchased_item: StoreItem
     replaced_item_id: str | None = None
-    reaction: dict[str, Any] | None = None
+    reaction: ReactionPayload | None = None
 
 
 class StoreEquipRequest(BaseModel):
@@ -83,7 +86,7 @@ class StoreEquipResponse(StoreStateResponse):
 
     equipped_item_id: str
     replaced_item_id: str | None = None
-    reaction: dict[str, Any] | None = None
+    reaction: ReactionPayload | None = None
 
 
 class StoreUnequipRequest(BaseModel):
@@ -98,3 +101,11 @@ class StoreUnequipResponse(StoreStateResponse):
 
     slot: WearableSlot
     unequipped_item_id: str | None = None
+
+
+class StoreReactRequest(BaseModel):
+    """Request payload for POST /v1/store/react."""
+
+    session_id: NonBlankStr = "student_default"
+    kind: StoreReactionKind
+    item_id: NonBlankStr

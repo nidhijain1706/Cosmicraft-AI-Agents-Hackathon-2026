@@ -21,6 +21,12 @@ services:
     environment:
       # Always on the named volume, whatever .env says.
       SQLITE_DB_PATH: /app/backend/data/reva.db
+      # Economy & streak flags: read from ../.env by default (empty passes host overrides
+      # through without clobbering ../.env; code defaults match .env.example).
+      REVA_DAILY_GOAL_MINUTES:
+      REVA_COINS_PER_25M:
+      REVA_ALLOW_DEMO_FAST_COINS:
+      REVA_MAX_LOCAL_DATE_SKEW_DAYS:
     volumes:
       - reva_data:/app/backend/data
     healthcheck:

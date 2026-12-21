@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, Field
 
+from app.schemas.chat import ReactionPayload
 from app.schemas.memory import NonBlankStr
 
 
@@ -52,7 +53,7 @@ class RewardSummary(BaseModel):
     freezes_available: int = 0
     comeback_bonus: int = 0
     next_milestone: NextMilestoneInfo | None = None
-    reaction: dict[str, Any] | None = None
+    reaction: ReactionPayload | None = None
 
 
 class StreakStatusResponse(BaseModel):
@@ -86,4 +87,4 @@ class RestDayRequest(BaseModel):
 class RestDayResponse(StreakStatusResponse):
     """Response payload for POST /v1/streaks/rest-day."""
 
-    reaction: dict[str, Any] | None = None
+    reaction: ReactionPayload | None = None
