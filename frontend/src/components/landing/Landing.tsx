@@ -11,6 +11,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { IsoDesk } from "./IsoDesk";
+import { LandingStage } from "./LandingStage";
 import { SCENES, type SceneId } from "./world";
 
 export const REPO_URL = "https://github.com/nidhijain1706/Cosmicraft-AI-Agents-Hackathon-2026";
@@ -105,7 +106,10 @@ function Scene({
       data-scene={id}
       className={`relative flex flex-col overflow-hidden md:h-dvh md:min-h-[640px] md:max-h-[1000px] ${className}`}
     >
-      <div data-scene-still className="pointer-events-none absolute inset-0 max-md:hidden">
+      <div
+        data-scene-still
+        className="pointer-events-none absolute inset-0 transition-opacity duration-500 group-data-[stage=3d]/landing:opacity-0 max-md:hidden"
+      >
         <IsoDesk scene={id} className="size-full" />
       </div>
       <div
@@ -143,7 +147,8 @@ function Actions({ className = "" }: { className?: string }) {
 
 export function Landing() {
   return (
-    <div className="theme-desk min-h-dvh overflow-x-clip bg-desk-sky font-ui text-desk-ink" data-landing>
+    <div className="group/landing theme-desk min-h-dvh overflow-x-clip bg-desk-sky font-ui text-desk-ink" data-landing>
+      <LandingStage />
       <Nav />
       <main>
         <Scene id="hero" title="A study buddy for your desk" headingLevel="h1" className="max-md:pt-28" actions={<Actions />}>
