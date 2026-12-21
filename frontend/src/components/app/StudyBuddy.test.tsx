@@ -232,6 +232,7 @@ describe("the Break window", () => {
     expect(player().options.playerVars).toMatchObject({ autoplay: 1 });
     expect(dancing()).toBe("true");
     expect(robot().getAttribute("data-eyes")).toBe("excited");
+    expect(byTestId("buddy-status")!.textContent).toContain("Doing the hook step");
 
     act(() => player().options.events!.onReady!({ data: 0, target: player() as never }));
     expect(player().playVideo).toHaveBeenCalled();

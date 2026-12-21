@@ -139,7 +139,7 @@ export function StudyBuddy({
             <h2 id={titleId} className="font-display text-[22px] leading-tight tracking-[-0.02em] text-tb-ink">
               REVA
             </h2>
-            <p className="truncate text-[13px] text-tb-muted">{status.detail}</p>
+            <p className="truncate text-[13px] text-tb-muted">{dancing ? "Doing the hook step" : status.detail}</p>
           </div>
           <IconToggle
             pressed={voiceReplies}
