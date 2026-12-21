@@ -19,7 +19,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
 import { createReva, outlined, toon, type RevaRig, type RigWearables } from "@/three/reva";
@@ -39,6 +39,7 @@ import {
   makeTexture,
   type Drawing,
 } from "./deskTextures";
+import { FACING_VIEWER, RevaTour, SCENE_REACTIONS, angleDelta, type TourReaction } from "./revaTour";
 import { DESK, DESK_LABELS, DESK_TONES as T, SCENES, SOLIDS, TOMATO_SPOT, drawer, type SceneCamera, type Solid } from "./world";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -335,7 +336,19 @@ export interface LoadIn {
 
 const SETTLED: LoadIn = { desk: 0, a: 0, b: 0, c: 0, chest: 0, reva: 0, star: 1 };
 
-function applyState(world: World, camera: THREE.OrthographicCamera, size: { width: number; height: number }, p: number, load: LoadIn) {
+/** How much REVA's desk walk shows at scroll progress `p`: all of it on the hero, none by halfway to the next scene. */
+export function tourWeight(p: number): number {
+  return Math.min(1, Math.max(0, 1 - p / 0.5));
+}
+
+function applyState(
+  world: World,
+  camera: THREE.OrthographicCamera,
+  size: { width: number; height: number },
+  p: number,
+  load: LoadIn,
+  tour: RevaTour | null = null,
+) {
   // Camera.
   const cam = cameraAt(p);
   // Scale with the window's width: the copy sits on the left at a fixed
@@ -386,9 +399,14 @@ function applyState(world: World, camera: THREE.OrthographicCamera, size: { widt
   const from = ra ?? rb;
   const to = rb ?? ra;
   const weight = lerp(ra ? 1 : 0, rb ? 1 : 0, t);
+  // On the hero, REVA walks the desk (`RevaTour`); scrolling on blends it back to its scene spot.
+  const walk = tour ? tourWeight(p) : 0;
   if (from && to) {
-    world.rig.root.position.copy(v3(lerp(from.x, to.x, t), lerp(from.y, to.y, t), load.reva));
+    const x = lerp(from.x, to.x, t) + (tour ? (tour.x - SCENES[0].reva!.x) * walk : 0);
+    const y = lerp(from.y, to.y, t) + (tour ? (tour.y - SCENES[0].reva!.y) * walk : 0);
+    world.rig.root.position.copy(v3(x, y, load.reva + (tour ? tour.lift * walk : 0)));
   }
+  world.rig.root.rotation.y = FACING_VIEWER + (tour ? angleDelta(FACING_VIEWER, tour.heading) * walk : 0);
   world.rig.root.visible = weight > 0.01;
   world.rig.root.scale.setScalar(REVA_SCALE * Math.max(0.001, weight));
   world.star.scale.multiplyScalar(load.star);
@@ -412,6 +430,9 @@ function Desk({ onReady }: { onReady: () => void }) {
   const dressed = useRef(false);
   const elapsed = useRef(0);
   const animating = useRef(0);
+  /** REVA's walk around the hero desk; it starts once the load-in is over. */
+  const tour = useMemo(() => new RevaTour(), []);
+  const touring = useRef(false);
 
   useEffect(() => () => world.dispose(), [world]);
 
@@ -486,13 +507,23 @@ function Desk({ onReady }: { onReady: () => void }) {
     } catch {
       // Private mode: play it every time.
     }
-    if (seen || window.scrollY > 40) return;
+    // The walk starts a moment after REVA has landed (or at once if the load-in is skipped).
+    const startTour = (delay: number) => window.setTimeout(() => {
+      touring.current = true;
+      invalidate();
+    }, delay);
+    if (seen || window.scrollY > 40) {
+      const timer = startTour(1500);
+      return () => window.clearTimeout(timer);
+    }
+    let timer = 0;
     Object.assign(load.current, { desk: -3, a: 2.4, b: 2.4, chest: 2.4, reva: 4, star: 0 });
     animating.current += 1;
     const tl = gsap.timeline({
       onUpdate: invalidate,
       onComplete: () => {
         animating.current -= 1;
+        timer = startTour(2200);
       },
     });
     tl.to(load.current, { desk: 0, duration: 0.35, ease: "power3.out" }, 0)
@@ -505,8 +536,34 @@ function Desk({ onReady }: { onReady: () => void }) {
     if (copy) tl.from(copy, { y: 12, opacity: 0, duration: 0.3, ease: "power2.out" }, 1.5);
     return () => {
       tl.progress(1).kill();
+      window.clearTimeout(timer);
     };
   }, [world, invalidate]);
+
+  // Plays a reaction on REVA and draws it.
+  const react = useCallback(
+    (reaction: TourReaction) => {
+      world.rig.setExpression(reaction.eyes);
+      if (reaction.act) world.rig[reaction.act]();
+      invalidate();
+    },
+    [world, invalidate],
+  );
+
+  // In the other scenes REVA stays put but keeps reacting while the page rests there.
+  useEffect(() => {
+    let turn = 0;
+    const timer = window.setInterval(() => {
+      const p = progress.current.p;
+      const index = Math.round(p);
+      if (Math.abs(p - index) > 0.12 || document.hidden) return;
+      const list = SCENE_REACTIONS[SCENES[index]?.id ?? ""];
+      if (!list) return;
+      react(list[turn % list.length]);
+      turn += 1;
+    }, 3400);
+    return () => window.clearInterval(timer);
+  }, [react]);
 
   // While REVA waves, keep frames coming. Also catch up when the scroll
   // progress moved past the last frame drawn: a scrub's final update can
@@ -514,7 +571,8 @@ function Desk({ onReady }: { onReady: () => void }) {
   // one step behind (seen in tall windows as a half-faded scene).
   useEffect(() => {
     const tick = () => {
-      if (animating.current > 0 || progress.current.p !== drawnP.current) invalidate();
+      const walking = touring.current && tourWeight(progress.current.p) > 0 && !document.hidden;
+      if (walking || animating.current > 0 || progress.current.p !== drawnP.current) invalidate();
     };
     gsap.ticker.add(tick);
     return () => gsap.ticker.remove(tick);
@@ -534,8 +592,15 @@ function Desk({ onReady }: { onReady: () => void }) {
       setTimeout(() => (animating.current -= 1), 600);
     }
     elapsed.current += Math.min(dt, 0.1);
-    const moving = world.rig.update(Math.min(dt, 0.1), elapsed.current, false);
-    applyState(world, camera, size, p, load.current);
+    const step = Math.min(dt, 0.1);
+    if (touring.current && tourWeight(p) > 0) {
+      const reaction = tour.step(step);
+      if (reaction) react(reaction);
+      // A little head sway in step with the walk.
+      world.rig.setTilt(tour.walking ? (tour.lift / 0.12 - 0.5) * 8 : 0);
+    }
+    const moving = world.rig.update(step, elapsed.current, false);
+    applyState(world, camera, size, p, load.current, touring.current ? tour : null);
     drawnP.current = p;
     // One more frame after a move ends, so REVA settles back to rest.
     if (moving || wasMoving.current) invalidate();
