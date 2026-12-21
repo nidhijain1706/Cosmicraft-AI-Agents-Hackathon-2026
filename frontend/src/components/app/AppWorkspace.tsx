@@ -27,7 +27,9 @@ import {
 
 import { ChatPanel } from "@/components/ChatPanel";
 import { StudyBuddy } from "@/components/app/StudyBuddy";
-import { FocusAndGamesPanel } from "@/components/FocusAndGamesPanel";
+import { ActivityLockProvider } from "@/components/activityLock";
+import { FocusPanel } from "@/components/FocusPanel";
+import { GamesPanel } from "@/components/GamesPanel";
 import { MemoryDashboard } from "@/components/MemoryDashboard";
 import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
 import { StorePanel } from "@/components/StorePanel";
@@ -182,7 +184,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
       if (busy === null) void sendMessage(`Can you help me understand ${topic}?`, { studyMode: true });
     },
     playSimon() {
-      goAndFocus("focus", () => document.querySelector<HTMLButtonElement>('[data-testid="simon-start"]'), true);
+      goAndFocus("games", () => document.querySelector<HTMLButtonElement>('[data-testid="simon-start"]'));
     },
     tryOn(itemId) {
       onNavigate("store");
@@ -196,6 +198,8 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
 
   return (
     <WorkspaceNavContext.Provider value={openTab}>
+      {/* A focus sprint and a Simon Says game share the robot: one at a time. */}
+      <ActivityLockProvider>
       <div
         data-testid="split-pane"
         data-nav={navCollapsed ? "collapsed" : "expanded"}
@@ -245,6 +249,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
           </div>
         </main>
       </div>
+      </ActivityLockProvider>
     </WorkspaceNavContext.Provider>
   );
 }
@@ -289,7 +294,9 @@ function ViewContent({
         </div>
       );
     case "focus":
-      return <FocusAndGamesPanel initialTopic={focusPrefill} />;
+      return <FocusPanel initialTopic={focusPrefill} onPlaySimon={actions.playSimon} />;
+    case "games":
+      return <GamesPanel />;
     case "memory":
       return <MemoryDashboard />;
     case "store":
@@ -435,7 +442,7 @@ function AppNav({
         aria-label="REVA pages"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-tb-cloud-floor bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-6">
           {APP_VIEWS.map((view) => {
             const id = view.id;
             const current = id === active;
