@@ -1,0 +1,56 @@
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { render } from "@/test/render";
+
+const gl = vi.hoisted(() => ({ ok: false }));
+vi.mock("@/components/reva3d/webgl", () => ({ canUseWebGL: () => gl.ok }));
+const snapshot = vi.hoisted(() => vi.fn(async () => "data:image/png;base64,AAAA"));
+vi.mock("@/components/reva3d/revaSnapshot", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/reva3d/revaSnapshot")>()),
+  snapshotReva: snapshot,
+}));
+
+import { RevaThumbnail } from "@/components/reva3d/RevaThumbnail";
+
+const beanie = { head: { asset_key: "scholar_beanie", color_hex: null } };
+
+afterEach(() => {
+  gl.ok = false;
+  snapshot.mockClear();
+  document.body.innerHTML = "";
+});
+
+describe("RevaThumbnail", () => {
+  it("is a picture of the 3D REVA where WebGL works", async () => {
+    gl.ok = true;
+    await act(async () => {
+      render(<RevaThumbnail wearables={beanie} label="Scholar Beanie on REVA" testId="store-thumb" />);
+    });
+    const thumb = document.querySelector("[data-testid=store-thumb]")!;
+    expect(thumb.tagName.toLowerCase()).toBe("img");
+    expect(thumb.getAttribute("alt")).toBe("Scholar Beanie on REVA");
+    expect(thumb.getAttribute("data-wearing")).toBe("head:scholar_beanie");
+    expect(snapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it("is the SVG robot without WebGL", async () => {
+    await act(async () => {
+      render(<RevaThumbnail wearables={beanie} label="Scholar Beanie on REVA" testId="store-thumb" />);
+    });
+    const thumb = document.querySelector("[data-testid=store-thumb]")!;
+    expect(thumb.tagName.toLowerCase()).toBe("svg");
+    expect(thumb.getAttribute("aria-label")).toBe("Scholar Beanie on REVA");
+    expect(snapshot).not.toHaveBeenCalled();
+  });
+
+  it("doesn't redraw for a new object with the same look", async () => {
+    gl.ok = true;
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(<RevaThumbnail wearables={{ ...beanie }} label="x" testId="t" />);
+    });
+    await act(async () => view.rerender(<RevaThumbnail wearables={{ ...beanie }} label="x" testId="t" />));
+    expect(snapshot).toHaveBeenCalledTimes(1);
+  });
+});
