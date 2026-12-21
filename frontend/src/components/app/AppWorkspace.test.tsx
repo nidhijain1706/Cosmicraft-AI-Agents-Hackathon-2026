@@ -132,12 +132,14 @@ describe("AppWorkspace", () => {
     ]);
   });
 
-  it("mounts exactly one set of mood and sound controls", async () => {
+  it("has no REVA dock: the Study buddy holds REVA's controls, once", async () => {
     pendingGreetingAndMemories();
     render(<Harness />);
     await act(async () => {});
-    expect(document.querySelectorAll("[data-testid=mood-audio-bar]")).toHaveLength(1);
-    expect(document.querySelectorAll("[data-testid=robot-stage]")).toHaveLength(1);
+    expect(document.querySelector("#robot-pane-title")).toBeNull();
+    expect(document.querySelector("[data-testid=robot-stage]")).toBeNull();
+    expect(document.querySelectorAll("[data-testid=buddy-surprise]")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-testid=buddy-mute]")).toHaveLength(1);
   });
 
   it("'Ask REVA for help' after a sprint check-in opens Study in Study Mode", async () => {
@@ -203,11 +205,11 @@ describe("AppWorkspace", () => {
     expect(byTestId("topbar-coins")!.textContent).toBe("68");
 
     await act(async () => byTestId("store-preview-helm_star")!.click());
-    expect(byTestId("preview-pill")).not.toBeNull();
+    expect(byTestId("store-preview-banner")).not.toBeNull();
 
     await act(async () => navLink("Study").click());
-    expect(byTestId("preview-pill")).toBeNull();
-    expect(document.querySelector("[data-testid=reva-robot]")!.getAttribute("data-wearing")).toBeNull();
+    expect(byTestId("store-preview-banner")).toBeNull();
+    expect(document.querySelector("[data-testid=wardrobe-reva]")!.getAttribute("data-wearing")).toBeNull();
     // Switching between other pages does not reload the Store.
     await act(async () => navLink("Memory").click());
     expect(api.getStoreState).toHaveBeenCalledTimes(2);
@@ -337,7 +339,7 @@ describe("Today", () => {
     const tryOn = byTestId("today-next-store")!;
     await act(async () => tryOn.click());
     await act(async () => tryOn.click());
-    expect(byTestId("preview-pill")).not.toBeNull();
+    expect(byTestId("store-preview-banner")).not.toBeNull();
   });
 
   it("'Try on' opens the Wardrobe with the item previewed", async () => {
@@ -346,8 +348,8 @@ describe("Today", () => {
     await act(async () => {});
     await act(async () => byTestId("today-next-store")!.click());
     expect(navLink("Wardrobe").getAttribute("aria-current")).toBe("page");
-    expect(byTestId("preview-pill")).not.toBeNull();
-    expect(document.querySelector("[data-testid=reva-robot]")!.getAttribute("data-wearing")).toBe(
+    expect(byTestId("store-preview-banner")).not.toBeNull();
+    expect(document.querySelector("[data-testid=wardrobe-reva]")!.getAttribute("data-wearing")).toBe(
       "face:focus_glasses",
     );
   });

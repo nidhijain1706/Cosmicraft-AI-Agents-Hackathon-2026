@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityLockProvider } from "@/components/activityLock";
 import { FocusPanel } from "@/components/FocusPanel";
 import { GamesPanel } from "@/components/GamesPanel";
-import { RobotPane } from "@/components/layout/RobotPane";
+import { SessionReva } from "@/test/SessionReva";
 import { RevaSessionProvider, useRevaSession, type RevaSessionValue } from "@/components/RevaSession";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
@@ -58,7 +58,7 @@ const recordSimonResult = vi.mocked(api.recordSimonResult);
 
 const byTestId = <T extends Element = HTMLElement>(id: string) =>
   document.querySelector<T>(`[data-testid="${id}"]`)!;
-const expression = () => byTestId("expression-label").textContent;
+const expression = () => byTestId("reva-robot").getAttribute("data-eyes");
 const clock = () => byTestId("focus-clock").textContent;
 const focusStatus = () => byTestId("focus-status").textContent;
 const simonStatus = () => byTestId("simon-status").textContent;
@@ -100,7 +100,7 @@ async function renderPanel() {
   const view = render(
     <RevaSessionProvider>
       <SessionProbe />
-      <RobotPane />
+      <SessionReva />
       <ActivityLockProvider>
         <FocusPanel />
         <GamesPanel />
@@ -292,7 +292,7 @@ describe("Focus Mode timer", () => {
     getProactiveGreeting.mockReturnValue(new Promise<ProactiveResponse>(() => {}));
     const view = render(
       <RevaSessionProvider>
-        <RobotPane />
+        <SessionReva />
         <ActivityLockProvider>
           <FocusPanel />
           <GamesPanel />
@@ -306,7 +306,7 @@ describe("Focus Mode timer", () => {
 
     view.rerender(
       <RevaSessionProvider>
-        <RobotPane />
+        <SessionReva />
       </RevaSessionProvider>,
     );
     await act(async () => {});

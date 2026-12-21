@@ -2,7 +2,7 @@
 
 /**
  * The app shell (Toy Box, frame d1-today): left nav, a white sheet with the
- * top bar and the current page, and the REVA dock.
+ * top bar and the current page.
  *
  * Every page stays mounted and only the current one is shown, so a running
  * focus timer, a half-typed chat or a chosen outfit survives navigation (as
@@ -38,7 +38,6 @@ import { APP_VIEWS, type AppViewId, type WorkspaceTabId } from "@/components/app
 import { NavIcon } from "@/components/app/NavIcon";
 import { TodayPage, type TodayActions } from "@/components/app/TodayPage";
 import { longDate, memoryMap, type MemoryMap } from "@/components/app/todayData";
-import { RobotPane } from "@/components/layout/RobotPane";
 import { WorkspaceNavContext } from "@/components/layout/workspaceNav";
 import { listMemories } from "@/lib/api";
 import type { MemoryFact } from "@/types/reva";
@@ -215,14 +214,8 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
           collapsed={navCollapsed}
           onToggleCollapsed={() => setNavCollapsed(!navCollapsed)}
         />
-        {/* One dock for every breakpoint: bottom of the rail on desktop, a
-            round button above the tab bar on phones. */}
-        <RobotPane
-          compact={navCollapsed}
-          className={`fixed right-4 bottom-[88px] z-30 lg:right-auto lg:bottom-4 lg:left-5 ${navCollapsed ? "lg:w-16" : "lg:w-[232px]"}`}
-        />
 
-        <main className="flex min-h-0 flex-col bg-white px-5 pt-6 pb-40 sm:px-8 lg:rounded-[30px] lg:px-12 lg:pt-10 lg:pb-10">
+        <main className="flex min-h-0 flex-col bg-white px-5 pt-6 pb-6 sm:px-8 lg:rounded-[30px] lg:px-12 lg:pt-10 lg:pb-10">
           <TopBar
             title={view.title}
             headingRef={headingRef}

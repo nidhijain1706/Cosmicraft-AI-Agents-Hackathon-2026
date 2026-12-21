@@ -44,7 +44,7 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | Path | Purpose |
 | :--- | :--- |
 | `src/app/page.tsx` | Split-pane shell |
-| `src/components/layout/` | `RobotPane` (left) and `WorkspaceTabs` (right) |
+| `src/components/layout/` | `workspaceNav.ts`: lets a page open another page |
 | `src/components/RevaSession.tsx` | `RevaSessionProvider`: one robot player, the chat transcript, mood, proactive greeting, Surprise Me and voice, shared by both panes |
 | `src/components/ChatPanel.tsx` | Chat tab: streamed replies with live agent progress, composer, optional dictation |
 | `src/components/FocusPanel.tsx` | Focus page: `FocusTimer` with REVA beside it, then the streak pill and `StreakWidget` |
@@ -59,7 +59,7 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/StorePanel.tsx` | Store tab: coin balance, category filters, item cards, free combo Preview, Buy (with confirmation), Wear, Remove |
 | `src/lib/useStore.ts` | Store state used by `RevaSessionProvider`: wallet, wardrobe, preview and the wearables REVA shows |
 | `src/components/wearables/` | SVG drawings of every Store item, layered on `RevaRobot` slot by slot |
-| `src/components/MoodAndTriggerBar.tsx` | Mood pills, Surprise Me, voice replies and Mute under the robot |
+| `src/components/app/StudyBuddy.tsx` | The live REVA beside the Study chat: faces, moves, mood, Surprise Me, voice replies, Mute and Stop |
 | `src/lib/useWebSpeech.ts` | Optional Web Speech dictation and read-aloud; degrades gracefully when unsupported or denied |
 | `src/lib/timeOfDay.ts` | Browser-local time of day sent with greetings and chat |
 | `src/components/RevaRobot.tsx` | Expressive SVG REVA: 10 eye presets, blinking, gaze, tilt, accent aura, breathing, speaking pulse, Store wearables |
