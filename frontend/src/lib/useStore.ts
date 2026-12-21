@@ -79,7 +79,11 @@ export interface StoreValue {
   equipItem: (itemId: string) => Promise<StoreEquipResponse | null>;
   /** Take off what is worn in `slot`; it stays owned. `null` if busy. */
   unequipSlot: (slot: WearableSlot) => Promise<StoreUnequipResponse | null>;
-  /** Reload the wallet (and the catalog, if it never loaded). Never rejects. */
+  /**
+   * Reload the wallet (and the catalog, if it never loaded). Never rejects.
+   * Asked for during a Buy/Wear/Remove, it resolves at once and the reload
+   * runs as soon as that action ends, so it cannot undo the action's wallet.
+   */
   refreshStoreState: () => Promise<void>;
 }
 
@@ -145,6 +149,8 @@ export function useStore(sessionId: string): StoreValue {
   const seqRef = useRef(0);
   const appliedSeqRef = useRef(0);
   const pendingRef = useRef(false);
+  // A refresh asked for during an action waits for it (see refreshStoreState).
+  const refreshQueuedRef = useRef(false);
   const catalogLoadedRef = useRef(false);
   const mountedRef = useRef(true);
 
@@ -214,6 +220,12 @@ export function useStore(sessionId: string): StoreValue {
   }, [applyLoaded, fetchStore, markLoadFailed]);
 
   const refreshStoreState = useCallback(async () => {
+    // A read that overlaps a Buy/Wear/Remove may see the wallet from before it,
+    // yet carry a newer number and drop the action's result. Run it afterwards.
+    if (pendingRef.current) {
+      refreshQueuedRef.current = true;
+      return;
+    }
     try {
       applyLoaded(await fetchStore());
     } catch {
@@ -239,9 +251,13 @@ export function useStore(sessionId: string): StoreValue {
       } finally {
         pendingRef.current = false;
         if (mountedRef.current) setPending(null);
+        if (refreshQueuedRef.current) {
+          refreshQueuedRef.current = false;
+          void refreshStoreState();
+        }
       }
     },
-    [applyWallet],
+    [applyWallet, refreshStoreState],
   );
 
   const buyItem = useCallback(

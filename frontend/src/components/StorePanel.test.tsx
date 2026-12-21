@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RobotPane } from "@/components/layout/RobotPane";
 import { RevaSessionProvider } from "@/components/RevaSession";
-import { describeStoreError, studyMinutesFor, StorePanel } from "@/components/StorePanel";
+import { describeStoreError, isActingOn, studyMinutesFor, StorePanel } from "@/components/StorePanel";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { render } from "@/test/render";
@@ -271,6 +271,47 @@ describe("StorePanel", () => {
     expect(robot().dataset.wearing).toBe("color:nebula_violet face:focus_glasses");
   });
 
+  it("reports the real shortfall when a later combo item runs out of coins", async () => {
+    await renderStore(storeState({ coins: 100 }));
+    await click(byTestId("store-preview-face_focus_glasses"));
+    await click(byTestId("store-preview-color_nebula_violet"));
+    // Coins were also spent elsewhere, so after the glasses only 30 are left.
+    const afterGlasses = storeState({ coins: 30, owned: ["face_focus_glasses"], equipped: { face: "face_focus_glasses" } });
+    vi.mocked(api.buyStoreItem)
+      .mockResolvedValueOnce(boughtResponse("face_focus_glasses", afterGlasses))
+      .mockRejectedValueOnce(new ApiError("Not enough coins.", 400, "Not enough coins."));
+    vi.mocked(api.getStoreState).mockResolvedValue(afterGlasses);
+
+    await click(byTestId("store-preview-buy"));
+    await click(byTestId("store-confirm-buy"));
+
+    expect(byTestId("store-notice")!.textContent).toBe(
+      "Bought Cyber Focus Glasses. You need 30 more coins for Nebula Violet Theme.",
+    );
+    expect(byTestId("store-coins")!.textContent).toContain("30 coins");
+  });
+
+  it("marks only the worn card while its slot is being emptied", async () => {
+    await renderStore(
+      storeState({ coins: 100, owned: ["helm_star", "helm_scholar_beanie"], equipped: { head: "helm_star" } }),
+    );
+    let finishRemove!: (value: Awaited<ReturnType<typeof api.unequipStoreSlot>>) => void;
+    vi.mocked(api.unequipStoreSlot).mockReturnValue(new Promise((resolve) => (finishRemove = resolve)));
+    await click(byTestId("store-remove-helm_star"));
+
+    expect(byTestId("store-remove-helm_star")!.textContent).toBe("Taking off…");
+    expect(byTestId("store-wear-helm_scholar_beanie")!.textContent).toBe("Wear");
+
+    await act(async () =>
+      finishRemove({
+        ...storeState({ coins: 100, owned: ["helm_star", "helm_scholar_beanie"] }),
+        slot: "head",
+        unequipped_item_id: "helm_star",
+      }),
+    );
+    expect(card("helm_star").dataset.state).toBe("owned");
+  });
+
   it("explains a server-side 'not enough coins' and reloads the stale balance", async () => {
     await renderStore(storeState({ coins: 100 }));
     vi.mocked(api.buyStoreItem).mockRejectedValue(new ApiError("Not enough coins.", 400, "Not enough coins."));
@@ -356,6 +397,18 @@ describe("StorePanel helpers", () => {
     expect(studyMinutesFor(1)).toBe(25);
     expect(studyMinutesFor(20)).toBe(25);
     expect(studyMinutesFor(21)).toBe(50);
+  });
+
+  it("ties a running action to the card that started it", () => {
+    const helm = itemFixture("helm_star");
+    const beanie = itemFixture("helm_scholar_beanie");
+    expect(isActingOn(null, helm, "affordable")).toBe(false);
+    expect(isActingOn({ kind: "buy", target: "helm_star" }, helm, "affordable")).toBe(true);
+    expect(isActingOn({ kind: "buy", target: "helm_star" }, beanie, "affordable")).toBe(false);
+    expect(isActingOn({ kind: "equip", target: "helm_star" }, helm, "owned")).toBe(true);
+    expect(isActingOn({ kind: "unequip", target: "head" }, helm, "worn")).toBe(true);
+    expect(isActingOn({ kind: "unequip", target: "head" }, beanie, "owned")).toBe(false);
+    expect(isActingOn({ kind: "unequip", target: "head" }, beanie, "affordable")).toBe(false);
   });
 
   it("words each Store error", () => {

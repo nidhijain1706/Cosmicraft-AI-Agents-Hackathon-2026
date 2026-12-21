@@ -200,6 +200,55 @@ describe("useStore", () => {
     expect(store().ownedItems).toEqual(["helm_star"]);
   });
 
+  it("holds a refresh asked for during a purchase until the purchase lands", async () => {
+    const { store } = await renderStore(storeState({ coins: 200 }));
+    const callsBefore = vi.mocked(api.getStoreState).mock.calls.length;
+    let finishBuy!: (value: StoreBuyResponse) => void;
+    vi.mocked(api.buyStoreItem).mockReturnValue(new Promise((resolve) => (finishBuy = resolve)));
+    let purchase!: Promise<unknown>;
+    act(() => {
+      purchase = store().buyItem("helm_star");
+    });
+    // Read before the purchase is written: the old balance.
+    vi.mocked(api.getStoreState).mockResolvedValue(storeState({ coins: 200 }));
+    await act(() => store().refreshStoreState());
+    expect(api.getStoreState).toHaveBeenCalledTimes(callsBefore);
+
+    const after = storeState({ coins: 80, owned: ["helm_star"], equipped: { head: "helm_star" } });
+    vi.mocked(api.getStoreState).mockResolvedValue(after);
+    await act(async () => {
+      finishBuy(bought(after, "helm_star"));
+      await purchase;
+    });
+    await act(async () => {});
+    expect(api.getStoreState).toHaveBeenCalledTimes(callsBefore + 1);
+    expect(store().coins).toBe(80);
+    expect(store().ownedItems).toEqual(["helm_star"]);
+  });
+
+  it("still runs a held refresh when the action fails", async () => {
+    const { store } = await renderStore(storeState({ coins: 0 }));
+    const callsBefore = vi.mocked(api.getStoreState).mock.calls.length;
+    let failEquip!: (error: unknown) => void;
+    vi.mocked(api.equipStoreItem).mockReturnValue(new Promise((_, reject) => (failEquip = reject)));
+    let wearing!: Promise<unknown>;
+    act(() => {
+      wearing = store().equipItem("helm_star").catch(() => null);
+    });
+    await act(() => store().refreshStoreState());
+    expect(api.getStoreState).toHaveBeenCalledTimes(callsBefore);
+
+    vi.mocked(api.getStoreState).mockResolvedValue(storeState({ coins: 45 }));
+    await act(async () => {
+      failEquip(new ApiError("down", 0));
+      await wearing;
+    });
+    await act(async () => {});
+    expect(api.getStoreState).toHaveBeenCalledTimes(callsBefore + 1);
+    expect(store().coins).toBe(45);
+    expect(store().pending).toBeNull();
+  });
+
   it("wears and removes owned items", async () => {
     const { store } = await renderStore(storeState({ coins: 0, owned: ["helm_star"] }));
     vi.mocked(api.equipStoreItem).mockResolvedValue({

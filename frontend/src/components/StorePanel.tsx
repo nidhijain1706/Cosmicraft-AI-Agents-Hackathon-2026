@@ -24,7 +24,7 @@ import { RevaRobot } from "@/components/RevaRobot";
 import { useRevaSession, useRevaStore } from "@/components/RevaSession";
 import { ApiError } from "@/lib/api";
 import { STORE_PURCHASE_BEHAVIOR } from "@/lib/sampleBehaviors";
-import type { StoreValue } from "@/lib/useStore";
+import type { StorePendingAction, StoreValue } from "@/lib/useStore";
 import type { ReactionPayload, StoreCategory, StoreItem, WearableSlot } from "@/types/reva";
 
 /** Filter pills, in order. `all` shows everything. */
@@ -99,6 +99,14 @@ export function describeStoreError(error: unknown, item: StoreItem | undefined, 
   }
 }
 
+/** Whether this card's own button started the running action. Removing a
+ *  slot only touches the worn card, not the others in that slot. */
+export function isActingOn(pending: StorePendingAction | null, item: StoreItem, state: StoreCardState): boolean {
+  if (!pending) return false;
+  if (pending.kind === "unequip") return state === "worn" && pending.target === item.slot;
+  return pending.target === item.id;
+}
+
 interface Notice {
   tone: "info" | "error";
   text: string;
@@ -158,6 +166,8 @@ export function StorePanel() {
     setBuying(true);
     setReaction(null);
     const bought: string[] = [];
+    // The balance after each purchase, so a later failure reports the real shortfall.
+    let latestCoins = store.coins;
     let lastReaction: ReactionPayload | null = null;
     try {
       // One at a time: each purchase is atomic on the server, so a failure
@@ -170,10 +180,11 @@ export function StorePanel() {
             return;
           }
           bought.push(item.name);
+          latestCoins = response.coins;
           lastReaction = response.reaction ?? lastReaction;
         } catch (error) {
           const prefix = bought.length > 0 ? `Bought ${joinNames(bought)}. ` : "";
-          setNotice({ tone: "error", text: prefix + describeStoreError(error, item, store.coins) });
+          setNotice({ tone: "error", text: prefix + describeStoreError(error, item, latestCoins) });
           return;
         }
       }
@@ -383,21 +394,24 @@ export function StorePanel() {
 
       {status === "ready" && items.length > 0 && (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {items.map((item) => (
-            <StoreCard
-              key={item.id}
-              item={item}
-              state={cardStateFor(item, store)}
-              coins={coins}
-              previewed={previewItems[item.slot] === item.id}
-              busy={busy}
-              acting={pending?.target === item.id || pending?.target === item.slot}
-              onPreview={() => store.previewItem(item.id)}
-              onBuy={() => askToBuy([item])}
-              onWear={() => void wear(item)}
-              onRemove={() => void remove(item)}
-            />
-          ))}
+          {items.map((item) => {
+            const state = cardStateFor(item, store);
+            return (
+              <StoreCard
+                key={item.id}
+                item={item}
+                state={state}
+                coins={coins}
+                previewed={previewItems[item.slot] === item.id}
+                busy={busy}
+                acting={isActingOn(pending, item, state)}
+                onPreview={() => store.previewItem(item.id)}
+                onBuy={() => askToBuy([item])}
+                onWear={() => void wear(item)}
+                onRemove={() => void remove(item)}
+              />
+            );
+          })}
         </ul>
       )}
     </section>
