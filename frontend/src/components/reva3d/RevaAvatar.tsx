@@ -91,6 +91,10 @@ export function RevaAvatar({
   // The pose colour lights the chest badge; REVA's default cyan reads as the
   // brand Sunflower there.
   const badge = HEX.test(color) && color !== IDLE_POSE.color ? color : REVA_DEFAULT_BADGE;
+  // Same normalisation as RevaRobot, so data-tilt and data-color read the
+  // same whichever renderer runs.
+  const tilt = Number.isFinite(tiltDeg) ? Math.min(25, Math.max(-25, tiltDeg)) : 0;
+  const accent = HEX.test(color) ? color : IDLE_POSE.color;
   const rigWearables = useMemo(() => wearables, [wearables]);
 
   if (renderer === "svg") {
@@ -117,15 +121,15 @@ export function RevaAvatar({
       data-testid={testId}
       data-renderer={renderer}
       data-eyes={preset}
-      data-tilt={tiltDeg}
-      data-color={color}
+      data-tilt={tilt}
+      data-color={accent}
       data-wearing={wearingSummary(wearables)}
       data-speaking={speaking ? "true" : "false"}
     >
       {renderer === "3d" && (
         <RevaScene
           eyes={preset}
-          tiltDeg={tiltDeg}
+          tiltDeg={tilt}
           badge={badge}
           paint={paint}
           speaking={speaking}

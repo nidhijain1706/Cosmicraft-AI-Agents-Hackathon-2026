@@ -301,3 +301,39 @@ describe("Focus reward helpers", () => {
     expect(coinsLine(rewardSummary({ coins_earned: 1 }), null)).toBe("+1 coin!");
   });
 });
+
+describe("FocusTimer prefill from Today", () => {
+  it("drops a prefill that arrives mid-sprint instead of applying it after", async () => {
+    vi.mocked(api.getProactiveGreeting).mockReturnValue(new Promise<ProactiveResponse>(() => {}));
+    vi.mocked(api.getStoreCatalog).mockResolvedValue(CATALOG);
+    vi.mocked(api.getStoreState).mockResolvedValue(storeState({ coins: 0, owned: [] }));
+    vi.mocked(api.getStreakStatus).mockResolvedValue(streakStatus({ today_minutes: 0, coins: 0 }));
+    vi.mocked(api.startFocus).mockResolvedValueOnce({
+      focus_id: "foc_1",
+      session_id: "student_default",
+      status: "in_progress",
+      duration_sec: 60,
+      topic: null,
+      started_at: "2026-12-20T10:00:00Z",
+    });
+    vi.mocked(api.completeFocus).mockResolvedValue(completed(null));
+    const ui = (prefill: { text: string; nonce: number } | null) => (
+      <RevaSessionProvider>
+        <FocusTimer initialTopic={prefill} />
+      </RevaSessionProvider>
+    );
+    const view = render(ui(null));
+    await act(async () => {});
+    const topic = byTestId("focus-topic") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(topic, "Matrices");
+      topic.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click("focus-preset-1m");
+    await click("focus-start");
+    await act(async () => view.rerender(ui({ text: "Eigenvalues", nonce: 1 })));
+    await click("focus-reset");
+    expect((byTestId("focus-topic") as HTMLInputElement).value).toBe("Matrices");
+    expect(byTestId("focus-preset-1m")!.getAttribute("aria-pressed")).toBe("true");
+  });
+});
