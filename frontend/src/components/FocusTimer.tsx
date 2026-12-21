@@ -3,7 +3,9 @@
 /**
  * Focus Mode timer (PRD FR-11, AC-4).
  *
- * - Presets: 25m Pomodoro, 5m break, plus 15s and 1m for live demos.
+ * - Pomodoro options, each a focus sprint plus the break after it: 25/5,
+ *   45/5, 50/10 and 90/15 minutes (`GET /v1/focus/presets`, with the same
+ *   options built in for when the server is away).
  * - Start, pause and reset. While a sprint runs, REVA rests with `focused`
  *   eyes (chat replies still play, then REVA goes back to focusing).
  * - The sprint is logged with `POST /v1/focus/start`. At zero REVA plays a
@@ -17,7 +19,7 @@
  *   it?" and saves the answer with `POST /v1/focus/checkin` (a
  *   `last_completed_goal` or `weak_topic` memory). If still working on it, the
  *   student can ask REVA for help in Chat with Study Mode on.
- * - Focus -> Break -> Focus: after a sprint, one click starts a 5-minute break
+ * - Focus -> Break -> Focus: after a sprint, one click starts the option's break
  *   (not logged as a sprint, and Simon Says stays playable), and when it ends
  *   one click starts the next sprint.
  * - Optional ambient brown noise: on means it plays, sprint or not, until it is
@@ -32,27 +34,27 @@ import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, useSyn
 import { useOpenWorkspaceTab } from "@/components/layout/workspaceNav";
 import { celebrationHeadline, FocusRewardCard, isStreakEvent, storeGoalNudge } from "@/components/FocusReward";
 import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
-import { checkinFocus, completeFocus, startFocus } from "@/lib/api";
+import { checkinFocus, completeFocus, getFocusPresets, startFocus } from "@/lib/api";
 import type { RobotPose } from "@/lib/keyframePlayer";
 import { FOCUS_COMPLETE_BEHAVIOR } from "@/lib/sampleBehaviors";
 import { soundSynth } from "@/lib/soundSynth";
 import { localDay } from "@/lib/useStreaks";
-import type { FocusRewardSummary } from "@/types/reva";
+import type { FocusPreset, FocusRewardSummary } from "@/types/reva";
 
-export const FOCUS_PRESETS = [
-  { id: "25m", label: "25m", seconds: 25 * 60, hint: "Pomodoro" },
-  { id: "5m", label: "5m", seconds: 5 * 60, hint: "Break" },
-  { id: "1m", label: "1m", seconds: 60, hint: "Demo" },
-  { id: "15s", label: "15s", seconds: 15, hint: "Quick demo" },
-] as const;
-export type FocusPresetId = (typeof FOCUS_PRESETS)[number]["id"];
+/** The Pomodoro options, shortest first. The server's list replaces these when it loads. */
+export const FOCUS_PRESETS: readonly FocusPreset[] = [
+  { id: "25-5", focus_minutes: 25, break_minutes: 5, label: "Pomodoro" },
+  { id: "45-5", focus_minutes: 45, break_minutes: 5, label: "Deep work" },
+  { id: "50-10", focus_minutes: 50, break_minutes: 10, label: "Long" },
+  { id: "90-15", focus_minutes: 90, break_minutes: 15, label: "Flow" },
+];
+/** The option picked when the page opens, and for "Start focus" from Today or Study. */
+export const DEFAULT_FOCUS_PRESET_ID = "25-5";
 
 /** Matches the backend limit for `topic`. */
 export const FOCUS_TOPIC_MAX_LENGTH = 120;
 /** How often the display refreshes while running. */
 export const FOCUS_TICK_MS = 250;
-/** Length of the break offered after a sprint. */
-export const BREAK_SECONDS = 5 * 60;
 
 /** REVA's pose while a sprint runs. */
 export const FOCUSED_POSE: RobotPose = Object.freeze({
@@ -160,9 +162,10 @@ export function FocusTimer({
   const ambientHintId = useId();
   const audio = useSyncExternalStore(soundSynth.subscribe, soundSynth.getSnapshot, () => SERVER_AUDIO_SNAPSHOT);
 
-  const [presetId, setPresetId] = useState<FocusPresetId>("25m");
+  const [presets, setPresets] = useState<readonly FocusPreset[]>(FOCUS_PRESETS);
+  const [presetId, setPresetId] = useState<string>(DEFAULT_FOCUS_PRESET_ID);
   const [phase, setPhase] = useState<Phase>("idle");
-  const [remainingMs, setRemainingMs] = useState<number>(FOCUS_PRESETS[0].seconds * 1000);
+  const [remainingMs, setRemainingMs] = useState<number>(FOCUS_PRESETS[0].focus_minutes * 60_000);
   const [topic, setTopic] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [mode, setMode] = useState<Mode>("focus");
@@ -171,9 +174,10 @@ export function FocusTimer({
   const [reward, setReward] = useState<Reward | null>(null);
   const [appliedPrefill, setAppliedPrefill] = useState<number | null>(null);
 
-  const preset = FOCUS_PRESETS.find((p) => p.id === presetId) ?? FOCUS_PRESETS[0];
-  const focusMs = preset.seconds * 1000;
-  const durationMs = mode === "break" ? BREAK_SECONDS * 1000 : focusMs;
+  const preset = presets.find((p) => p.id === presetId) ?? presets[0];
+  const focusMs = preset.focus_minutes * 60_000;
+  const breakMs = preset.break_minutes * 60_000;
+  const durationMs = mode === "break" ? breakMs : focusMs;
   /** A countdown (sprint or break) is running or paused. */
   const timerActive = phase === "running" || phase === "paused";
   /** A focus sprint is running or paused (a break doesn't count). */
@@ -188,10 +192,23 @@ export function FocusTimer({
     setAppliedPrefill(initialTopic.nonce);
     setTopic(initialTopic.text.slice(0, FOCUS_TOPIC_MAX_LENGTH));
     if (mode === "focus") {
-      setPresetId("25m");
-      setRemainingMs((FOCUS_PRESETS.find((p) => p.id === "25m") ?? FOCUS_PRESETS[0]).seconds * 1000);
+      const standard = presets.find((p) => p.id === DEFAULT_FOCUS_PRESET_ID) ?? presets[0];
+      setPresetId(standard.id);
+      setRemainingMs(standard.focus_minutes * 60_000);
     }
   }
+
+  // The server's options replace the built-in ones (same ids), unless a timer is already set up.
+  useEffect(() => {
+    const controller = new AbortController();
+    getFocusPresets(controller.signal)
+      .then((response) => {
+        const valid = response.presets.filter((p) => p.focus_minutes > 0 && p.break_minutes > 0);
+        if (valid.length) setPresets(valid);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   /** When the running sprint ends, in `Date.now()` time. */
   const endsAtRef = useRef(0);
@@ -322,11 +339,11 @@ export function FocusTimer({
     return () => clearInterval(handle);
   }, [phase]);
 
-  function choosePreset(id: FocusPresetId) {
+  function choosePreset(id: string) {
     if (timerActive) return;
-    const next = FOCUS_PRESETS.find((p) => p.id === id) ?? FOCUS_PRESETS[0];
+    const next = presets.find((p) => p.id === id) ?? presets[0];
     setPresetId(next.id);
-    setRemainingMs(next.seconds * 1000);
+    setRemainingMs(next.focus_minutes * 60_000);
     setMode("focus");
     clearCheckin();
     setReward(null);
@@ -345,13 +362,16 @@ export function FocusTimer({
     setPhase("running");
     stopBehavior();
     setRestingPose(FOCUSED_POSE);
-    setNotice({ tone: "info", text: `Focus sprint started: ${describeDuration(preset.seconds)}. REVA is focusing with you.` });
+    setNotice({
+      tone: "info",
+      text: `Focus sprint started: ${describeDuration(preset.focus_minutes * 60)}. REVA is focusing with you.`,
+    });
 
     const trimmedTopic = topic.trim();
     sprintTopicRef.current = trimmedTopic;
     focusIdRef.current = startFocus({
       session_id: sessionId,
-      duration_sec: preset.seconds,
+      duration_sec: preset.focus_minutes * 60,
       topic: trimmedTopic || null,
     }).then(
       (response) => response.focus_id,
@@ -388,17 +408,16 @@ export function FocusTimer({
     setNotice({ tone: "info", text: "Back to focusing." });
   }
 
-  /** After a sprint: a 5-minute break. It isn't logged as a focus sprint. */
+  /** After a sprint: the option's break (5 minutes for 25/5). It isn't logged as a focus sprint. */
   function startBreak() {
     if (phase !== "done" || mode !== "focus") return;
-    const breakMs = BREAK_SECONDS * 1000;
     setMode("break");
     endsAtRef.current = Date.now() + breakMs;
     setRemainingMs(breakMs);
     setPhase("running");
     setNotice({
       tone: "info",
-      text: `Break time: ${describeDuration(BREAK_SECONDS)}. Stretch, grab some water, or play Simon Says with REVA.`,
+      text: `Break time: ${describeDuration(preset.break_minutes * 60)}. Stretch, grab some water, or play Simon Says with REVA.`,
     });
   }
 
@@ -538,7 +557,7 @@ export function FocusTimer({
       </div>
 
       <div role="group" aria-label="Timer length" className="flex flex-wrap gap-1">
-        {FOCUS_PRESETS.map((p) => {
+        {presets.map((p) => {
           const selected = p.id === presetId;
           return (
             <button
@@ -547,6 +566,7 @@ export function FocusTimer({
               aria-pressed={selected}
               aria-disabled={timerActive || undefined}
               onClick={() => choosePreset(p.id)}
+              aria-label={`${p.focus_minutes} minutes focus, ${p.break_minutes} minutes break (${p.label})`}
               data-testid={`focus-preset-${p.id}`}
               className={[
                 "rounded-full px-3.5 py-1.5 text-[15px] transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-60",
@@ -554,7 +574,7 @@ export function FocusTimer({
                 selected ? "bg-tb-cloud font-medium text-tb-ink" : "text-tb-muted hover:text-tb-ink",
               ].join(" ")}
             >
-              {p.label} <span className="text-[13px] text-tb-muted">{p.hint}</span>
+              {p.focus_minutes}/{p.break_minutes} <span className="text-[13px] text-tb-muted">{p.label}</span>
             </button>
           );
         })}
@@ -594,7 +614,7 @@ export function FocusTimer({
         )}
         {sprintOver && (
           <button type="button" onClick={startBreak} data-testid="focus-break" className={`${BUTTON} bg-tb-mint text-tb-ink hover:bg-tb-mint-floor ${FOCUS_RING}`}>
-            Take a 5m break with REVA
+            Take a {preset.break_minutes}m break with REVA
           </button>
         )}
         {mode === "break" && timerActive && onPlaySimon && (

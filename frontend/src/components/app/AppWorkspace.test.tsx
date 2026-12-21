@@ -22,6 +22,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...actual,
+    getFocusPresets: vi.fn(() => new Promise(() => {})),
     // The provider loads the Store wallet on mount.
     getStoreCatalog: vi.fn(() => Promise.resolve({ items: [], categories: [], slots: [] })),
     // The provider also loads the daily streak on mount.
@@ -167,14 +168,14 @@ describe("AppWorkspace", () => {
     await act(async () => {});
 
     await act(async () => navLink("Focus").click());
-    await act(async () => byTestId("focus-preset-15s")!.click());
+    await act(async () => byTestId("focus-preset-25-5")!.click());
     const topic = byTestId("focus-topic") as HTMLInputElement;
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(topic, "Eigenvalues");
       topic.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => byTestId("focus-start")!.click());
-    await act(async () => vi.advanceTimersByTime(15_000));
+    await act(async () => vi.advanceTimersByTime(25 * 60_000));
     await act(async () => byTestId("focus-checkin-no")!.click());
     await act(async () => byTestId("focus-ask-help")!.click());
 
@@ -320,7 +321,7 @@ describe("Today", () => {
     await act(async () => byTestId("today-start-sprint")!.click());
     expect(navLink("Focus").getAttribute("aria-current")).toBe("page");
     expect((byTestId("focus-topic") as HTMLInputElement).value).toBe("Eigenvalues");
-    expect(byTestId("focus-preset-25m")!.getAttribute("aria-pressed")).toBe("true");
+    expect(byTestId("focus-preset-25-5")!.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("focus lands on Start once Focus is showing, even when the URL changes later", async () => {

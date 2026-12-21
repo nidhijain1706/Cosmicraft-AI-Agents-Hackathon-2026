@@ -10,6 +10,7 @@ import { parseSseStream } from "@/lib/sse";
 import {
   DEFAULT_SESSION_ID,
   type BreakConfigResponse,
+  type FocusPresetsResponse,
   type ChatRequest,
   type ChatStreamEvent,
   type ChatStreamEventName,
@@ -352,6 +353,10 @@ export const getStreakStatus = (
     query: { session_id: sessionId, local_date: day?.local_date, timezone_offset_min: day?.timezone_offset_min },
     signal,
   });
+
+/** The Focus page's Pomodoro options (focus + break minutes). */
+export const getFocusPresets = (signal?: AbortSignal) =>
+  apiFetch<FocusPresetsResponse>("/v1/focus/presets", { signal });
 
 /** The Study card's Break window: break lengths and the break-over song. */
 export const getBreakConfig = (signal?: AbortSignal) =>

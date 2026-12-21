@@ -108,3 +108,19 @@ class SimonResultResponse(BaseModel):
     recorded: bool = True
     high_score: int
     memory_updates: list[MemoryFact] = Field(default_factory=list)
+
+
+class FocusPreset(BaseModel):
+    """One Pomodoro option on the Focus page: a focus sprint, then a break."""
+
+    id: str = Field(description="Stable id, e.g. '25-5'.")
+    focus_minutes: int = Field(ge=1, le=MAX_FOCUS_DURATION_SEC // 60)
+    break_minutes: int = Field(ge=1, le=60)
+    label: str = Field(description="Short name shown next to the times, e.g. 'Pomodoro'.")
+
+
+class FocusPresetsResponse(BaseModel):
+    """Response payload for GET /v1/focus/presets."""
+
+    presets: list[FocusPreset]
+    default_id: str = Field(description="The option selected when the Focus page opens.")

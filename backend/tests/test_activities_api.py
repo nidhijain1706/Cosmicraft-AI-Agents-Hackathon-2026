@@ -435,3 +435,16 @@ def test_concurrent_focus_complete_emits_memory_update_once(
 
     assert all(status == "completed" and total == 2 for status, total, _ in results)
     assert sum(update_count for _, _, update_count in results) == 1
+
+
+def test_focus_presets_are_pomodoro_pairs_without_demo_lengths() -> None:
+    """GET /v1/focus/presets: focus/break pairs for the Focus page, 25/5 first."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    body = TestClient(app).get("/v1/focus/presets").json()
+    assert body["default_id"] == "25-5"
+    pairs = [(p["id"], p["focus_minutes"], p["break_minutes"]) for p in body["presets"]]
+    assert pairs == [("25-5", 25, 5), ("45-5", 45, 5), ("50-10", 50, 10), ("90-15", 90, 15)]
+    assert [p["label"] for p in body["presets"]] == ["Pomodoro", "Deep work", "Long", "Flow"]

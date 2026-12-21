@@ -15,6 +15,8 @@ from app.schemas.activities import (
     FocusCheckinResponse,
     FocusCompleteRequest,
     FocusCompleteResponse,
+    FocusPreset,
+    FocusPresetsResponse,
     FocusStartRequest,
     FocusStartResponse,
     SimonResultRequest,
@@ -30,6 +32,24 @@ def get_activities_repo() -> ActivitiesRepository:
 
 
 ActivitiesRepoDep = Annotated[ActivitiesRepository, Depends(get_activities_repo)]
+
+# Focus / break pairs offered on the Focus page, shortest first.
+FOCUS_PRESETS = [
+    FocusPreset(id="25-5", focus_minutes=25, break_minutes=5, label="Pomodoro"),
+    FocusPreset(id="45-5", focus_minutes=45, break_minutes=5, label="Deep work"),
+    FocusPreset(id="50-10", focus_minutes=50, break_minutes=10, label="Long"),
+    FocusPreset(id="90-15", focus_minutes=90, break_minutes=15, label="Flow"),
+]
+DEFAULT_FOCUS_PRESET_ID = "25-5"
+
+
+@router.get("/focus/presets", response_model=FocusPresetsResponse)
+def get_focus_presets() -> FocusPresetsResponse:
+    """The Pomodoro options (focus minutes + break minutes) for the Focus page."""
+    return FocusPresetsResponse(
+        presets=[preset.model_copy() for preset in FOCUS_PRESETS],
+        default_id=DEFAULT_FOCUS_PRESET_ID,
+    )
 
 
 @router.post(
