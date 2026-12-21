@@ -332,9 +332,6 @@ export function StorePanel() {
   const confirmTotal = confirming?.reduce((sum, item) => sum + item.price, 0) ?? 0;
   const comboShortBy = Math.max(0, previewTotal - coins);
 
-  const worn = Object.values(store.equippedItems)
-    .map((itemId) => (itemId ? itemById(itemId) : undefined))
-    .filter((item): item is StoreItem => item !== undefined);
 
   return (
     <section aria-labelledby={titleId} data-testid="store-panel" className="flex flex-col gap-6">
@@ -343,7 +340,8 @@ export function StorePanel() {
       </h2>
 
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        {/* The stage: REVA big on a Mint card, wearing what's on or being tried on. */}
+        {/* The stage: REVA big on a Mint card, wearing what's on or being tried on.
+            What that is shows in the preview banner and on the item cards. */}
         <div className="relative flex h-[340px] sm:h-[clamp(420px,calc(100vh-220px),720px)] flex-col overflow-hidden rounded-[28px] bg-tb-mint xl:sticky xl:top-0">
           <RevaAvatar
             eyes={pose.eyes}
@@ -356,29 +354,8 @@ export function StorePanel() {
             framing="full"
             label="REVA in the wardrobe"
             testId="wardrobe-reva"
-            className="min-h-0 flex-1 px-[12%] pt-[8%]"
+            className="min-h-0 flex-1 px-[12%] py-[8%]"
           />
-          <div className="flex items-end justify-between gap-4 px-7 pb-7">
-            <div className="min-w-0">
-              <p className="text-[15px] font-medium text-tb-ink/70">{previewing ? "Trying on" : "Wearing"}</p>
-              <p className="font-display text-[clamp(28px,3.4vw,44px)] leading-[1.05] tracking-[-0.03em] text-tb-ink">
-                {previewing
-                  ? joinNames(previewed.map((item) => item.name))
-                  : worn.length > 0
-                    ? joinNames(worn.map((item) => item.name))
-                    : "Just REVA"}
-              </p>
-            </div>
-            {previewing && (
-              <button
-                type="button"
-                onClick={store.clearPreview}
-                className="shrink-0 rounded text-[16.5px] font-medium text-tb-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-ink"
-              >
-                Take off
-              </button>
-            )}
-          </div>
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">

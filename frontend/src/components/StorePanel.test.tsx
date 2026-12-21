@@ -154,6 +154,8 @@ describe("StorePanel", () => {
     expect(wardrobeReva().dataset.wearing).toBe("world:aura_observatory face:focus_glasses head:star_helmet");
     // A preview is only on the Wardrobe's REVA, never on the others.
     expect(robot().dataset.wearing).toBeUndefined();
+    // The stage is just REVA: what's tried on is named in the banner, not under the robot.
+    expect(wardrobeReva().parentElement!.textContent).toBe("");
     expect(byTestId("store-preview-helm_star")!.getAttribute("aria-pressed")).toBe("true");
     const banner = byTestId("store-preview-banner")!;
     expect(banner.textContent).toContain("Star Helmet, Cyber Focus Glasses and Aura Observatory");
