@@ -1,5 +1,5 @@
 import { act, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RevaSessionProvider } from "@/components/RevaSession";
 import { AppWorkspace } from "@/components/app/AppWorkspace";
@@ -318,5 +318,61 @@ describe("Today", () => {
     expect(document.querySelector("[data-testid=reva-robot]")!.getAttribute("data-wearing")).toBe(
       "face:focus_glasses",
     );
+  });
+});
+
+describe("collapsible sidebar", () => {
+  // happy-dom here has no localStorage; give the shell an in-memory one.
+  let store: Map<string, string>;
+  beforeEach(() => {
+    store = new Map();
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(window, "localStorage");
+  });
+
+  const shell = () => document.querySelector<HTMLElement>("[data-nav]")!;
+  const toggle = () => byTestId("nav-collapse")!;
+
+  it("collapses to just the buttons and expands again", async () => {
+    pendingGreetingAndMemories();
+    render(<Harness />);
+    await act(async () => {});
+
+    expect(shell().dataset.nav).toBe("expanded");
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(toggle().getAttribute("aria-label")).toBe("Collapse sidebar");
+
+    await act(async () => toggle().click());
+    expect(shell().dataset.nav).toBe("collapsed");
+    expect(toggle().getAttribute("aria-label")).toBe("Expand sidebar");
+    // Labels stay for screen readers, and show as a tooltip.
+    const study = navLink("Study");
+    expect(study.querySelector("span.sr-only")!.textContent).toBe("Study");
+    expect(study.title).toBe("Study");
+    // The links still work.
+    await act(async () => study.click());
+    expect(viewOf("chat-panel").hasAttribute("hidden")).toBe(false);
+
+    await act(async () => toggle().click());
+    expect(shell().dataset.nav).toBe("expanded");
+    expect(navLink("Study").querySelector("span.sr-only")).toBeNull();
+  });
+
+  it("remembers the choice for the next visit", async () => {
+    pendingGreetingAndMemories();
+    const first = render(<Harness />);
+    await act(async () => {});
+    await act(async () => toggle().click());
+    expect(store.get("reva:nav-collapsed")).toBe("1");
+    first.unmount();
+
+    render(<Harness />);
+    await act(async () => {});
+    expect(shell().dataset.nav).toBe("collapsed");
   });
 });
