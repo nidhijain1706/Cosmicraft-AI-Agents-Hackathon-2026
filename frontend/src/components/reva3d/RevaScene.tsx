@@ -35,6 +35,7 @@ function Rig(props: RevaSceneProps) {
   const rig = useMemo<RevaRig>(() => createReva(), []);
   const invalidate = useThree((s) => s.invalidate);
   const elapsed = useRef(0);
+  const seen = useRef({ hop: props.hop, wave: props.wave, nod: props.nod, squash: props.squash });
 
   useEffect(() => () => rig.dispose(), [rig]);
   useEffect(() => {
@@ -50,19 +51,27 @@ function Rig(props: RevaSceneProps) {
     invalidate();
   }, [rig, invalidate, props.wearables]);
   useEffect(() => {
-    if (props.hop) rig.hop();
+    // Play only on a bump after mount, not for a count left from earlier.
+    if (props.hop && props.hop !== seen.current.hop) rig.hop();
+    seen.current.hop = props.hop;
     invalidate();
   }, [rig, invalidate, props.hop]);
   useEffect(() => {
-    if (props.wave) rig.wave();
+    // Play only on a bump after mount, not for a count left from earlier.
+    if (props.wave && props.wave !== seen.current.wave) rig.wave();
+    seen.current.wave = props.wave;
     invalidate();
   }, [rig, invalidate, props.wave]);
   useEffect(() => {
-    if (props.nod) rig.nod();
+    // Play only on a bump after mount, not for a count left from earlier.
+    if (props.nod && props.nod !== seen.current.nod) rig.nod();
+    seen.current.nod = props.nod;
     invalidate();
   }, [rig, invalidate, props.nod]);
   useEffect(() => {
-    if (props.squash) rig.squash();
+    // Play only on a bump after mount, not for a count left from earlier.
+    if (props.squash && props.squash !== seen.current.squash) rig.squash();
+    seen.current.squash = props.squash;
     invalidate();
   }, [rig, invalidate, props.squash]);
 
