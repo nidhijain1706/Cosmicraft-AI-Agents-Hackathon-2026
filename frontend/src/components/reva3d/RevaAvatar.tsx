@@ -1,0 +1,144 @@
+"use client";
+
+/**
+ * REVA, in 3D where the browser can draw it and as the SVG robot where it
+ * can't (no WebGL, or tests under happy-dom).
+ *
+ * Both paths keep the same accessibility contract: one `role="img"` element
+ * labelled "REVA looks {eyes}" with `data-eyes`, `data-wearing`,
+ * `data-color` and `data-speaking`, under the same `data-testid`.
+ *
+ * The 3D canvas is a client-only dynamic import, so three.js loads after
+ * the page's text has painted.
+ */
+
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useState } from "react";
+
+import { RevaRobot, wearingSummary, type RevaRobotProps } from "@/components/RevaRobot";
+import { canUseWebGL } from "@/components/reva3d/webgl";
+import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
+import { IDLE_POSE } from "@/lib/keyframePlayer";
+import { REVA_DEFAULT_BADGE, REVA_DEFAULT_PAINT } from "@/three/reva";
+import { resolvePreset } from "@/three/revaFace";
+
+const RevaScene = dynamic(() => import("@/components/reva3d/RevaScene"), {
+  ssr: false,
+  loading: () => null,
+});
+
+export type AvatarRenderer = "pending" | "3d" | "svg";
+
+/** Which renderer to use: 3D only with WebGL and when not forced to SVG. */
+export function chooseRenderer(options: {
+  mounted: boolean;
+  webgl: boolean;
+  forceSvg?: boolean;
+}): AvatarRenderer {
+  if (options.forceSvg) return "svg";
+  if (!options.mounted) return "pending";
+  return options.webgl ? "3d" : "svg";
+}
+
+export interface RevaAvatarProps extends RevaRobotProps {
+  /** Shell accent paint (headphones, hands, base). Colour wearables override it. */
+  paint?: string;
+  /** Bump to replay a move. */
+  hop?: number;
+  wave?: number;
+  nod?: number;
+  squash?: number;
+  framing?: "full" | "bust";
+  shadow?: boolean;
+  /** Always use the SVG robot. */
+  forceSvg?: boolean;
+}
+
+const HEX = /^#[0-9A-Fa-f]{6}$/;
+
+export function RevaAvatar({
+  eyes = IDLE_POSE.eyes,
+  tiltDeg = IDLE_POSE.tiltDeg,
+  color = IDLE_POSE.color,
+  speaking = false,
+  wearables,
+  label,
+  className,
+  testId = "reva-robot",
+  paint = REVA_DEFAULT_PAINT,
+  hop,
+  wave,
+  nod,
+  squash,
+  framing = "full",
+  shadow,
+  forceSvg,
+  ...svgOnly
+}: RevaAvatarProps) {
+  const [mounted, setMounted] = useState(false);
+  const [webgl, setWebgl] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
+
+  useEffect(() => {
+    // Feature detection has to wait for the browser.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setWebgl(canUseWebGL());
+    setMounted(true);
+  }, []);
+
+  const renderer = chooseRenderer({ mounted, webgl, forceSvg });
+  const preset = resolvePreset(eyes);
+  // The pose colour lights the chest badge; REVA's default cyan reads as the
+  // brand Sunflower there.
+  const badge = HEX.test(color) && color !== IDLE_POSE.color ? color : REVA_DEFAULT_BADGE;
+  const rigWearables = useMemo(() => wearables, [wearables]);
+
+  if (renderer === "svg") {
+    return (
+      <RevaRobot
+        eyes={eyes}
+        tiltDeg={tiltDeg}
+        color={color}
+        speaking={speaking}
+        wearables={wearables}
+        label={label}
+        className={className}
+        testId={testId}
+        {...svgOnly}
+      />
+    );
+  }
+
+  return (
+    <div
+      role="img"
+      aria-label={label ?? `REVA looks ${preset}`}
+      className={className}
+      data-testid={testId}
+      data-renderer={renderer}
+      data-eyes={preset}
+      data-tilt={tiltDeg}
+      data-color={color}
+      data-wearing={wearingSummary(wearables)}
+      data-speaking={speaking ? "true" : "false"}
+    >
+      {renderer === "3d" && (
+        <RevaScene
+          eyes={preset}
+          tiltDeg={tiltDeg}
+          badge={badge}
+          paint={paint}
+          speaking={speaking}
+          wearables={rigWearables}
+          hop={hop}
+          wave={wave}
+          nod={nod}
+          squash={squash}
+          still={reducedMotion}
+          framing={framing}
+          shadow={shadow}
+        />
+      )}
+    </div>
+  );
+}

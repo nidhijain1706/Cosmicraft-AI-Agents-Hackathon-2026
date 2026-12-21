@@ -284,7 +284,7 @@ export interface RevaRobotProps {
 }
 
 /** E.g. `"head:star_helmet face:star_visor"`, bottom layer first; `undefined` when bare. */
-function wearingSummary(wearables: RobotWearables | undefined): string | undefined {
+export function wearingSummary(wearables: RobotWearables | undefined): string | undefined {
   const worn = WEARABLE_SLOTS.filter((slot) => wearables?.[slot]).map(
     (slot) => `${slot}:${wearables?.[slot]?.asset_key}`,
   );
