@@ -5,16 +5,21 @@ import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react"
 import { ChatPanel } from "@/components/ChatPanel";
 import { FocusAndGamesPanel } from "@/components/FocusAndGamesPanel";
 import { MemoryDashboard } from "@/components/MemoryDashboard";
+import { useRevaStore } from "@/components/RevaSession";
+import { StorePanel } from "@/components/StorePanel";
 import { StudioPanel } from "@/components/StudioPanel";
 import { WorkspaceNavContext } from "@/components/layout/workspaceNav";
 
 /**
  * Right pane of the split layout (PRD FR-01): tabs for Chat, REVA Studio,
- * Focus & Games and the Memory Dashboard.
+ * Focus & Games, the Memory Dashboard and the Store.
  *
  * Follows the WAI-ARIA tabs pattern (arrow keys, Home/End, roving tabindex).
  * Inactive panels stay mounted but `hidden`, so state such as an in-progress
  * chat, a running focus timer or a Studio result survives switching tabs.
+ * The one exception is the Store preview: it is a free try-on, so leaving the
+ * Store tab takes it off again. Opening the Store reloads the wallet, so
+ * coins earned in Focus Mode show up.
  */
 
 export const WORKSPACE_TABS = [
@@ -38,6 +43,11 @@ export const WORKSPACE_TABS = [
     label: "Memory Dashboard",
     description: "See, edit or clear what REVA remembers about you.",
   },
+  {
+    id: "store",
+    label: "Store",
+    description: "Spend study coins on outfits, accessories and backdrops for REVA.",
+  },
 ] as const;
 
 export type WorkspaceTabId = (typeof WORKSPACE_TABS)[number]["id"];
@@ -46,6 +56,22 @@ export function WorkspaceTabs() {
   const baseId = useId();
   const [activeTab, setActiveTab] = useState<WorkspaceTabId>("chat");
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  // Mirrors `activeTab` for event handlers, so `selectTab` stays stable.
+  const activeTabRef = useRef<WorkspaceTabId>("chat");
+  const { clearPreview, refreshStoreState } = useRevaStore();
+
+  /** Every tab change goes through here, so the Store can react to it. */
+  const selectTab = useCallback(
+    (id: WorkspaceTabId) => {
+      const current = activeTabRef.current;
+      if (current === id) return;
+      activeTabRef.current = id;
+      if (current === "store") clearPreview();
+      if (id === "store") void refreshStoreState();
+      setActiveTab(id);
+    },
+    [clearPreview, refreshStoreState],
+  );
 
   const tabId = (id: WorkspaceTabId) => `${baseId}-tab-${id}`;
   const panelId = (id: WorkspaceTabId) => `${baseId}-panel-${id}`;
@@ -53,18 +79,21 @@ export function WorkspaceTabs() {
   /** Select and focus the tab at `index`, wrapping around at either end. */
   function focusTab(index: number) {
     const wrapped = (index + WORKSPACE_TABS.length) % WORKSPACE_TABS.length;
-    setActiveTab(WORKSPACE_TABS[wrapped].id);
+    selectTab(WORKSPACE_TABS[wrapped].id);
     tabRefs.current[wrapped]?.focus();
   }
 
   // For panels: the control that asked is about to be hidden, so focus moves
   // to the newly selected tab instead of falling back to <body>.
-  const openTab = useCallback((id: WorkspaceTabId) => {
-    const index = WORKSPACE_TABS.findIndex((tab) => tab.id === id);
-    if (index === -1) return;
-    setActiveTab(id);
-    tabRefs.current[index]?.focus();
-  }, []);
+  const openTab = useCallback(
+    (id: WorkspaceTabId) => {
+      const index = WORKSPACE_TABS.findIndex((tab) => tab.id === id);
+      if (index === -1) return;
+      selectTab(id);
+      tabRefs.current[index]?.focus();
+    },
+    [selectTab],
+  );
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     switch (event.key) {
@@ -108,7 +137,7 @@ export function WorkspaceTabs() {
                 aria-selected={selected}
                 aria-controls={panelId(tab.id)}
                 tabIndex={selected ? 0 : -1}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => selectTab(tab.id)}
                 onKeyDown={(event) => handleKeyDown(event, index)}
                 className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-400 ${
                   selected
@@ -150,5 +179,7 @@ function TabContent({ id }: { id: WorkspaceTabId }) {
       return <FocusAndGamesPanel />;
     case "memory":
       return <MemoryDashboard />;
+    case "store":
+      return <StorePanel />;
   }
 }

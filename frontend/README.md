@@ -3,7 +3,7 @@
 **Owner:** Track 3 (Frontend & UI)
 
 Next.js (App Router) + TypeScript + Tailwind CSS app for REVA: the simulated robot on the left,
-and Chat, REVA Studio, Focus & Games, and Memory Dashboard tabs on the right (PRD FR-01).
+and Chat, REVA Studio, Focus & Games, Memory Dashboard, and Store tabs on the right (PRD FR-01).
 
 ## Setup
 
@@ -52,10 +52,13 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/FocusTimer.tsx` | Focus sprint countdown (25m, 5m, 1m, 15s presets) that holds REVA in focused eyes |
 | `src/components/SimonSaysGame.tsx` | Simon Says on REVA's eyes, aura and tones; game rules in `src/lib/simonSays.ts` |
 | `src/components/MemoryDashboard.tsx` | Memory tab: mood meters, grouped memories, inline edit, delete, Reset All |
+| `src/components/StorePanel.tsx` | Store tab: coin balance, category filters, item cards, free combo Preview, Buy (with confirmation), Wear, Remove |
+| `src/lib/useStore.ts` | Store state used by `RevaSessionProvider`: wallet, wardrobe, preview and the wearables REVA shows |
+| `src/components/wearables/` | SVG drawings of every Store item, layered on `RevaRobot` slot by slot |
 | `src/components/MoodAndTriggerBar.tsx` | Mood pills, Surprise Me, voice replies and Mute under the robot |
 | `src/lib/useWebSpeech.ts` | Optional Web Speech dictation and read-aloud; degrades gracefully when unsupported or denied |
 | `src/lib/timeOfDay.ts` | Browser-local time of day sent with greetings and chat |
-| `src/components/RevaRobot.tsx` | Expressive SVG REVA: 10 eye presets, blinking, gaze, tilt, accent aura, breathing, speaking pulse |
+| `src/components/RevaRobot.tsx` | Expressive SVG REVA: 10 eye presets, blinking, gaze, tilt, accent aura, breathing, speaking pulse, Store wearables |
 | `src/components/MuteToggle.tsx` | Accessible Mute/Unmute button for REVA's sounds |
 | `src/lib/keyframePlayer.ts` | `useBehaviorPlayer`: plays `BehaviorJSON` keyframes in order and returns to idle |
 | `src/lib/soundSynth.ts` | Zero-dependency Web Audio synth for the 6 sound presets |
@@ -121,7 +124,7 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
 - Voice is optional (PRD FR-16): the mic needs Chrome, Edge or Safari, and the button explains
   itself when unsupported or blocked. Voice replies are off by default, and Mute silences them.
 
-### Studio, Focus & Games, Memory
+### Studio, Focus & Games, Memory, Store
 
 - **REVA Studio** shows every agent step from the response's `trace`. A failed Tester step lists
   its errors as the retry reason; the badge shows `retry_count`. The approved behavior plays on
@@ -134,6 +137,14 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
   Focus and Simon Says can't run at the same time because both drive the robot.
 - **Memory Dashboard** reloads whenever a chat turn, sprint or game reports new memories
   (`memoryVersion`). Edits can't be blank; Reset All asks for confirmation first.
+- **Store**: REVA always wears what the student bought and put on (saved on the server, so it
+  survives reloads). **Preview** is free and local: several slots can be tried on at once, a
+  "Previewing, not bought yet" pill shows on the robot, and Cancel preview or leaving the Store
+  tab takes it all off. Buying asks "Buy <name> for <price> coins?" first, then REVA celebrates.
+  Items are layered in the order of [`API_CONTRACTS.md` §9.1](../docs/API_CONTRACTS.md).
+  Opening the Store reloads the coin balance (coins come from Focus sprints); Reset All in the
+  Memory Dashboard also empties the wallet and wardrobe. For quick demo coins, see
+  `REVA_ALLOW_DEMO_FAST_COINS` in the root `.env.example`.
 - The mock LLM (`LLM_PROVIDER=mock`) always passes the Tester on the first try, so Studio shows
   a retry only with a real LLM that drafts something unsafe (for example "disco strobe party").
 

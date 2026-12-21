@@ -29,6 +29,15 @@ import {
   type ProactiveResponse,
   type SimonResultRequest,
   type SimonResultResponse,
+  type StoreBuyResponse,
+  type StoreCatalogResponse,
+  type StoreEquipResponse,
+  type StoreItemRequest,
+  type StoreReactRequest,
+  type StoreStateResponse,
+  type StoreUnequipRequest,
+  type StoreUnequipResponse,
+  type ReactionPayload,
   type StudioGenerateRequest,
   type StudioGenerateResponse,
   type SurpriseRequest,
@@ -288,3 +297,33 @@ export const checkinFocus = (request: FocusCheckinRequest, signal?: AbortSignal)
 
 export const recordSimonResult = (request: SimonResultRequest, signal?: AbortSignal) =>
   apiFetch<SimonResultResponse>("/v1/games/simon/result", { method: "POST", body: request, signal });
+
+// ---------------------------------------------------------------------------
+// Store and wardrobe (docs/API_CONTRACTS.md §7)
+// ---------------------------------------------------------------------------
+
+export const getStoreCatalog = (signal?: AbortSignal) =>
+  apiFetch<StoreCatalogResponse>("/v1/store/catalog", { signal });
+
+export const getStoreState = (sessionId = DEFAULT_SESSION_ID, signal?: AbortSignal) =>
+  apiFetch<StoreStateResponse>("/v1/store/state", { query: { session_id: sessionId }, signal });
+
+/**
+ * Buy an item; it is also worn at once, replacing whatever was in its slot.
+ * Rejects with `ApiError` 400 (too few coins; `detail` is the server's message
+ * and the body also carries `coins_needed`), 404 (unknown item) or 409 (already owned).
+ */
+export const buyStoreItem = (request: StoreItemRequest, signal?: AbortSignal) =>
+  apiFetch<StoreBuyResponse>("/v1/store/buy", { method: "POST", body: request, signal });
+
+/** Wear an owned item for free. Rejects with `ApiError` 403 if it is not owned. */
+export const equipStoreItem = (request: StoreItemRequest, signal?: AbortSignal) =>
+  apiFetch<StoreEquipResponse>("/v1/store/equip", { method: "POST", body: request, signal });
+
+/** Take off whatever is worn in `slot`. The item stays owned. */
+export const unequipStoreSlot = (request: StoreUnequipRequest, signal?: AbortSignal) =>
+  apiFetch<StoreUnequipResponse>("/v1/store/unequip", { method: "POST", body: request, signal });
+
+/** Ask REVA for a reaction (e.g. a nudge for an item that costs too much). Changes nothing. */
+export const reactToStoreItem = (request: StoreReactRequest, signal?: AbortSignal) =>
+  apiFetch<ReactionPayload>("/v1/store/react", { method: "POST", body: request, signal });

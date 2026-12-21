@@ -12,12 +12,17 @@
  *
  * It renders a pose only. `useBehaviorPlayer` in `@/lib/keyframePlayer`
  * decides which pose to show and when.
+ *
+ * Store items (`wearables`) are drawn in the same coordinate space, each slot
+ * at its own depth (see `@/components/wearables/Wearables`), so they tilt and
+ * breathe with REVA.
  */
 
 import { useEffect, useId, useRef, type CSSProperties } from "react";
 
+import { WearableLayer, type RobotWearables } from "@/components/wearables/Wearables";
 import { IDLE_POSE } from "@/lib/keyframePlayer";
-import { EYE_PRESETS, type EyePreset } from "@/types/reva";
+import { EYE_PRESETS, WEARABLE_SLOTS, type EyePreset } from "@/types/reva";
 
 import styles from "./RevaRobot.module.css";
 
@@ -269,9 +274,21 @@ export interface RevaRobotProps {
   trackPointer?: boolean;
   /** Fixed gaze in [-1, 1] on both axes. Overrides pointer tracking. */
   gaze?: { x: number; y: number } | null;
+  /** Store items to draw on REVA, by slot. Unknown items draw nothing. */
+  wearables?: RobotWearables;
   /** Accessible label. Defaults to a description of the expression. */
   label?: string;
   className?: string;
+  /** `data-testid` of the `<svg>`. Default `"reva-robot"`. */
+  testId?: string;
+}
+
+/** E.g. `"head:star_helmet face:star_visor"`, bottom layer first; `undefined` when bare. */
+function wearingSummary(wearables: RobotWearables | undefined): string | undefined {
+  const worn = WEARABLE_SLOTS.filter((slot) => wearables?.[slot]).map(
+    (slot) => `${slot}:${wearables?.[slot]?.asset_key}`,
+  );
+  return worn.length > 0 ? worn.join(" ") : undefined;
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -291,8 +308,10 @@ export function RevaRobot({
   autoBlink = true,
   trackPointer = true,
   gaze = null,
+  wearables,
   label,
   className,
+  testId = "reva-robot",
 }: RevaRobotProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const uid = useId().replace(/[^A-Za-z0-9_-]/g, "");
@@ -394,7 +413,8 @@ export function RevaRobot({
       aria-label={label ?? `REVA looks ${preset}`}
       className={[styles.root, className].filter(Boolean).join(" ")}
       style={rootStyle}
-      data-testid="reva-robot"
+      data-testid={testId}
+      data-wearing={wearingSummary(wearables)}
       data-eyes={preset}
       data-tilt={tilt}
       data-color={accent}
@@ -422,7 +442,10 @@ export function RevaRobot({
         </radialGradient>
       </defs>
 
-      {/* Aura and speaking pulse sit behind everything. */}
+      {/* Backdrop items stay still: they sit outside the breathing body. */}
+      <WearableLayer slot="world" art={wearables?.world} />
+
+      {/* Aura and speaking pulse sit behind everything else. */}
       <circle className={styles.aura} cx="200" cy="205" r="205" fill={`url(#${id("aura")})`} />
       <circle
         className={styles.auraPulse}
@@ -437,7 +460,10 @@ export function RevaRobot({
 
       <g className={styles.breathe}>
         <g className={styles.body} data-part="body">
+          <WearableLayer slot="back" art={wearables?.back} />
           <Body />
+          <WearableLayer slot="color" part="body" art={wearables?.color} />
+          <WearableLayer slot="body" art={wearables?.body} />
           <g className={styles.head} data-part="head">
             <HairBack fill={`url(#${id("hair")})`} />
             <Headband />
@@ -524,6 +550,9 @@ export function RevaRobot({
 
             <HairFront fill={`url(#${id("hair")})`} />
             <Headphones />
+            <WearableLayer slot="color" part="head" art={wearables?.color} />
+            <WearableLayer slot="face" art={wearables?.face} />
+            <WearableLayer slot="head" art={wearables?.head} />
           </g>
         </g>
       </g>

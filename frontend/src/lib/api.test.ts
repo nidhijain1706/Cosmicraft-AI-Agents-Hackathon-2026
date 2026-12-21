@@ -1,6 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { checkinFocus, getConversationTurns, getProactiveGreeting } from "@/lib/api";
+import {
+  ApiError,
+  buyStoreItem,
+  checkinFocus,
+  equipStoreItem,
+  getConversationTurns,
+  getProactiveGreeting,
+  getStoreCatalog,
+  getStoreState,
+  reactToStoreItem,
+  unequipStoreSlot,
+} from "@/lib/api";
 
 function mockFetchOk(body: unknown) {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }));
@@ -74,5 +85,56 @@ describe("checkinFocus", () => {
       achieved: false,
     });
     expect(result.achieved).toBe(false);
+  });
+});
+
+describe("Store helpers", () => {
+  const callOf = (fetchMock: ReturnType<typeof mockFetchOk>) => {
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    return { url: new URL(String(url)), method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : undefined };
+  };
+
+  it("GETs the catalog and the session's wallet", async () => {
+    let fetchMock = mockFetchOk({ items: [], categories: [], slots: [] });
+    await getStoreCatalog();
+    expect(callOf(fetchMock)).toMatchObject({ method: "GET" });
+    expect(callOf(fetchMock).url.pathname).toBe("/v1/store/catalog");
+
+    fetchMock = mockFetchOk({ session_id: "s1", coins: 5, owned_items: [], equipped_items: {} });
+    await getStoreState("s1");
+    expect(callOf(fetchMock).url.pathname).toBe("/v1/store/state");
+    expect(callOf(fetchMock).url.searchParams.get("session_id")).toBe("s1");
+  });
+
+  it.each([
+    ["buy", () => buyStoreItem({ session_id: "s1", item_id: "helm_star" }), "/v1/store/buy", { session_id: "s1", item_id: "helm_star" }],
+    ["equip", () => equipStoreItem({ session_id: "s1", item_id: "helm_star" }), "/v1/store/equip", { session_id: "s1", item_id: "helm_star" }],
+    ["unequip", () => unequipStoreSlot({ session_id: "s1", slot: "head" }), "/v1/store/unequip", { session_id: "s1", slot: "head" }],
+    [
+      "react",
+      () => reactToStoreItem({ session_id: "s1", kind: "too_expensive_nudge", item_id: "helm_star" }),
+      "/v1/store/react",
+      { session_id: "s1", kind: "too_expensive_nudge", item_id: "helm_star" },
+    ],
+  ] as const)("%s POSTs its request as JSON", async (_name, call, path, body) => {
+    const fetchMock = mockFetchOk({});
+    await call();
+    const sent = callOf(fetchMock);
+    expect(sent.url.pathname).toBe(path);
+    expect(sent.method).toBe("POST");
+    expect(sent.body).toEqual(body);
+  });
+
+  it("rejects a purchase with too few coins as ApiError 400 carrying the server's message", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ detail: "Not enough coins.", coins_needed: 30, coins: 90, price: 120 }), { status: 400 }),
+      ),
+    );
+    const error = await buyStoreItem({ session_id: "s1", item_id: "helm_star" }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(400);
+    expect((error as ApiError).detail).toBe("Not enough coins.");
   });
 });
