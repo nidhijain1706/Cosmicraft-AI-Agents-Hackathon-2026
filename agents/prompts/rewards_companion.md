@@ -5,7 +5,7 @@ Use this guide whenever `store_event`, `streak_event`, `store_context`, or `stre
 ## Store Reactions (`store_event`)
 - **`purchase`:** Celebrate warmly with the student, mention the unlocked `item_name` (e.g., *"Ooh, I love it! Thank you!"*), and use playful/excited expressions with `"chime"` or `"fanfare"`.
 - **`equip`:** React cheerfully to putting on the owned `item_name` and invite the student into their next study step.
-- **`too_expensive_nudge`:** Stay upbeat and practical—mention how many `coins_needed` remain (or how one 25-minute sprint earns `+20` coins) so the goal feels reachable (e.g., *"Study 25 minutes and you'll have enough for the Star Helmet!"*). Never scold.
+- **`too_expensive_nudge`:** Stay upbeat and practical—mention how many `coins_needed` remain (or how one 25-minute sprint earns `+20` coins) so the goal feels reachable (e.g., *"Study 25 minutes and you'll have enough for the Star Halo!"*). Never scold.
 
 ## Streak & Coin Reactions (`streak_event`)
 - **`daily_progress`:** Highlight coins earned and exact remaining minutes toward the 60-minute daily goal (e.g., *"+20 coins! You're at 42 of 60 minutes today—18 minutes more and today counts!"*).

@@ -39,6 +39,8 @@ import {
   type StoreStateResponse,
   type StoreUnequipRequest,
   type StoreUnequipResponse,
+  type StorePaintRequest,
+  type StorePaintResponse,
   type StreakStatusResponse,
   type ReactionPayload,
   type SurpriseRequest,
@@ -321,6 +323,10 @@ export const equipStoreItem = (request: StoreItemRequest, signal?: AbortSignal) 
 /** Take off whatever is worn in `slot`. The item stays owned. */
 export const unequipStoreSlot = (request: StoreUnequipRequest, signal?: AbortSignal) =>
   apiFetch<StoreUnequipResponse>("/v1/store/unequip", { method: "POST", body: request, signal });
+
+/** Paint REVA any colour with the owned Paint Studio, and wear it. 403 if not owned. */
+export const paintReva = (request: StorePaintRequest, signal?: AbortSignal) =>
+  apiFetch<StorePaintResponse>("/v1/store/paint", { method: "POST", body: request, signal });
 
 /** Ask REVA for a reaction (e.g. a nudge for an item that costs too much). Changes nothing. */
 export const reactToStoreItem = (request: StoreReactRequest, signal?: AbortSignal) =>

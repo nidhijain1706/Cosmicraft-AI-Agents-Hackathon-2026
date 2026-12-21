@@ -217,7 +217,7 @@ def test_full_student_journey_focus_streaks_milestones_store_and_proactive(
         == coins_before_store
     )
 
-    # 3. Purchase Star Helmet (120) -> atomic deduction, auto-equip, celebration, 409 on dup.
+    # 3. Purchase Star Halo (120) -> atomic deduction, auto-equip, celebration, 409 on dup.
     buy_res = client.post("/v1/store/buy", json={"session_id": sid, "item_id": "helm_star"})
     assert buy_res.status_code == 200
     buy_data = buy_res.json()
@@ -236,7 +236,7 @@ def test_full_student_journey_focus_streaks_milestones_store_and_proactive(
         == coins_before_store - 120
     )
 
-    # Buy Scholar Beanie (90) then re-equip Star Helmet for free with playful equip reaction.
+    # Buy Scholar Beanie (90) then re-equip Star Halo for free with playful equip reaction.
     beanie_res = client.post(
         "/v1/store/buy", json={"session_id": sid, "item_id": "helm_scholar_beanie"}
     )
@@ -250,7 +250,7 @@ def test_full_student_journey_focus_streaks_milestones_store_and_proactive(
     assert equip_data["coins"] == coins_after_two_buys
     assert equip_data["equipped_items"]["head"] == "helm_star"
     _assert_valid_reaction(equip_data["reaction"], expected_status="passed")
-    assert "star helmet" in equip_data["reaction"]["dialogue"].lower()
+    assert "star halo" in equip_data["reaction"]["dialogue"].lower()
 
     # Persisted across fresh repository instances.
     fresh_store = StoreRepository(db_path=e2e_db_path, initialize=False)
@@ -267,7 +267,7 @@ def test_full_student_journey_focus_streaks_milestones_store_and_proactive(
     proactive = proactive_res.json()
     assert proactive["is_returning_user"] is True
     assert proactive["validation_status"] == "passed"
-    assert "star helmet" in proactive["dialogue"].lower()
+    assert "star halo" in proactive["dialogue"].lower()
     assert "day 7 streak" in proactive["dialogue"].lower()
     assert validate_behavior(proactive["behavior"]).passed is True
 
@@ -630,7 +630,7 @@ def test_reva_service_forwards_economy_context_and_isolates_in_memory_repo(
                 == 200
             )
 
-            expected_worn = [{"slot": "head", "item_id": "helm_star", "name": "Star Helmet"}]
+            expected_worn = [{"slot": "head", "item_id": "helm_star", "name": "Star Halo"}]
             for captured in (spy.proactive_kwargs[0], spy.turn_kwargs[0], spy.stream_kwargs[0]):
                 assert captured["store_context"]["coins"] == 88  # 48 focus + 160 seed - 120 helm
                 assert captured["store_context"]["worn_items"] == expected_worn

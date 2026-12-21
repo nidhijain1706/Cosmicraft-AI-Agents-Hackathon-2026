@@ -87,6 +87,12 @@ CREATE TABLE IF NOT EXISTS owned_items (
     PRIMARY KEY (session_id, item_id)
 );
 
+CREATE TABLE IF NOT EXISTS custom_paint (
+    session_id TEXT PRIMARY KEY,
+    color_hex TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS equipped_items (
     session_id TEXT NOT NULL,
     slot TEXT NOT NULL,

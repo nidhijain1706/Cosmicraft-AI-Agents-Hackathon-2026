@@ -15,7 +15,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { RevaRobot, wearingSummary, type RevaRobotProps } from "@/components/RevaRobot";
+import { RevaRobot, paintOf, wearingSummary, type RevaRobotProps } from "@/components/RevaRobot";
 import { canUseWebGL } from "@/components/reva3d/webgl";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 import { IDLE_POSE } from "@/lib/keyframePlayer";
@@ -147,6 +147,7 @@ export function RevaAvatar({
       data-tilt={tilt}
       data-color={accent}
       data-wearing={wearingSummary(wearables)}
+      data-paint={paintOf(wearables)}
       data-speaking={speaking ? "true" : "false"}
     >
       {renderer === "3d" && (

@@ -32,12 +32,42 @@ export const itemFixture = (id: string): StoreItem => {
 };
 
 export function storeState(
-  overrides: { coins?: number; owned?: string[]; equipped?: Partial<EquippedItems> } = {},
+  overrides: { coins?: number; owned?: string[]; equipped?: Partial<EquippedItems>; customColor?: string | null } = {},
 ): StoreStateResponse {
   return {
     session_id: "student_default",
     coins: overrides.coins ?? 0,
     owned_items: overrides.owned ?? [],
-    equipped_items: { world: null, back: null, body: null, color: null, face: null, head: null, ...overrides.equipped },
+    equipped_items: {
+      world: null,
+      back: null,
+      body: null,
+      hand: null,
+      color: null,
+      face: null,
+      head: null,
+      ...overrides.equipped,
+    },
+    custom_color_hex: overrides.customColor ?? null,
   };
 }
+
+/** A themed set and the Paint Studio, on top of `CATALOG`, for the newer Wardrobe features. */
+export const THEMED_ITEMS: StoreItem[] = [
+  { id: "color_custom", name: "Paint Studio", description: "Any colour.", category: "colors", slot: "color", price: 120, asset_key: "custom", color_hex: null, badge: "rare", customizable: true },
+  { id: "helm_cricket", name: "Cricket Helmet", description: "A batting helmet.", category: "helmets", slot: "head", price: 110, asset_key: "cricket", color_hex: null, badge: "starter", theme: "cricket" },
+  { id: "body_cricket_whites", name: "Cricket Whites", description: "Classic whites.", category: "outfits", slot: "body", price: 150, asset_key: "cricket_whites", color_hex: null, badge: "starter", theme: "cricket" },
+  { id: "hand_cricket_bat", name: "Cricket Bat", description: "A willow bat.", category: "accessories", slot: "hand", price: 80, asset_key: "cricket_bat", color_hex: null, badge: "starter", theme: "cricket" },
+  { id: "hand_magic_wand", name: "Magic Wand", description: "A wand.", category: "accessories", slot: "hand", price: 90, asset_key: "magic_wand", color_hex: null, badge: "starter", theme: "wizard" },
+];
+
+export const THEMED_CATALOG: StoreCatalogResponse = {
+  items: [...CATALOG_ITEMS.map((item) => ({ ...item, theme: item.id === "helm_star" ? "space" : null })), ...THEMED_ITEMS],
+  categories: CATALOG.categories,
+  slots: ["head", "face", "back", "body", "hand", "color", "world"],
+  themes: [
+    { id: "cricket", name: "Cricket", description: "Padded up and ready to bat.", accent_hex: "#1E3A8A" },
+    { id: "space", name: "Space", description: "Go for launch.", accent_hex: "#4338CA" },
+    { id: "wizard", name: "Wizard", description: "A little magic.", accent_hex: "#6D28D9" },
+  ],
+};

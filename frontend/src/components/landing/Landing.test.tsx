@@ -46,7 +46,7 @@ describe("Landing", () => {
     );
     expect(scene("wardrobe").querySelector("h2")!.textContent).toBe("Dress REVA up");
     expect(scene("wardrobe").textContent).toContain(
-      "Every finished sprint pays coins. Spend them on a Scholar Beanie for 90, or save for the Galaxy Suit at 600.",
+      "Every finished sprint pays coins. Spend them on a Cozy Beanie for 90, or save for the Galaxy Suit at 600.",
     );
     expect(document.querySelector("footer")!.textContent).toContain(
       "Built by a 4-person student team for the Cosmicraft Labs AI Agents Hackathon, 26 to 27 Dec 2026.",
@@ -126,7 +126,7 @@ describe("IsoDesk", () => {
     render(<IsoDesk scene="wardrobe" />);
     const wardrobe = document.querySelector("svg")!;
     expect(wardrobe.textContent).toContain("745");
-    expect(wardrobe.textContent).toContain("Scholar Beanie, 90 coins");
+    expect(wardrobe.textContent).toContain("Cozy Beanie, 90 coins");
     expect(wardrobe.querySelector("image")!.getAttribute("href")).toBe("/landing/reva-dressed.webp");
   });
 });

@@ -68,7 +68,7 @@ export function FocusAndGamesPanel({ initialTopic = null }: FocusAndGamesPanelPr
 /** REVA on a Sunflower disc beside the clock, wearing what she owns. */
 function FocusCompanion({ active }: { active: boolean }) {
   const { pose, speaking } = useRevaRobot();
-  const { displayedWearables } = useRevaStore();
+  const { wornWearables } = useRevaStore();
   return (
     <aside aria-label="REVA during your sprint" className="flex flex-col items-center gap-6 max-xl:hidden">
       <div className="relative aspect-square w-full">
@@ -79,7 +79,7 @@ function FocusCompanion({ active }: { active: boolean }) {
           color={pose.color}
           transitionMs={pose.transitionMs}
           speaking={speaking}
-          wearables={displayedWearables}
+          wearables={wornWearables}
           framing="full"
           shadow={false}
           label="REVA keeps you company"

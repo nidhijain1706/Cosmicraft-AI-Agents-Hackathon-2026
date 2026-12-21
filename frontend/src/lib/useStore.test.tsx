@@ -296,6 +296,7 @@ describe("store helpers", () => {
       world: null,
       back: null,
       body: null,
+      hand: null,
       color: null,
       face: null,
       head: "helm_star",

@@ -146,10 +146,15 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
   Focus and Simon Says can't run at the same time because both drive the robot.
 - **Memory Dashboard** reloads whenever a chat turn, sprint or game reports new memories
   (`memoryVersion`). Edits can't be blank; Reset All asks for confirmation first.
-- **Store**: REVA always wears what the student bought and put on (saved on the server, so it
-  survives reloads). **Preview** is free and local: several slots can be tried on at once, a
-  "Previewing, not bought yet" pill shows on the robot, and Cancel preview or leaving the Store
-  tab takes it all off. Buying asks "Buy <name> for <price> coins?" first, then REVA celebrates.
+- **Store**: every REVA on the site (Today, Study, Focus, the sidebar, the Wardrobe) wears
+  what the student bought and put on (saved on the server, so it survives reloads).
+  **Preview** is free and local, and only the Wardrobe's REVA wears it: several slots can be
+  tried on at once, a "Previewing, not bought yet" banner shows, and Cancel preview or leaving
+  the Wardrobe takes it all off. Buying asks "Buy <name> for <price> coins?" first, then REVA
+  celebrates. **Themes** (Cricket, Football, Space, Wizard and more) group items across slots
+  and can be tried on as a whole set. **Body colors** opens with the Paint Studio: 16 swatches
+  plus a picker for any colour; trying colours is free, painting needs the studio (bought
+  once), then any colour is free via `POST /v1/store/paint`. Held items use the `hand` slot.
   Items are layered in the order of [`API_CONTRACTS.md` §9.1](../docs/API_CONTRACTS.md).
   Opening the Store reloads the coin balance (coins come from Focus sprints); Reset All in the
   Memory Dashboard also empties the wallet and wardrobe. For quick demo coins, see

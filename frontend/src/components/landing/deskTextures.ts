@@ -213,5 +213,5 @@ export const BEANIE_TAG: Drawing = {
   w: 4.4,
   h: 0.55,
   background: T.highlighter,
-  runs: [{ text: "Scholar Beanie, 90 coins", x: 0.15, y: 0.4, size: 0.32, weight: 600 }],
+  runs: [{ text: "Cozy Beanie, 90 coins", x: 0.15, y: 0.4, size: 0.32, weight: 600 }],
 };

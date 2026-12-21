@@ -83,6 +83,7 @@ type Ctx = Pick<
   | "beginPath"
   | "moveTo"
   | "lineTo"
+  | "bezierCurveTo"
   | "arc"
   | "ellipse"
   | "closePath"
@@ -261,6 +262,60 @@ function drawFaceWear(ctx: Ctx, key: string, w: number, h: number, eyeY: number,
       ctx.closePath();
       ctx.fill();
     }
+    ctx.restore();
+  } else if (key === "hero_mask") {
+    // A red band across the eyes, with eye holes so the expression shows.
+    ctx.save();
+    ctx.fillStyle = "#dc2626";
+    ctx.beginPath();
+    ctx.roundRect(0.1 * w, eyeY - 0.13 * s, 0.8 * w, 0.26 * s, 0.13 * s);
+    for (const ex of [0.3, 0.7]) {
+      ctx.moveTo(ex * w + 0.1 * s, eyeY);
+      ctx.ellipse(ex * w, eyeY, 0.1 * s, 0.085 * s, 0, 0, Math.PI * 2, true);
+    }
+    ctx.fill("evenodd");
+    ctx.restore();
+  } else if (key === "cool_shades") {
+    ctx.save();
+    ctx.fillStyle = "#0b1020";
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = 0.02 * s;
+    for (const ex of [0.3, 0.7]) {
+      ctx.beginPath();
+      ctx.roundRect(ex * w - 0.15 * s, eyeY - 0.09 * s, 0.3 * s, 0.17 * s, 0.07 * s);
+      ctx.fill();
+      ctx.stroke();
+      // A glint.
+      ctx.beginPath();
+      ctx.moveTo(ex * w - 0.09 * s, eyeY - 0.04 * s);
+      ctx.lineTo(ex * w - 0.03 * s, eyeY - 0.07 * s);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(0.3 * w + 0.15 * s, eyeY - 0.04 * s);
+    ctx.lineTo(0.7 * w - 0.15 * s, eyeY - 0.04 * s);
+    ctx.stroke();
+    ctx.restore();
+  } else if (key === "heart_glasses") {
+    ctx.save();
+    ctx.strokeStyle = "#f472b6";
+    ctx.fillStyle = "rgba(244, 114, 182, 0.35)";
+    ctx.lineWidth = 0.03 * s;
+    for (const ex of [0.3, 0.7]) {
+      const r = 0.13 * s;
+      const cx = ex * w;
+      const cy = eyeY - 0.02 * s;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + r);
+      ctx.bezierCurveTo(cx - 1.4 * r, cy, cx - 0.9 * r, cy - 1.0 * r, cx, cy - 0.45 * r);
+      ctx.bezierCurveTo(cx + 0.9 * r, cy - 1.0 * r, cx + 1.4 * r, cy, cx, cy + r);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(0.43 * w, eyeY - 0.03 * s);
+    ctx.lineTo(0.57 * w, eyeY - 0.03 * s);
+    ctx.stroke();
     ctx.restore();
   }
   void h;

@@ -45,7 +45,8 @@ export function RobotPane({
 }) {
   const { pose, speaking } = useRevaRobot();
   const { busy, speech } = useRevaSession();
-  const { displayedWearables, previewing } = useRevaStore();
+  // Only what is bought and worn: previews stay on the Wardrobe's own REVA.
+  const { wornWearables } = useRevaStore();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const rootRef = useRef<HTMLElement>(null);
@@ -105,7 +106,7 @@ export function RobotPane({
             color={pose.color}
             transitionMs={pose.transitionMs}
             speaking={speaking}
-            wearables={displayedWearables}
+            wearables={wornWearables}
             framing="bust"
             shadow={false}
             className="absolute inset-0 size-full"
@@ -118,17 +119,6 @@ export function RobotPane({
         </span>
       </button>
 
-      {previewing && (
-        <p
-          data-testid="preview-pill"
-          role="status"
-          className={`absolute -top-3 right-0 -translate-y-full rounded-full bg-tb-mint px-3 py-1 text-[13px] font-semibold whitespace-nowrap text-tb-ink lg:right-auto ${
-            compact ? "lg:left-0" : "lg:left-1/2 lg:-translate-x-1/2"
-          }`}
-        >
-          Previewing, not bought yet
-        </p>
-      )}
     </section>
   );
 }

@@ -10,8 +10,11 @@
  * - The catalog and the student's wallet load on mount. Offline, `status` is
  *   `"offline"` and REVA simply wears nothing until `refreshStoreState` works.
  * - Preview is local and free: it never calls the backend and never changes
- *   what is owned or worn. `displayedWearables` is what the robot draws: worn
- *   items with any previewed ones on top.
+ *   what is owned or worn. `displayedWearables` is what the Wardrobe's robot
+ *   draws: worn items with any previewed ones on top. Every other REVA on the
+ *   site draws `wornWearables`: only what was bought and put on.
+ * - The Paint Studio (`customizable`) wears the student's own colour
+ *   (`customColorHex`); `previewPaint` tries a colour on for free.
  * - Buy, Wear and Remove run one at a time. Each server response carries the
  *   whole wallet, so it replaces local state, and a slower, older response is
  *   ignored (`seq`) instead of undoing a newer one.
@@ -25,6 +28,7 @@ import {
   equipStoreItem,
   getStoreCatalog,
   getStoreState,
+  paintReva,
   unequipStoreSlot,
 } from "@/lib/api";
 import {
@@ -33,7 +37,9 @@ import {
   type StoreBuyResponse,
   type StoreEquipResponse,
   type StoreItem,
+  type StorePaintResponse,
   type StoreStateResponse,
+  type StoreTheme,
   type StoreUnequipResponse,
   type WearableSlot,
 } from "@/types/reva";
@@ -42,7 +48,7 @@ export type StoreStatus = "loading" | "ready" | "offline";
 
 /** Which Store action is in flight, e.g. `{ kind: "buy", target: "helm_star" }`. */
 export interface StorePendingAction {
-  kind: "buy" | "equip" | "unequip";
+  kind: "buy" | "equip" | "unequip" | "paint";
   /** Item ID for buy/equip, slot for unequip. */
   target: string;
 }
@@ -53,19 +59,29 @@ export type DisplayedWearables = Partial<Record<WearableSlot, StoreItem>>;
 export interface StoreValue {
   status: StoreStatus;
   catalog: StoreItem[];
+  /** Themed sets (Cricket, Space, ...), in the server's order. */
+  themes: StoreTheme[];
   coins: number;
   ownedItems: string[];
   equippedItems: EquippedItems;
+  /** The Paint Studio colour REVA wears while `color_custom` is on, if one was saved. */
+  customColorHex: string | null;
+  /** A Paint Studio colour being tried on (free, local), or `null`. */
+  previewPaint: string | null;
   /** Items being tried on, by slot. Local only; never bought or saved. */
   previewItems: PreviewItems;
-  /** What REVA shows: worn items, overlaid by previewed ones. */
+  /** What the Wardrobe's REVA shows: worn items, overlaid by previewed ones. */
   displayedWearables: DisplayedWearables;
+  /** What every other REVA shows: only what is bought and worn, never a preview. */
+  wornWearables: DisplayedWearables;
   /** At least one item is being previewed. */
   previewing: boolean;
   pending: StorePendingAction | null;
   itemById: (itemId: string) => StoreItem | undefined;
   /** Try an item on for free; calling it again for the same item takes it back off. */
   previewItem: (itemId: string) => void;
+  /** Try a Paint Studio colour on for free (`#RRGGBB`). */
+  previewPaintColor: (hex: string) => void;
   /** Drop every previewed item, e.g. on Cancel preview or leaving the Store tab. */
   clearPreview: () => void;
   /**
@@ -79,6 +95,8 @@ export interface StoreValue {
   equipItem: (itemId: string) => Promise<StoreEquipResponse | null>;
   /** Take off what is worn in `slot`; it stays owned. `null` if busy. */
   unequipSlot: (slot: WearableSlot) => Promise<StoreUnequipResponse | null>;
+  /** Paint REVA `hex` with the owned Paint Studio and wear it. `null` if busy. */
+  paint: (hex: string) => Promise<StorePaintResponse | null>;
   /**
    * Reload the wallet (and the catalog, if it never loaded). Never rejects.
    * Asked for during a Buy/Wear/Remove, it resolves at once and the reload
@@ -91,6 +109,7 @@ export const EMPTY_EQUIPPED: EquippedItems = {
   world: null,
   back: null,
   body: null,
+  hand: null,
   color: null,
   face: null,
   head: null,
@@ -106,18 +125,35 @@ export function normalizeEquipped(raw: Partial<EquippedItems> | null | undefined
   return equipped;
 }
 
-/** Worn items with previewed ones on top; unknown IDs are skipped. */
+/** The colour a Paint Studio shows before the student picks one. */
+export const PAINT_STUDIO_DEFAULT = "#F472B6";
+const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
+
+/**
+ * Worn items with previewed ones on top; unknown IDs are skipped. A Paint
+ * Studio item takes the previewed colour when it is the one being tried on,
+ * else the saved one.
+ */
 export function resolveDisplayedWearables(
   equipped: EquippedItems,
   preview: PreviewItems,
   itemById: (itemId: string) => StoreItem | undefined,
+  paint: { saved?: string | null; preview?: string | null } = {},
 ): DisplayedWearables {
   const shown: DisplayedWearables = {};
   for (const slot of WEARABLE_SLOTS) {
-    const itemId = preview[slot] ?? equipped[slot];
+    const previewed = preview[slot];
+    const itemId = previewed ?? equipped[slot];
     const item = itemId ? itemById(itemId) : undefined;
     // An item drawn in the wrong slot would be misplaced; trust the catalog.
-    if (item && item.slot === slot) shown[slot] = item;
+    if (!item || item.slot !== slot) continue;
+    if (item.customizable) {
+      const candidates = previewed ? [paint.preview, paint.saved] : [paint.saved];
+      const hex = candidates.find((c): c is string => typeof c === "string" && HEX_COLOR.test(c));
+      shown[slot] = { ...item, color_hex: hex ?? PAINT_STUDIO_DEFAULT };
+    } else {
+      shown[slot] = item;
+    }
   }
   return shown;
 }
@@ -126,21 +162,31 @@ interface WalletState {
   coins: number;
   ownedItems: string[];
   equippedItems: EquippedItems;
+  customColorHex: string | null;
 }
 
-const EMPTY_WALLET: WalletState = { coins: 0, ownedItems: [], equippedItems: EMPTY_EQUIPPED };
+const EMPTY_WALLET: WalletState = {
+  coins: 0,
+  ownedItems: [],
+  equippedItems: EMPTY_EQUIPPED,
+  customColorHex: null,
+};
 
 function walletFrom(state: StoreStateResponse): WalletState {
+  const custom = state.custom_color_hex;
   return {
     coins: Number.isFinite(state.coins) ? Math.max(0, Math.floor(state.coins)) : 0,
     ownedItems: Array.isArray(state.owned_items) ? state.owned_items : [],
     equippedItems: normalizeEquipped(state.equipped_items),
+    customColorHex: typeof custom === "string" && HEX_COLOR.test(custom) ? custom : null,
   };
 }
 
 export function useStore(sessionId: string): StoreValue {
   const [status, setStatus] = useState<StoreStatus>("loading");
   const [catalog, setCatalog] = useState<StoreItem[]>([]);
+  const [themes, setThemes] = useState<StoreTheme[]>([]);
+  const [previewPaint, setPreviewPaint] = useState<string | null>(null);
   const [wallet, setWallet] = useState<WalletState>(EMPTY_WALLET);
   const [previewItems, setPreviewItems] = useState<PreviewItems>({});
   const [pending, setPending] = useState<StorePendingAction | null>(null);
@@ -170,7 +216,12 @@ export function useStore(sessionId: string): StoreValue {
   const byId = useMemo(() => new Map(catalog.map((item) => [item.id, item])), [catalog]);
   const itemById = useCallback((itemId: string) => byId.get(itemId), [byId]);
 
-  type LoadResult = { seq: number; catalog: StoreItem[] | null; state: StoreStateResponse };
+  type LoadResult = {
+    seq: number;
+    catalog: StoreItem[] | null;
+    themes: StoreTheme[];
+    state: StoreStateResponse;
+  };
 
   /** Fetch the wallet, plus the catalog if it never loaded. No state changes here. */
   const fetchStore = useCallback(
@@ -181,7 +232,8 @@ export function useStore(sessionId: string): StoreValue {
         getStoreState(sessionId, signal),
       ]);
       const items = catalogResponse && Array.isArray(catalogResponse.items) ? catalogResponse.items : null;
-      return { seq, catalog: catalogResponse ? (items ?? []) : null, state };
+      const themeList = catalogResponse && Array.isArray(catalogResponse.themes) ? catalogResponse.themes : [];
+      return { seq, catalog: catalogResponse ? (items ?? []) : null, themes: themeList, state };
     },
     [sessionId],
   );
@@ -192,6 +244,7 @@ export function useStore(sessionId: string): StoreValue {
       if (result.catalog) {
         catalogLoadedRef.current = true;
         setCatalog(result.catalog);
+        setThemes(result.themes);
       }
       applyWallet(result.seq, result.state);
       setStatus("ready");
@@ -303,6 +356,22 @@ export function useStore(sessionId: string): StoreValue {
     [runAction, sessionId],
   );
 
+  const paint = useCallback(
+    (hex: string) =>
+      runAction({ kind: "paint", target: "color_custom" }, () => paintReva({ session_id: sessionId, color_hex: hex })),
+    [runAction, sessionId],
+  );
+
+  const previewPaintColor = useCallback(
+    (hex: string) => {
+      const studio = catalog.find((item) => item.customizable);
+      if (!studio || !HEX_COLOR.test(hex)) return;
+      setPreviewPaint(hex.toUpperCase());
+      setPreviewItems((preview) => (preview[studio.slot] === studio.id ? preview : { ...preview, [studio.slot]: studio.id }));
+    },
+    [catalog],
+  );
+
   const previewItem = useCallback(
     (itemId: string) => {
       const item = byId.get(itemId);
@@ -318,48 +387,67 @@ export function useStore(sessionId: string): StoreValue {
   );
 
   // Stable identity when nothing is previewed, so callers can clear freely.
-  const clearPreview = useCallback(
-    () => setPreviewItems((preview) => (Object.keys(preview).length === 0 ? preview : {})),
-    [],
-  );
+  const clearPreview = useCallback(() => {
+    setPreviewItems((preview) => (Object.keys(preview).length === 0 ? preview : {}));
+    setPreviewPaint(null);
+  }, []);
 
   const displayedWearables = useMemo(
-    () => resolveDisplayedWearables(wallet.equippedItems, previewItems, itemById),
-    [wallet.equippedItems, previewItems, itemById],
+    () =>
+      resolveDisplayedWearables(wallet.equippedItems, previewItems, itemById, {
+        saved: wallet.customColorHex,
+        preview: previewPaint,
+      }),
+    [wallet.equippedItems, wallet.customColorHex, previewItems, previewPaint, itemById],
+  );
+  const wornWearables = useMemo(
+    () => resolveDisplayedWearables(wallet.equippedItems, {}, itemById, { saved: wallet.customColorHex }),
+    [wallet.equippedItems, wallet.customColorHex, itemById],
   );
 
   return useMemo<StoreValue>(
     () => ({
       status,
       catalog,
+      themes,
       coins: wallet.coins,
       ownedItems: wallet.ownedItems,
       equippedItems: wallet.equippedItems,
+      customColorHex: wallet.customColorHex,
+      previewPaint,
       previewItems,
       displayedWearables,
+      wornWearables,
       previewing: Object.keys(previewItems).length > 0,
       pending,
       itemById,
       previewItem,
+      previewPaintColor,
       clearPreview,
       buyItem,
       equipItem,
       unequipSlot,
+      paint,
       refreshStoreState,
     }),
     [
       status,
       catalog,
+      themes,
       wallet,
+      previewPaint,
       previewItems,
       displayedWearables,
+      wornWearables,
       pending,
       itemById,
       previewItem,
+      previewPaintColor,
       clearPreview,
       buyItem,
       equipItem,
       unequipSlot,
+      paint,
       refreshStoreState,
     ],
   );

@@ -253,7 +253,7 @@ const SCENE_LABELS: Record<SceneId, string> = {
   hero: "REVA on an isometric study desk with a notebook, a tomato timer, Simon Says pads, a streak calendar, a monitor and a drawer chest",
   memory: "Close-up of REVA's notebook: Aarav, studying Linear Algebra, exam Friday, weak spot Eigenvalues, Simon high score 5, likes hints first",
   focus: "The tomato timer, the streak calendar on 3 days and the four Simon Says pads, with 18:42 left on the clock and a note asking: did you finish Eigenvalues?",
-  wardrobe: "REVA in a Scholar Beanie and glasses beside the open wardrobe drawer full of coins: 745 coins to spend",
+  wardrobe: "REVA in a Cozy Beanie and glasses beside the open wardrobe drawer full of coins: 745 coins to spend",
 };
 
 export function IsoDesk({ scene, variant = "desktop", className }: { scene: SceneId; variant?: "desktop" | "mobile"; className?: string }) {
@@ -332,7 +332,7 @@ export function IsoDesk({ scene, variant = "desktop", className }: { scene: Scen
       {scene === "wardrobe" && (
         <g>
           <polygon points={`${pt(11.7, 8.75)} ${pt(15, 8.75)} ${pt(15, 9.3)} ${pt(11.7, 9.3)}`} fill={T.highlighter} />
-          <TopText x={11.85} y={9.15} size={0.32} weight={600}>Scholar Beanie, 90 coins</TopText>
+          <TopText x={11.85} y={9.15} size={0.32} weight={600}>Cozy Beanie, 90 coins</TopText>
         </g>
       )}
       {scene === "focus" && <CheckInNote />}

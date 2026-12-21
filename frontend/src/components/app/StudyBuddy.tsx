@@ -84,7 +84,7 @@ export function StudyBuddy({ className = "" }: { className?: string }) {
     playBehavior,
     stopBehavior,
   } = useRevaSession();
-  const { displayedWearables } = useRevaStore();
+  const { wornWearables } = useRevaStore();
   const { muted, toggleMuted } = useSoundSettings();
   const [tab, setTab] = useState<Tab>("faces");
   // Phones show the controls on request; desktop always shows them.
@@ -137,7 +137,7 @@ export function StudyBuddy({ className = "" }: { className?: string }) {
           color={pose.color}
           transitionMs={pose.transitionMs}
           speaking={speaking}
-          wearables={displayedWearables}
+          wearables={wornWearables}
           wave={wave}
           nod={nod}
           framing="full"

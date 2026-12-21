@@ -406,10 +406,10 @@ export interface SimonResultResponse {
 // ---------------------------------------------------------------------------
 
 /** Dress-up slots, bottom layer first in the robot drawing. One item per slot. */
-export const WEARABLE_SLOTS = ["world", "back", "body", "color", "face", "head"] as const;
+export const WEARABLE_SLOTS = ["world", "back", "body", "hand", "color", "face", "head"] as const;
 export type WearableSlot = (typeof WEARABLE_SLOTS)[number];
 
-/** Store filter categories. `accessories` covers the `face` and `back` slots. */
+/** Store filter categories. `accessories` covers the `face`, `back` and `hand` slots. */
 export const STORE_CATEGORIES = ["helmets", "outfits", "accessories", "colors", "world"] as const;
 export type StoreCategory = (typeof STORE_CATEGORIES)[number];
 
@@ -428,6 +428,19 @@ export interface StoreItem {
   /** `#RRGGBB` for `color` slot themes, otherwise `null`. */
   color_hex: string | null;
   badge: StoreBadge;
+  /** The theme it belongs to (a `StoreTheme` id), if any. Older servers omit it. */
+  theme?: string | null;
+  /** The Paint Studio: once owned, REVA can be painted any colour (`POST /v1/store/paint`). */
+  customizable?: boolean;
+}
+
+/** A themed set of items, e.g. Cricket. */
+export interface StoreTheme {
+  id: string;
+  name: string;
+  description: string;
+  /** `#RRGGBB`. */
+  accent_hex: string;
 }
 
 /** Item ID worn in each slot, or `null`. */
@@ -438,6 +451,8 @@ export interface StoreCatalogResponse {
   items: StoreItem[];
   categories: StoreCategory[];
   slots: WearableSlot[];
+  /** Older servers omit it. */
+  themes?: StoreTheme[];
 }
 
 /** Response of `GET /v1/store/state`; also the base of the buy/equip/unequip responses. */
@@ -447,6 +462,20 @@ export interface StoreStateResponse {
   owned_items: string[];
   /** The server may omit empty slots. */
   equipped_items: Partial<EquippedItems>;
+  /** The Paint Studio colour, worn while `color_custom` is equipped. */
+  custom_color_hex?: string | null;
+}
+
+/** Request body for `POST /v1/store/paint`. */
+export interface StorePaintRequest {
+  session_id: string;
+  /** `#RRGGBB`. */
+  color_hex: string;
+}
+
+/** Response of `POST /v1/store/paint`. Errors: 403 Paint Studio not owned, 422 bad colour. */
+export interface StorePaintResponse extends StoreStateResponse {
+  replaced_item_id: string | null;
 }
 
 /** Tester-validated REVA reaction attached to Store and Streak responses. */
