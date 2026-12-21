@@ -1,6 +1,6 @@
 /**
  * Simon Says rules (PRD FR-12), kept free of React and timers so they are easy
- * to test. `FocusAndGamesPanel` drives the timing, the robot and the sounds.
+ * to test. `SimonSaysGame` drives the timing, the robot and the sounds.
  *
  * Each round REVA adds one pad to the sequence and shows the whole sequence;
  * the student repeats it. A wrong pad ends the game; repeating

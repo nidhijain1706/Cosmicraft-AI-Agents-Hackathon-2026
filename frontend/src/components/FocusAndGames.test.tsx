@@ -1,12 +1,14 @@
 /**
- * Integration tests: the real session provider, robot pane and Focus & Games
- * panel. Only the network layer (`@/lib/api`) is replaced; timers are fake.
+ * Integration tests: the real session provider, robot pane, and the Focus and
+ * Games pages side by side (the app keeps both mounted). Only the network layer (`@/lib/api`) is replaced; timers are fake.
  */
 
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FocusAndGamesPanel } from "@/components/FocusAndGamesPanel";
+import { ActivityLockProvider } from "@/components/activityLock";
+import { FocusPanel } from "@/components/FocusPanel";
+import { GamesPanel } from "@/components/GamesPanel";
 import { SessionReva } from "@/test/SessionReva";
 import { RevaSessionProvider, useRevaSession, type RevaSessionValue } from "@/components/RevaSession";
 import * as api from "@/lib/api";
@@ -99,7 +101,10 @@ async function renderPanel() {
     <RevaSessionProvider>
       <SessionProbe />
       <SessionReva />
-      <FocusAndGamesPanel />
+      <ActivityLockProvider>
+        <FocusPanel />
+        <GamesPanel />
+      </ActivityLockProvider>
     </RevaSessionProvider>,
   );
   await act(async () => {});
@@ -288,7 +293,10 @@ describe("Focus Mode timer", () => {
     const view = render(
       <RevaSessionProvider>
         <SessionReva />
-        <FocusAndGamesPanel />
+        <ActivityLockProvider>
+          <FocusPanel />
+          <GamesPanel />
+        </ActivityLockProvider>
       </RevaSessionProvider>,
     );
     await act(async () => {});
@@ -526,6 +534,81 @@ describe("Focus and Simon Says share the robot", () => {
     expect(byTestId("focus-start").getAttribute("aria-disabled")).toBe("true");
     await click("focus-start");
     expect(startFocus).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// REVA on the Games page
+// ---------------------------------------------------------------------------
+
+describe("REVA on the Games page", () => {
+  const gamesReva = () => byTestId("games-reva");
+  const bubble = () => byTestId("games-bubble").textContent;
+  /** How many times REVA has nodded, hopped and waved. */
+  const moves = () => byTestId("games-companion").dataset.moves;
+
+  it("shows the game's expressions and cheers you through a win", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0); // always "happy" (key 1)
+    recordSimonResult.mockResolvedValueOnce(simonRecorded(5));
+    await renderPanel();
+    expect(bubble()).toBe("Ready when you are! Press Start game and watch my face.");
+
+    await click("simon-start");
+    expect(bubble()).toBe("Watch my face closely…");
+    expect(moves()).toBe("1,0,0");
+    await advance(SIMON_LEAD_IN_MS);
+    // The Games REVA is the session's robot: it flashes the pad's face too.
+    expect(gamesReva().dataset.eyes).toBe("happy");
+
+    const game = byTestId("simon-says");
+    const press = () =>
+      act(async () => {
+        game.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true, cancelable: true }));
+      });
+    for (let round = 1; round <= SIMON_WIN_ROUNDS; round++) {
+      await advance(showTime(round));
+      expect(gamesReva().dataset.eyes).toBe("thinking");
+      expect(bubble()).toBe("Your turn! Copy what I showed you.");
+      for (let i = 0; i < round; i++) {
+        await press();
+        if (i < round - 1) expect(bubble()).toBe(`Nice, ${i + 1} of ${round}. Keep going!`);
+      }
+      if (round < SIMON_WIN_ROUNDS) expect(bubble()).toBe(`Round ${round + 1}! Watch closely…`);
+    }
+
+    expect(bubble()).toBe(`You beat all ${SIMON_WIN_ROUNDS} rounds! You've got a great memory.`);
+    // One nod to start, a hop for each round cleared before the last, a wave for the win.
+    expect(moves()).toBe(`1,${SIMON_WIN_ROUNDS - 1},1`);
+    expect(gamesReva().dataset.eyes).toBe("excited");
+  });
+
+  it("consoles you after a loss and offers a rematch", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0); // always "happy"
+    recordSimonResult.mockResolvedValue(simonRecorded(4));
+    await renderPanel();
+    await click("simon-start");
+    await advance(showTime(1));
+    await click("simon-pad-wink");
+    expect(bubble()).toBe("So close! Want to try again?");
+    expect(gamesReva().dataset.eyes).toBe("sad");
+
+    await click("simon-start");
+    await advance(showTime(1));
+    await click("simon-pad-happy");
+    await advance(showTime(2));
+    await click("simon-pad-wink");
+    expect(bubble()).toBe("You made it to round 2! Want a rematch?");
+  });
+
+  it("asks you to finish your sprint first", async () => {
+    startFocus.mockResolvedValueOnce(focusStarted(60));
+    completeFocus.mockResolvedValue(focusCompleted(0, "cancelled"));
+    await renderPanel();
+    await click("focus-preset-1m");
+    await click("focus-start");
+    expect(bubble()).toBe("Let's finish your focus sprint first, then we can play!");
+    await click("focus-reset");
+    expect(bubble()).toBe("Ready when you are! Press Start game and watch my face.");
   });
 });
 
