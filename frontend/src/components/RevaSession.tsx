@@ -15,10 +15,12 @@
  * - optional voice I/O (PRD FR-16);
  * - a "resting pose" the robot holds between behaviors (Focus Mode's
  *   `focused` eyes, Simon Says flashes) and a memory-changed signal the
- *   Memory Dashboard listens to.
+ *   Memory Dashboard listens to;
+ * - the Store wallet and wardrobe (`useStore`): coins, owned and worn items,
+ *   and the free, temporary preview the robot draws on top.
  *
- * Robot pose changes every keyframe, so it has its own context: the chat
- * transcript does not re-render on each pose change.
+ * Robot pose changes every keyframe and the Store changes on its own, so each
+ * has its own context: the chat transcript does not re-render for them.
  */
 
 import {
@@ -44,6 +46,7 @@ import {
 import { useBehaviorPlayer, type RobotPose } from "@/lib/keyframePlayer";
 import { soundSynth } from "@/lib/soundSynth";
 import { timeOfDayFor } from "@/lib/timeOfDay";
+import { useStore, type StoreValue } from "@/lib/useStore";
 import { useWebSpeech, type WebSpeech } from "@/lib/useWebSpeech";
 import {
   DEFAULT_SESSION_ID,
@@ -158,6 +161,7 @@ export interface RevaRobotValue {
 
 const SessionContext = createContext<RevaSessionValue | null>(null);
 const RobotContext = createContext<RevaRobotValue | null>(null);
+const StoreContext = createContext<StoreValue | null>(null);
 
 export const GREETING_MESSAGE_ID = "greeting";
 
@@ -214,6 +218,7 @@ export function RevaSessionProvider({
   const robotHeldRef = useRef(false);
   const [memoryVersion, setMemoryVersion] = useState(0);
 
+  const store = useStore(sessionId);
   const player = useBehaviorPlayer(latestBehavior);
   const { play: playOnRobot, stop: stopBehavior } = player;
   const playBehavior = useCallback(
@@ -538,7 +543,9 @@ export function RevaSessionProvider({
 
   return (
     <SessionContext.Provider value={session}>
-      <RobotContext.Provider value={robot}>{children}</RobotContext.Provider>
+      <RobotContext.Provider value={robot}>
+        <StoreContext.Provider value={store}>{children}</StoreContext.Provider>
+      </RobotContext.Provider>
     </SessionContext.Provider>
   );
 }
@@ -546,6 +553,13 @@ export function RevaSessionProvider({
 export function useRevaSession(): RevaSessionValue {
   const value = useContext(SessionContext);
   if (!value) throw new Error("useRevaSession must be used inside <RevaSessionProvider>.");
+  return value;
+}
+
+/** Store wallet, wardrobe and preview (see `@/lib/useStore`). */
+export function useRevaStore(): StoreValue {
+  const value = useContext(StoreContext);
+  if (!value) throw new Error("useRevaStore must be used inside <RevaSessionProvider>.");
   return value;
 }
 

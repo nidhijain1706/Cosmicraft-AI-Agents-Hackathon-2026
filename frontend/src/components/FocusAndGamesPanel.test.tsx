@@ -30,6 +30,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...actual,
+    // The provider loads the Store wallet on mount.
+    getStoreCatalog: vi.fn(() => Promise.resolve({ items: [], categories: [], slots: [] })),
+    getStoreState: vi.fn(() =>
+      Promise.resolve({ session_id: "student_default", coins: 0, owned_items: [], equipped_items: {} }),
+    ),
     getProactiveGreeting: vi.fn(),
     getConversationTurns: vi.fn(() => Promise.resolve({ session_id: "student_default", turns: [] })),
     startFocus: vi.fn(),

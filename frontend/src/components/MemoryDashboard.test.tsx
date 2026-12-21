@@ -24,6 +24,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...actual,
+    // The provider loads the Store wallet on mount.
+    getStoreCatalog: vi.fn(() => Promise.resolve({ items: [], categories: [], slots: [] })),
+    getStoreState: vi.fn(() =>
+      Promise.resolve({ session_id: "student_default", coins: 0, owned_items: [], equipped_items: {} }),
+    ),
     getProactiveGreeting: vi.fn(),
     getConversationTurns: vi.fn(() => Promise.resolve({ session_id: "student_default", turns: [] })),
     streamChat: vi.fn(),
@@ -295,6 +300,17 @@ describe("Memory Dashboard", () => {
     await click(byTestId("memory-reset"));
     await click(byTestId("memory-reset-confirm"));
     expect(probe.session!.messages).toEqual([]);
+  });
+
+  it("Reset All reloads the Store wallet, which the server wiped too", async () => {
+    await renderDashboard();
+    const getStoreState = vi.mocked(api.getStoreState);
+    expect(getStoreState).toHaveBeenCalledTimes(1);
+    resetMemories.mockResolvedValueOnce({ session_id: "student_default", deleted_count: 3 });
+    listMemories.mockResolvedValueOnce(listed([]));
+    await click(byTestId("memory-reset"));
+    await click(byTestId("memory-reset-confirm"));
+    expect(getStoreState).toHaveBeenCalledTimes(2);
   });
 
   it("Reset All waits while REVA is still replying", async () => {

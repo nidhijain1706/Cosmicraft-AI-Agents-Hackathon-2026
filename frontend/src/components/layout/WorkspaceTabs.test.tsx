@@ -4,13 +4,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WORKSPACE_TABS, WorkspaceTabs } from "@/components/layout/WorkspaceTabs";
 import { RevaSessionProvider } from "@/components/RevaSession";
 import * as api from "@/lib/api";
+import { RobotPane } from "@/components/layout/RobotPane";
 import { render } from "@/test/render";
+import { CATALOG, storeState } from "@/test/store";
 import type { ChatStreamEvent, MemoryListResponse, ProactiveResponse } from "@/types/reva";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...actual,
+    // The provider loads the Store wallet on mount.
+    getStoreCatalog: vi.fn(() => Promise.resolve({ items: [], categories: [], slots: [] })),
+    getStoreState: vi.fn(() =>
+      Promise.resolve({ session_id: "student_default", coins: 0, owned_items: [], equipped_items: {} }),
+    ),
     getProactiveGreeting: vi.fn(),
     getConversationTurns: vi.fn(() => Promise.resolve({ session_id: "student_default", turns: [] })),
     listMemories: vi.fn(),
@@ -42,6 +49,7 @@ describe("WorkspaceTabs", () => {
       studio: "studio-panel",
       focus: "focus-games-panel",
       memory: "memory-dashboard",
+      store: "store-panel",
     };
     const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
     expect(tabs.map((t) => t.textContent)).toEqual(WORKSPACE_TABS.map((t) => t.label));
@@ -110,5 +118,39 @@ describe("WorkspaceTabs", () => {
       context: { study_mode: "socratic" },
     });
     expect(document.body.textContent).toContain("I'm stuck on Eigenvalues.");
+  });
+
+  it("Store tab: leaving it cancels the preview, and opening it reloads the wallet", async () => {
+    vi.mocked(api.getProactiveGreeting).mockReturnValue(new Promise<ProactiveResponse>(() => {}));
+    vi.mocked(api.listMemories).mockReturnValue(new Promise<MemoryListResponse>(() => {}));
+    vi.mocked(api.getStoreCatalog).mockResolvedValue(CATALOG);
+    vi.mocked(api.getStoreState).mockResolvedValue(storeState({ coins: 20 }));
+    render(
+      <RevaSessionProvider>
+        <RobotPane />
+        <WorkspaceTabs />
+      </RevaSessionProvider>,
+    );
+    await act(async () => {});
+    const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const tab = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === label)!;
+    expect(api.getStoreState).toHaveBeenCalledTimes(1);
+
+    // Coins earned elsewhere (e.g. a focus sprint) show up when the Store opens.
+    vi.mocked(api.getStoreState).mockResolvedValue(storeState({ coins: 68 }));
+    await act(async () => tab("Store").click());
+    expect(api.getStoreState).toHaveBeenCalledTimes(2);
+    expect(byTestId("store-coins")!.textContent).toContain("68 coins");
+
+    await act(async () => byTestId("store-preview-helm_star")!.click());
+    expect(byTestId("preview-pill")).not.toBeNull();
+
+    await act(async () => tab("Chat").click());
+    expect(byTestId("preview-pill")).toBeNull();
+    expect(document.querySelector("[data-testid=reva-robot]")!.getAttribute("data-wearing")).toBeNull();
+    // Switching between other tabs does not reload the Store.
+    await act(async () => tab("REVA Studio").click());
+    expect(api.getStoreState).toHaveBeenCalledTimes(2);
   });
 });

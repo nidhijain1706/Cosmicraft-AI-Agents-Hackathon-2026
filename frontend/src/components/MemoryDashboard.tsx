@@ -12,7 +12,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { useRevaSession } from "@/components/RevaSession";
+import { useRevaSession, useRevaStore } from "@/components/RevaSession";
 import { ApiError, deleteMemory, listMemories, resetMemories, updateMemory } from "@/lib/api";
 import { MEMORY_CATEGORIES, type MemoryCategory, type MemoryFact, type PersonalityState } from "@/types/reva";
 
@@ -65,6 +65,7 @@ function loadError(error: unknown): string {
 
 export function MemoryDashboard() {
   const { sessionId, memoryVersion, clearTranscript, busy } = useRevaSession();
+  const { refreshStoreState, clearPreview } = useRevaStore();
   const titleId = useId();
   const editLabelId = useId();
 
@@ -240,6 +241,9 @@ export function MemoryDashboard() {
       setRefreshCount((n) => n + 1);
       // The stored chat history is gone too, so the transcript starts empty.
       clearTranscript();
+      // So are the coins and wardrobe: REVA takes off what she was wearing.
+      clearPreview();
+      void refreshStoreState();
       setEditing(null);
       refocusRef.current = HEADING;
       setNotice(`Cleared ${deleted_count} memor${deleted_count === 1 ? "y" : "ies"}. REVA is starting fresh.`);

@@ -414,6 +414,102 @@ export interface SimonResultResponse {
 }
 
 // ---------------------------------------------------------------------------
+// 1.7 Store, wardrobe and dress-up (docs/API_CONTRACTS.md §7, §9)
+// ---------------------------------------------------------------------------
+
+/** Dress-up slots, bottom layer first in the robot drawing. One item per slot. */
+export const WEARABLE_SLOTS = ["world", "back", "body", "color", "face", "head"] as const;
+export type WearableSlot = (typeof WEARABLE_SLOTS)[number];
+
+/** Store filter categories. `accessories` covers the `face` and `back` slots. */
+export const STORE_CATEGORIES = ["helmets", "outfits", "accessories", "colors", "world"] as const;
+export type StoreCategory = (typeof STORE_CATEGORIES)[number];
+
+export type StoreBadge = "starter" | "rare" | "legendary";
+
+export interface StoreItem {
+  id: string;
+  name: string;
+  description: string;
+  category: StoreCategory;
+  slot: WearableSlot;
+  /** Coins, >= 0. */
+  price: number;
+  /** Which drawing to use; unknown keys draw nothing. */
+  asset_key: string;
+  /** `#RRGGBB` for `color` slot themes, otherwise `null`. */
+  color_hex: string | null;
+  badge: StoreBadge;
+}
+
+/** Item ID worn in each slot, or `null`. */
+export type EquippedItems = Record<WearableSlot, string | null>;
+
+/** Response of `GET /v1/store/catalog`. */
+export interface StoreCatalogResponse {
+  items: StoreItem[];
+  categories: StoreCategory[];
+  slots: WearableSlot[];
+}
+
+/** Response of `GET /v1/store/state`; also the base of the buy/equip/unequip responses. */
+export interface StoreStateResponse {
+  session_id: string;
+  coins: number;
+  owned_items: string[];
+  /** The server may omit empty slots. */
+  equipped_items: Partial<EquippedItems>;
+}
+
+/** Tester-validated REVA reaction attached to Store and Streak responses. */
+export interface ReactionPayload {
+  dialogue: string;
+  validation_status: ValidationStatus;
+  behavior: BehaviorJSON;
+}
+
+/** Request body for `POST /v1/store/buy` and `POST /v1/store/equip`. */
+export interface StoreItemRequest {
+  session_id: string;
+  item_id: string;
+}
+
+/** Response of `POST /v1/store/buy`. Errors: 404 unknown item, 409 already owned, 400 too few coins. */
+export interface StoreBuyResponse extends StoreStateResponse {
+  purchased_item: StoreItem;
+  replaced_item_id: string | null;
+  reaction: ReactionPayload | null;
+}
+
+/** Response of `POST /v1/store/equip`. Errors: 404 unknown item, 403 not owned. */
+export interface StoreEquipResponse extends StoreStateResponse {
+  equipped_item_id: string;
+  replaced_item_id: string | null;
+  reaction: ReactionPayload | null;
+}
+
+/** Request body for `POST /v1/store/unequip`. */
+export interface StoreUnequipRequest {
+  session_id: string;
+  slot: WearableSlot;
+}
+
+/** Response of `POST /v1/store/unequip`. The item stays owned. */
+export interface StoreUnequipResponse extends StoreStateResponse {
+  slot: WearableSlot;
+  unequipped_item_id: string | null;
+}
+
+export type StoreReactionKind = "purchase" | "too_expensive_nudge" | "equip";
+
+/** Request body for `POST /v1/store/react` (no wallet or wardrobe change). */
+export interface StoreReactRequest {
+  session_id: string;
+  kind: StoreReactionKind;
+  item_id: string;
+}
+
+// ---------------------------------------------------------------------------
 // 2. System
 // ---------------------------------------------------------------------------
 

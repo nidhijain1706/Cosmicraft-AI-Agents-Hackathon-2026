@@ -97,3 +97,17 @@ export const SIMON_LOSS_BEHAVIOR: BehaviorJSON = {
     { eyes: "happy", tilt_deg: 0, color: "#34D399", sound: "chirp", duration_ms: 600 },
   ],
 };
+
+/** Played after a Store purchase when the backend sent no reaction (e.g. offline agents). */
+export const STORE_PURCHASE_BEHAVIOR: BehaviorJSON = {
+  behavior_id: "beh_store_purchase_01",
+  name: "store_purchase_celebration",
+  version: "1.0",
+  trigger: { type: "proactive_memory", condition: "store_purchase" },
+  mood_tag: "excited",
+  dialogue: "Ooh, I love it! Thank you!",
+  keyframes: [
+    { eyes: "excited", tilt_deg: -8, color: "#F59E0B", sound: "fanfare", duration_ms: 700 },
+    { eyes: "happy", tilt_deg: 8, color: "#38BDF8", sound: "chime", duration_ms: 700 },
+  ],
+};
