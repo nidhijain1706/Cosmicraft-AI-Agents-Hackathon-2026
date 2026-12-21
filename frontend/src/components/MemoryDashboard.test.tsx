@@ -26,6 +26,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...actual,
     // The provider loads the Store wallet on mount.
     getStoreCatalog: vi.fn(() => Promise.resolve({ items: [], categories: [], slots: [] })),
+    // The provider also loads the daily streak on mount.
+    getStreakStatus: vi.fn(() => import("@/test/streaks").then(({ streakStatus }) => streakStatus())),
     getStoreState: vi.fn(() =>
       Promise.resolve({ session_id: "student_default", coins: 0, owned_items: [], equipped_items: {} }),
     ),
@@ -311,6 +313,17 @@ describe("Memory Dashboard", () => {
     await click(byTestId("memory-reset"));
     await click(byTestId("memory-reset-confirm"));
     expect(getStoreState).toHaveBeenCalledTimes(2);
+  });
+
+  it("Reset All reloads the streak, which the server wiped too", async () => {
+    await renderDashboard();
+    const getStreakStatus = vi.mocked(api.getStreakStatus);
+    expect(getStreakStatus).toHaveBeenCalledTimes(1);
+    resetMemories.mockResolvedValueOnce({ session_id: "student_default", deleted_count: 3 });
+    listMemories.mockResolvedValueOnce(listed([]));
+    await click(byTestId("memory-reset"));
+    await click(byTestId("memory-reset-confirm"));
+    expect(getStreakStatus).toHaveBeenCalledTimes(2);
   });
 
   it("Reset All waits while REVA is still replying", async () => {

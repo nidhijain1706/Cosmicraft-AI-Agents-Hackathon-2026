@@ -6,12 +6,16 @@
  * Both drive the same robot, so only one can run at a time: while a sprint is
  * running or paused, Simon Says can't start, and the other way around. A break
  * between sprints doesn't block Simon Says: it's a good way to spend one.
+ *
+ * Above them, a one-line streak, minutes and coins summary; below, the daily
+ * 60-minute goal and streak widget.
  */
 
 import { useRef, useState } from "react";
 
 import { FocusTimer } from "@/components/FocusTimer";
 import { SimonSaysGame } from "@/components/SimonSaysGame";
+import { StreakPill, StreakWidget } from "@/components/StreakWidget";
 
 export function FocusAndGamesPanel() {
   const [focusActive, setFocusActive] = useState(false);
@@ -27,6 +31,7 @@ export function FocusAndGamesPanel() {
 
   return (
     <div data-testid="focus-games-panel" className="grid gap-4 xl:grid-cols-2">
+      <StreakPill className="xl:col-span-2" />
       <FocusTimer
         blockedReason={gameActive ? "Finish or stop the Simon Says game first." : null}
         onActiveChange={setFocusActive}
@@ -39,6 +44,7 @@ export function FocusAndGamesPanel() {
           onActiveChange={setGameActive}
         />
       </div>
+      <StreakWidget className="xl:col-span-2" />
     </div>
   );
 }

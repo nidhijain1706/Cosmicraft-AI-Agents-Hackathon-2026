@@ -17,7 +17,8 @@
  *   `focused` eyes, Simon Says flashes) and a memory-changed signal the
  *   Memory Dashboard listens to;
  * - the Store wallet and wardrobe (`useStore`): coins, owned and worn items,
- *   and the free, temporary preview the robot draws on top.
+ *   and the free, temporary preview the robot draws on top;
+ * - the daily 60-minute goal and streak (`useStreaks`).
  *
  * Robot pose changes every keyframe and the Store changes on its own, so each
  * has its own context: the chat transcript does not re-render for them.
@@ -47,6 +48,7 @@ import { useBehaviorPlayer, type RobotPose } from "@/lib/keyframePlayer";
 import { soundSynth } from "@/lib/soundSynth";
 import { timeOfDayFor } from "@/lib/timeOfDay";
 import { useStore, type StoreValue } from "@/lib/useStore";
+import { useStreaks, type StreaksValue } from "@/lib/useStreaks";
 import { useWebSpeech, type WebSpeech } from "@/lib/useWebSpeech";
 import {
   DEFAULT_SESSION_ID,
@@ -162,6 +164,7 @@ export interface RevaRobotValue {
 const SessionContext = createContext<RevaSessionValue | null>(null);
 const RobotContext = createContext<RevaRobotValue | null>(null);
 const StoreContext = createContext<StoreValue | null>(null);
+const StreaksContext = createContext<StreaksValue | null>(null);
 
 export const GREETING_MESSAGE_ID = "greeting";
 
@@ -219,6 +222,7 @@ export function RevaSessionProvider({
   const [memoryVersion, setMemoryVersion] = useState(0);
 
   const store = useStore(sessionId);
+  const streaks = useStreaks(sessionId);
   const player = useBehaviorPlayer(latestBehavior);
   const { play: playOnRobot, stop: stopBehavior } = player;
   const playBehavior = useCallback(
@@ -544,7 +548,9 @@ export function RevaSessionProvider({
   return (
     <SessionContext.Provider value={session}>
       <RobotContext.Provider value={robot}>
-        <StoreContext.Provider value={store}>{children}</StoreContext.Provider>
+        <StoreContext.Provider value={store}>
+          <StreaksContext.Provider value={streaks}>{children}</StreaksContext.Provider>
+        </StoreContext.Provider>
       </RobotContext.Provider>
     </SessionContext.Provider>
   );
@@ -560,6 +566,13 @@ export function useRevaSession(): RevaSessionValue {
 export function useRevaStore(): StoreValue {
   const value = useContext(StoreContext);
   if (!value) throw new Error("useRevaStore must be used inside <RevaSessionProvider>.");
+  return value;
+}
+
+/** Daily 60-minute goal and streak (see `@/lib/useStreaks`). */
+export function useRevaStreaks(): StreaksValue {
+  const value = useContext(StreaksContext);
+  if (!value) throw new Error("useRevaStreaks must be used inside <RevaSessionProvider>.");
   return value;
 }
 

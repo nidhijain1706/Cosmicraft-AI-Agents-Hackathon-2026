@@ -48,8 +48,11 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/RevaSession.tsx` | `RevaSessionProvider`: one robot player, the chat transcript, mood, proactive greeting, Surprise Me and voice, shared by both panes |
 | `src/components/ChatPanel.tsx` | Chat tab: streamed replies with live agent progress, composer, optional dictation |
 | `src/components/StudioPanel.tsx` | REVA Studio tab: prompt to `POST /v1/studio/generate`, agent trace (PASS/FAIL, retry reasons), BehaviorJSON copy/download |
-| `src/components/FocusAndGamesPanel.tsx` | Focus & Games tab: `FocusTimer` and `SimonSaysGame`, one at a time |
-| `src/components/FocusTimer.tsx` | Focus sprint countdown (25m, 5m, 1m, 15s presets) that holds REVA in focused eyes |
+| `src/components/FocusAndGamesPanel.tsx` | Focus & Games tab: streak pill, `FocusTimer` and `SimonSaysGame` (one at a time), and `StreakWidget` |
+| `src/components/FocusTimer.tsx` | Focus sprint countdown (25m, 5m, 1m, 15s presets) that holds REVA in focused eyes and shows what each sprint earned |
+| `src/components/FocusReward.tsx` | A completed sprint's coins, Store goal, minutes, and milestone or comeback celebration (confetti skipped for reduced motion) |
+| `src/components/StreakWidget.tsx` | Daily 60-minute bar, streak/longest/freezes, next milestone, the 3 to 100 day ladder, and the Weekly Rest Day |
+| `src/lib/useStreaks.ts` | Streak state used by `RevaSessionProvider`, always for the student's local day (`localDay()`) |
 | `src/components/SimonSaysGame.tsx` | Simon Says on REVA's eyes, aura and tones; game rules in `src/lib/simonSays.ts` |
 | `src/components/MemoryDashboard.tsx` | Memory tab: mood meters, grouped memories, inline edit, delete, Reset All |
 | `src/components/StorePanel.tsx` | Store tab: coin balance, category filters, item cards, free combo Preview, Buy (with confirmation), Wear, Remove |
@@ -132,6 +135,16 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
 - **Focus Mode** counts down from a deadline, so it stays accurate in a background tab. While it
   runs, `setRestingPose` holds REVA in focused eyes; at zero REVA celebrates and the sprint is
   logged. Reset cancels it on the server. Offline, the timer still works but isn't saved.
+- **Coins and the daily streak**: a completed sprint sends the student's local date
+  (`local_date`, `timezone_offset_min`), so an 11:50 PM sprint counts for that day. Its
+  `reward_summary` shows as "+20 coins! You're 30 coins away from the Star Visor.", and the wallet
+  and streak reload at once. Reaching the 60-minute goal, a milestone (3, 7, 12, 21, 30, 50, 100
+  days) or a comeback after a broken streak gets REVA's own reaction and a celebration card. The
+  streak widget shows "42 of 60 minutes today" with the minutes left; the Weekly Rest Day asks
+  first, since it can be taken once per 7 days. The streak reloads when the Focus & Games tab
+  opens, after Reset All, and when the page is shown again on a new day. Streak counts always
+  come from the server (`GET /v1/streaks`); the milestone ladder copies the backend's table,
+  as no endpoint serves it.
 - **Simon Says**: REVA shows a growing sequence (eyes, aura, tone); repeat it with the pads or
   keys 1 to 4. Reach round 5 to win. Results go to `/v1/games/simon/result`; Stop records nothing.
   Focus and Simon Says can't run at the same time because both drive the robot.

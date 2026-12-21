@@ -15,6 +15,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...actual,
     // The provider loads the Store wallet on mount.
     getStoreCatalog: vi.fn(() => Promise.resolve({ items: [], categories: [], slots: [] })),
+    // The provider also loads the daily streak on mount.
+    getStreakStatus: vi.fn(() => import("@/test/streaks").then(({ streakStatus }) => streakStatus())),
     getStoreState: vi.fn(() =>
       Promise.resolve({ session_id: "student_default", coins: 0, owned_items: [], equipped_items: {} }),
     ),
@@ -152,5 +154,24 @@ describe("WorkspaceTabs", () => {
     // Switching between other tabs does not reload the Store.
     await act(async () => tab("REVA Studio").click());
     expect(api.getStoreState).toHaveBeenCalledTimes(2);
+  });
+
+  it("Focus & Games tab: opening it reloads the streak, in case a new day started", async () => {
+    vi.mocked(api.getProactiveGreeting).mockReturnValue(new Promise<ProactiveResponse>(() => {}));
+    vi.mocked(api.listMemories).mockReturnValue(new Promise<MemoryListResponse>(() => {}));
+    render(
+      <RevaSessionProvider>
+        <WorkspaceTabs />
+      </RevaSessionProvider>,
+    );
+    await act(async () => {});
+    const tab = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === label)!;
+    expect(api.getStreakStatus).toHaveBeenCalledTimes(1);
+    await act(async () => tab("Focus & Games").click());
+    expect(api.getStreakStatus).toHaveBeenCalledTimes(2);
+    expect(document.querySelector("[data-testid=streak-widget]")).not.toBeNull();
+    await act(async () => tab("Chat").click());
+    expect(api.getStreakStatus).toHaveBeenCalledTimes(2);
   });
 });

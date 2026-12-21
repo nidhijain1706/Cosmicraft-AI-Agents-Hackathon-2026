@@ -27,6 +27,8 @@ import {
   type MemoryResponse,
   type MemoryUpsertRequest,
   type ProactiveResponse,
+  type RestDayRequest,
+  type RestDayResponse,
   type SimonResultRequest,
   type SimonResultResponse,
   type StoreBuyResponse,
@@ -37,6 +39,7 @@ import {
   type StoreStateResponse,
   type StoreUnequipRequest,
   type StoreUnequipResponse,
+  type StreakStatusResponse,
   type ReactionPayload,
   type StudioGenerateRequest,
   type StudioGenerateResponse,
@@ -327,3 +330,27 @@ export const unequipStoreSlot = (request: StoreUnequipRequest, signal?: AbortSig
 /** Ask REVA for a reaction (e.g. a nudge for an item that costs too much). Changes nothing. */
 export const reactToStoreItem = (request: StoreReactRequest, signal?: AbortSignal) =>
   apiFetch<ReactionPayload>("/v1/store/react", { method: "POST", body: request, signal });
+
+// ---------------------------------------------------------------------------
+// Daily 60m goal and streaks (docs/API_CONTRACTS.md §8)
+// ---------------------------------------------------------------------------
+
+/** The student's local day, sent so a late-night sprint counts for that day (§8.2). */
+export interface LocalDay {
+  local_date: string;
+  timezone_offset_min: number;
+}
+
+export const getStreakStatus = (
+  sessionId = DEFAULT_SESSION_ID,
+  day?: LocalDay,
+  signal?: AbortSignal,
+) =>
+  apiFetch<StreakStatusResponse>("/v1/streaks", {
+    query: { session_id: sessionId, local_date: day?.local_date, timezone_offset_min: day?.timezone_offset_min },
+    signal,
+  });
+
+/** Protect today as the Weekly Rest Day. Rejects with `ApiError` 409 if one was used in the last 7 days. */
+export const activateRestDay = (request: RestDayRequest, signal?: AbortSignal) =>
+  apiFetch<RestDayResponse>("/v1/streaks/rest-day", { method: "POST", body: request, signal });

@@ -32,6 +32,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...actual,
     // The provider loads the Store wallet on mount.
     getStoreCatalog: vi.fn(() => Promise.resolve({ items: [], categories: [], slots: [] })),
+    // The provider also loads the daily streak on mount.
+    getStreakStatus: vi.fn(() => import("@/test/streaks").then(({ streakStatus }) => streakStatus())),
     getStoreState: vi.fn(() =>
       Promise.resolve({ session_id: "student_default", coins: 0, owned_items: [], equipped_items: {} }),
     ),
@@ -151,7 +153,13 @@ describe("Focus Mode timer", () => {
     await advance(10_000);
     expect(clock()).toBe("00:00");
     expect(completeFocus).toHaveBeenCalledTimes(1);
-    expect(completeFocus).toHaveBeenCalledWith({ session_id: "student_default", focus_id: "foc_1", completed: true });
+    expect(completeFocus).toHaveBeenCalledWith({
+      session_id: "student_default",
+      focus_id: "foc_1",
+      completed: true,
+      local_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      timezone_offset_min: expect.any(Number),
+    });
     // The celebration plays (its first keyframe is `excited`).
     expect(expression()).toBe("excited");
     expect(focusStatus()).toBe("Sprint complete! That's 3 focus sprints so far.");
@@ -248,7 +256,13 @@ describe("Focus Mode timer", () => {
     expect(completeFocus).not.toHaveBeenCalled();
 
     await act(async () => resolveStart(focusStarted(15, "foc_late")));
-    expect(completeFocus).toHaveBeenCalledWith({ session_id: "student_default", focus_id: "foc_late", completed: true });
+    expect(completeFocus).toHaveBeenCalledWith({
+      session_id: "student_default",
+      focus_id: "foc_late",
+      completed: true,
+      local_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      timezone_offset_min: expect.any(Number),
+    });
     expect(focusStatus()).toBe("Sprint complete! That's 1 focus sprint so far.");
   });
 

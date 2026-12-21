@@ -5,7 +5,7 @@ import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react"
 import { ChatPanel } from "@/components/ChatPanel";
 import { FocusAndGamesPanel } from "@/components/FocusAndGamesPanel";
 import { MemoryDashboard } from "@/components/MemoryDashboard";
-import { useRevaStore } from "@/components/RevaSession";
+import { useRevaStore, useRevaStreaks } from "@/components/RevaSession";
 import { StorePanel } from "@/components/StorePanel";
 import { StudioPanel } from "@/components/StudioPanel";
 import { WorkspaceNavContext } from "@/components/layout/workspaceNav";
@@ -59,8 +59,9 @@ export function WorkspaceTabs() {
   // Mirrors `activeTab` for event handlers, so `selectTab` stays stable.
   const activeTabRef = useRef<WorkspaceTabId>("chat");
   const { clearPreview, refreshStoreState } = useRevaStore();
+  const { refreshStreaks } = useRevaStreaks();
 
-  /** Every tab change goes through here, so the Store can react to it. */
+  /** Every tab change goes through here, so the Store and streak can react to it. */
   const selectTab = useCallback(
     (id: WorkspaceTabId) => {
       const current = activeTabRef.current;
@@ -68,9 +69,11 @@ export function WorkspaceTabs() {
       activeTabRef.current = id;
       if (current === "store") clearPreview();
       if (id === "store") void refreshStoreState();
+      // A new day may have started since the streak last loaded.
+      if (id === "focus") void refreshStreaks();
       setActiveTab(id);
     },
-    [clearPreview, refreshStoreState],
+    [clearPreview, refreshStoreState, refreshStreaks],
   );
 
   const tabId = (id: WorkspaceTabId) => `${baseId}-tab-${id}`;
