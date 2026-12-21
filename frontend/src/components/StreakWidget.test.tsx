@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { RobotPane } from "@/components/layout/RobotPane";
+import { SessionReva } from "@/test/SessionReva";
 import { RevaSessionProvider } from "@/components/RevaSession";
 import { dailyNudge, milestoneLabel, nextMilestoneLabel, StreakPill, StreakWidget } from "@/components/StreakWidget";
 import * as api from "@/lib/api";
@@ -41,7 +41,7 @@ async function renderWidget(status: StreakStatusResponse | Error = streakStatus(
   else vi.mocked(api.getStreakStatus).mockResolvedValue(status);
   render(
     <RevaSessionProvider>
-      <RobotPane />
+      <SessionReva />
       <StreakPill />
       <StreakWidget />
     </RevaSessionProvider>,

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { celebrationHeadline, coinsLine, storeGoalNudge } from "@/components/FocusReward";
 import { FocusTimer } from "@/components/FocusTimer";
-import { RobotPane } from "@/components/layout/RobotPane";
+import { SessionReva } from "@/test/SessionReva";
 import { RevaSessionProvider } from "@/components/RevaSession";
 import { StreakPill } from "@/components/StreakWidget";
 import * as api from "@/lib/api";
@@ -86,7 +86,7 @@ async function renderTimer({ owned = ["face_focus_glasses"], coins = 0 } = {}) {
   vi.mocked(api.getStreakStatus).mockResolvedValue(streakStatus({ today_minutes: 0, coins }));
   render(
     <RevaSessionProvider>
-      <RobotPane />
+      <SessionReva />
       <StreakPill />
       <FocusTimer />
     </RevaSessionProvider>,
