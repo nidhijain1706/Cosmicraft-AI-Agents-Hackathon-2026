@@ -176,7 +176,7 @@ export function Landing() {
           <p>25 minutes on one topic, a check-in, then five minutes of Simon Says. 60 minutes a day keeps the streak.</p>
         </Scene>
         <Scene id="wardrobe" title="Dress REVA up" className="max-md:pt-16" actions={<Actions />}>
-          <p>Every finished sprint pays coins. Spend them on a Scholar Beanie for 90, or save for the Galaxy Suit at 600.</p>
+          <p>Every finished sprint pays coins. Spend them on a Cozy Beanie for 90, or save for the Galaxy Suit at 600.</p>
         </Scene>
         <div className="flex flex-col items-center gap-5 px-5 pb-16 md:hidden">
           <MeetRevaButton className="w-full" />

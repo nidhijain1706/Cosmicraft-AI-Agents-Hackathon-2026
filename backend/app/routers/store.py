@@ -25,6 +25,8 @@ from app.schemas.store import (
     StoreCatalogResponse,
     StoreEquipRequest,
     StoreEquipResponse,
+    StorePaintRequest,
+    StorePaintResponse,
     StoreReactRequest,
     StoreStateResponse,
     StoreUnequipRequest,
@@ -129,6 +131,15 @@ def unequip_store_slot(
 ) -> StoreUnequipResponse:
     """Remove the equipped item from a slot while keeping it in owned_items."""
     return repo.unequip_slot(session_id=payload.session_id, slot=payload.slot)
+
+
+@router.post("/paint", response_model=StorePaintResponse)
+def paint_reva(payload: StorePaintRequest, repo: StoreRepoDep) -> StorePaintResponse:
+    """Paint REVA any colour with the owned Paint Studio, and wear it."""
+    try:
+        return repo.paint(session_id=payload.session_id, color_hex=payload.color_hex)
+    except StoreItemNotOwnedError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 
 
 @router.post("/react", response_model=ReactionPayload)

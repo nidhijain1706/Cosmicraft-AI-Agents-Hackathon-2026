@@ -68,7 +68,7 @@ export function TodayPage({
 }) {
   const { messages } = useRevaSession();
   const { streak } = useRevaStreaks();
-  const { catalog, ownedItems, coins, status: storeStatus, displayedWearables } = useRevaStore();
+  const { catalog, ownedItems, coins, status: storeStatus, wornWearables } = useRevaStore();
   const reducedMotion = usePrefersReducedMotion();
 
   const minutes = streak?.today_minutes ?? 0;
@@ -154,7 +154,7 @@ export function TodayPage({
           <RevaAvatar
             eyes={done ? "excited" : "happy"}
             paint="#ffc83d"
-            wearables={displayedWearables}
+            wearables={wornWearables}
             hop={hop}
             shadow={false}
             testId="today-reva"

@@ -2,8 +2,8 @@
 
 /**
  * Tests only: the session's REVA on its own (pose, speaking and what it
- * wears or tries on), so a test can watch the robot without mounting a whole
- * page. Its `<svg>` is `data-testid="reva-robot"`, inside `robot-stage`.
+ * wears), standing in for every REVA outside the Wardrobe: like them, it wears
+ * only what is bought, never a preview. Its `<svg>` is `data-testid="reva-robot"`, inside `robot-stage`.
  */
 
 import { useRevaRobot, useRevaStore } from "@/components/RevaSession";
@@ -11,7 +11,7 @@ import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
 
 export function SessionReva() {
   const { pose, speaking } = useRevaRobot();
-  const { displayedWearables } = useRevaStore();
+  const { wornWearables } = useRevaStore();
   return (
     <span data-testid="robot-stage">
       <RevaAvatar
@@ -20,7 +20,7 @@ export function SessionReva() {
         color={pose.color}
         transitionMs={pose.transitionMs}
         speaking={speaking}
-        wearables={displayedWearables}
+        wearables={wornWearables}
         framing="bust"
         shadow={false}
       />

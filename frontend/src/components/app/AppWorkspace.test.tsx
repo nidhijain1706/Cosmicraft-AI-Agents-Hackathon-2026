@@ -352,6 +352,10 @@ describe("Today", () => {
     expect(document.querySelector("[data-testid=wardrobe-reva]")!.getAttribute("data-wearing")).toBe(
       "face:focus_glasses",
     );
+    // Only the Wardrobe's REVA tries things on: the others wear what is bought.
+    for (const id of ["today-reva", "games-reva"]) {
+      expect(document.querySelector(`[data-testid=${id}]`)!.getAttribute("data-wearing")).toBeNull();
+    }
   });
 });
 

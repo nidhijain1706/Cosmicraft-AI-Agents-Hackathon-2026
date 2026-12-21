@@ -9,7 +9,7 @@
 
 import { useEffect, useState } from "react";
 
-import { RevaRobot, wearingSummary, type RevaRobotProps } from "@/components/RevaRobot";
+import { RevaRobot, paintOf, wearingSummary, type RevaRobotProps } from "@/components/RevaRobot";
 
 type RobotWearables = NonNullable<RevaRobotProps["wearables"]>;
 import { snapshotKey, snapshotReva } from "@/components/reva3d/revaSnapshot";
@@ -71,6 +71,7 @@ export function RevaThumbnail({
       role="img"
       data-testid={testId}
       data-wearing={wearingSummary(wearables)}
+      data-paint={paintOf(wearables)}
       className={`${className ?? ""} object-contain ${src ? "" : "invisible"}`}
     />
   );

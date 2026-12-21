@@ -39,7 +39,10 @@ afterEach(() => {
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const card = (itemId: string) => byTestId(`store-item-${itemId}`)!;
 const click = (el: Element | null) => act(async () => (el as HTMLElement).click());
+/** The REVA outside the Wardrobe (the sidebar): only what is bought and worn. */
 const robot = () => document.querySelector("[data-testid=reva-robot]") as SVGSVGElement;
+/** The Wardrobe's big REVA: worn items plus whatever is being tried on. */
+const wardrobeReva = () => document.querySelector("[data-testid=wardrobe-reva]") as SVGSVGElement;
 const visibleCards = () =>
   [...document.querySelectorAll<HTMLElement>("[data-testid^=store-item-]")].map((el) =>
     el.dataset.testid!.replace("store-item-", ""),
@@ -157,8 +160,11 @@ describe("StorePanel", () => {
     await click(byTestId("store-preview-face_focus_glasses"));
     await click(byTestId("store-preview-world_aura_observatory"));
 
-    expect(byTestId("store-preview-banner")!.textContent).toContain("Previewing, not bought yet");
-    expect(robot().dataset.wearing).toBe("world:aura_observatory face:focus_glasses head:star_helmet");
+    expect(wardrobeReva().dataset.wearing).toBe("world:aura_observatory face:focus_glasses head:star_helmet");
+    // A preview is only on the Wardrobe's REVA, never on the others.
+    expect(robot().dataset.wearing).toBeUndefined();
+    // The stage is just REVA: what's tried on is named in the banner, not under the robot.
+    expect(wardrobeReva().parentElement!.textContent).toBe("");
     expect(byTestId("store-preview-helm_star")!.getAttribute("aria-pressed")).toBe("true");
     const banner = byTestId("store-preview-banner")!;
     expect(banner.textContent).toContain("Star Helmet, Cyber Focus Glasses and Aura Observatory");
@@ -168,7 +174,7 @@ describe("StorePanel", () => {
 
     await click(byTestId("store-preview-cancel"));
     expect(byTestId("store-preview-banner")).toBeNull();
-    expect(byTestId("store-preview-banner")).toBeNull();
+    expect(wardrobeReva().dataset.wearing).toBeUndefined();
     expect(robot().dataset.wearing).toBeUndefined();
     expect(api.buyStoreItem).not.toHaveBeenCalled();
     expect(byTestId("store-coins")!.textContent).toContain("0 coins");
@@ -287,9 +293,10 @@ describe("StorePanel", () => {
     // What was bought is still celebrated.
     expect(byTestId("store-reaction")!.textContent).toContain("Ooh, I love it! Thank you!");
     expect(card("face_focus_glasses").dataset.state).toBe("worn");
-    // The one not bought is still being previewed.
+    // The one not bought is still being previewed, on the Wardrobe's REVA only.
     expect(byTestId("store-preview-banner")).not.toBeNull();
-    expect(robot().dataset.wearing).toBe("color:nebula_violet face:focus_glasses");
+    expect(wardrobeReva().dataset.wearing).toBe("color:nebula_violet face:focus_glasses");
+    expect(robot().dataset.wearing).toBe("face:focus_glasses");
   });
 
   it("reports the real shortfall when a later combo item runs out of coins", async () => {

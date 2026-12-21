@@ -16,6 +16,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 import { drawFace, resolvePreset } from "@/three/revaFace";
+import { buildBackWear, buildBodyWear, buildHandWear, buildHeadWear, buildWorldWear } from "@/three/revaWearables";
 import type { EyePreset, WearableSlot } from "@/types/reva";
 
 export const REVA_INK = "#121a33";
@@ -246,12 +247,15 @@ export function createReva(): RevaRig {
     world: new THREE.Group(),
     back: new THREE.Group(),
     body: new THREE.Group(),
+    hand: new THREE.Group(),
     color: new THREE.Group(),
     face: new THREE.Group(),
     head: new THREE.Group(),
   };
   root.add(mounts.world);
   bodyGroup.add(mounts.back, mounts.body);
+  // Held things go in REVA's left hand (viewer's right): the other arm waves.
+  arms[1].add(mounts.hand);
   head.add(mounts.head);
 
   // State.
@@ -312,6 +316,8 @@ export function createReva(): RevaRig {
     if (body) mounts.body.add(buildBodyWear(body));
     const back = wearables?.back;
     if (back) mounts.back.add(buildBackWear(back));
+    const hand = wearables?.hand;
+    if (hand) mounts.hand.add(buildHandWear(hand));
     const world = wearables?.world;
     if (world) mounts.world.add(buildWorldWear(world));
   }
@@ -454,136 +460,4 @@ export function createReva(): RevaRig {
       disposables.forEach((d) => d.dispose());
     },
   };
-}
-
-// ---------------------------------------------------------------------------
-// Wearables
-// ---------------------------------------------------------------------------
-
-function buildHeadWear(item: WearableArt): THREE.Object3D {
-  const group = new THREE.Group();
-  if (item.asset_key === "scholar_beanie") {
-    // A knit dome over the top of the head, under the headphone band.
-    const knit = toon(safeHex(item.color_hex, "#ff5b3a"));
-    const dome = outlined(
-      new THREE.SphereGeometry(1.0, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2),
-      knit,
-      0.03,
-    );
-    dome.scale.set(1.04, 0.55, 0.82);
-    dome.position.y = 1.32;
-    const brim = outlined(new THREE.CylinderGeometry(1.06, 1.08, 0.22, 40), toon("#ec4e2f"), 0.03);
-    brim.scale.set(1, 1, 0.8);
-    brim.position.y = 1.36;
-    const pom = outlined(new THREE.SphereGeometry(0.16, 16, 12), knit, 0.02);
-    pom.position.y = 1.92;
-    group.add(dome, brim, pom);
-  } else if (item.asset_key === "star_helmet") {
-    const star = outlined(new THREE.OctahedronGeometry(0.3), toon(safeHex(item.color_hex, "#ffc83d")), 0.025);
-    star.scale.set(1, 1.15, 0.6);
-    star.position.y = 2.2;
-    star.userData.spin = true;
-    const ring = outlined(new THREE.TorusGeometry(0.9, 0.06, 10, 48), toon("#ffc83d"), 0.02);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 1.62;
-    group.add(star, ring);
-  }
-  return group;
-}
-
-function buildBodyWear(item: WearableArt): THREE.Object3D {
-  const group = new THREE.Group();
-  const isSuit = item.asset_key === "galaxy_suit";
-  const color = safeHex(item.color_hex, isSuit ? "#2b2f78" : "#1b2440");
-  // A shell slightly larger than the torso, open at the badge.
-  const coat = outlined(
-    new THREE.SphereGeometry(0.8, 40, 28, Math.PI * 0.62, Math.PI * 1.76),
-    toon(color),
-    0.03,
-  );
-  coat.scale.set(1.02, 0.84, 0.8);
-  coat.position.y = 0.95;
-  group.add(coat);
-  if (isSuit) {
-    const starMat = new THREE.MeshBasicMaterial({ color: "#ffe04a" });
-    const starGeo = new THREE.SphereGeometry(0.035, 8, 6);
-    const spots: Array<[number, number]> = [
-      [-0.5, 0.3],
-      [-0.3, -0.2],
-      [0.45, 0.1],
-      [0.55, -0.25],
-      [-0.6, -0.05],
-      [0.35, 0.4],
-    ];
-    for (const [x, yy] of spots) {
-      const s = new THREE.Mesh(starGeo, starMat);
-      const z = Math.sqrt(Math.max(0, 1 - x * x - yy * yy)) * 0.62;
-      s.position.set(x, 0.95 + yy * 0.65, z);
-      group.add(s);
-    }
-  } else {
-    // Jacket lapels in Sunflower.
-    const lapelMat = toon("#ffc83d");
-    for (const side of [-1, 1]) {
-      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.04), lapelMat);
-      lapel.position.set(0.3 * side, 1.02, 0.6);
-      lapel.rotation.z = 0.3 * side;
-      group.add(lapel);
-    }
-  }
-  return group;
-}
-
-function buildBackWear(item: WearableArt): THREE.Object3D {
-  const group = new THREE.Group();
-  if (item.asset_key === "study_jetpack") {
-    const tankMat = toon(safeHex(item.color_hex, "#ff5b3a"));
-    const flame = toon("#ffc83d");
-    for (const side of [-1, 1]) {
-      const tank = outlined(new THREE.CapsuleGeometry(0.17, 0.5, 6, 16), tankMat, 0.025);
-      tank.position.set(0.46 * side, 1.05, -0.5);
-      const nozzle = outlined(new THREE.ConeGeometry(0.13, 0.22, 16), flame, 0.02);
-      nozzle.rotation.x = Math.PI;
-      nozzle.position.set(0.46 * side, 0.62, -0.5);
-      group.add(tank, nozzle);
-    }
-  }
-  return group;
-}
-
-function buildWorldWear(item: WearableArt): THREE.Object3D {
-  const group = new THREE.Group();
-  if (item.asset_key === "desk_plant") {
-    const pot = outlined(new THREE.CylinderGeometry(0.28, 0.22, 0.4, 24), toon("#ff5b3a"), 0.025);
-    pot.position.set(1.65, 0.2, 0.2);
-    group.add(pot);
-    const leafMat = toon(safeHex(item.color_hex, "#2fcb8a"));
-    const leaves: Array<[number, number, number]> = [
-      [0, 0.68, 0],
-      [-0.14, 0.58, -0.5],
-      [0.14, 0.58, 0.5],
-    ];
-    for (const [x, y, rz] of leaves) {
-      const leaf = outlined(new THREE.ConeGeometry(0.13, 0.55, 12), leafMat, 0.02);
-      leaf.position.set(1.65 + x, y, 0.2);
-      leaf.rotation.z = rz;
-      group.add(leaf);
-    }
-  } else if (item.asset_key === "aura_observatory") {
-    const ring = outlined(new THREE.TorusGeometry(1.9, 0.05, 10, 80), toon("#ffc83d"), 0.02);
-    ring.position.set(0, 1.7, -0.9);
-    group.add(ring);
-    const orbit = new THREE.Group();
-    orbit.position.y = 1.7;
-    orbit.userData.spin = true;
-    const starMat = toon("#ffe04a");
-    for (let i = 0; i < 5; i += 1) {
-      const a = (i / 5) * Math.PI * 2;
-      const star = outlined(new THREE.OctahedronGeometry(0.12), starMat, 0.015);
-      star.position.set(Math.cos(a) * 1.9, Math.sin(a * 2) * 0.25, Math.sin(a) * 1.9);
-      orbit.add(star);
-    }
-    group.add(orbit);
-  }
-  return group;
 }

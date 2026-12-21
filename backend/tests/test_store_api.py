@@ -64,7 +64,87 @@ def test_store_catalog_and_initial_state(api_client: TestClient) -> None:
         "coins": 0,
         "owned_items": [],
         "equipped_items": {slot.value: None for slot in WearableSlot},
+        "custom_color_hex": None,
     }
+
+
+def test_store_catalog_has_themes_with_items_and_a_paint_studio(api_client: TestClient) -> None:
+    """Every theme has items, every item's theme exists, and one colour item is customizable."""
+    catalog = api_client.get("/v1/store/catalog").json()
+    theme_ids = [theme["id"] for theme in catalog["themes"]]
+    assert {"cricket", "football", "basketball", "space", "scholar"} <= set(theme_ids)
+    assert len(theme_ids) == len(set(theme_ids))
+    for theme in catalog["themes"]:
+        assert theme["name"] and theme["description"]
+        assert len(theme["accent_hex"]) == 7
+        pieces = [item for item in catalog["items"] if item["theme"] == theme["id"]]
+        # A theme dresses more than one slot.
+        assert len({item["slot"] for item in pieces}) >= 3, theme["id"]
+    assert all(item["theme"] in (None, *theme_ids) for item in catalog["items"])
+    custom = [item for item in catalog["items"] if item["customizable"]]
+    assert [(item["id"], item["slot"]) for item in custom] == [("color_custom", "color")]
+    # Plenty to choose from in every category.
+    for category in ("helmets", "outfits", "accessories", "colors", "world"):
+        assert sum(item["category"] == category for item in catalog["items"]) >= 8, category
+    # Items students may already own keep their IDs and prices.
+    prices = {item["id"]: item["price"] for item in catalog["items"]}
+    assert prices["helm_star"] == 120
+    assert prices["face_focus_glasses"] == 40
+    assert prices["world_aura_observatory"] == 600
+
+
+def test_paint_studio_paints_any_colour_once_owned(
+    api_client: TestClient,
+    temp_db_path: Path,
+) -> None:
+    """Painting needs the Paint Studio; then any hex is saved, worn and returned in state."""
+    sid = "painter"
+    locked = api_client.post("/v1/store/paint", json={"session_id": sid, "color_hex": "#123456"})
+    assert locked.status_code == 403
+    bad = api_client.post("/v1/store/paint", json={"session_id": sid, "color_hex": "red"})
+    assert bad.status_code == 422
+
+    _give_coins(temp_db_path, sid, 200)
+    bought = api_client.post("/v1/store/buy", json={"session_id": sid, "item_id": "color_coral"})
+    assert bought.status_code == 200
+    studio = api_client.post("/v1/store/buy", json={"session_id": sid, "item_id": "color_custom"})
+    assert studio.status_code == 200
+    assert studio.json()["custom_color_hex"] is None
+
+    painted = api_client.post("/v1/store/paint", json={"session_id": sid, "color_hex": "#ff00aa"})
+    assert painted.status_code == 200
+    body = painted.json()
+    assert body["custom_color_hex"] == "#FF00AA"
+    assert body["equipped_items"]["color"] == "color_custom"
+    assert body["coins"] == 200 - 50 - 120  # painting is free once the studio is owned
+    assert body["replaced_item_id"] is None
+
+    # Wear a preset colour, then paint again: the studio replaces it.
+    api_client.post("/v1/store/equip", json={"session_id": sid, "item_id": "color_coral"})
+    again = api_client.post("/v1/store/paint", json={"session_id": sid, "color_hex": "#00FF00"})
+    assert again.json()["replaced_item_id"] == "color_coral"
+
+    state = api_client.get("/v1/store/state", params={"session_id": sid}).json()
+    assert state["custom_color_hex"] == "#00FF00"
+    assert state["equipped_items"]["color"] == "color_custom"
+    # Another student's colour is separate.
+    other = api_client.get("/v1/store/state", params={"session_id": "someone_else"}).json()
+    assert other["custom_color_hex"] is None
+
+
+def test_hand_slot_items_equip_independently(api_client: TestClient, temp_db_path: Path) -> None:
+    """Held items use the new hand slot alongside a head item."""
+    sid = "batter"
+    _give_coins(temp_db_path, sid, 300)
+    for item_id in ("helm_cricket", "hand_cricket_bat"):
+        assert (
+            api_client.post("/v1/store/buy", json={"session_id": sid, "item_id": item_id})
+        ).status_code == 200
+    equipped = api_client.get("/v1/store/state", params={"session_id": sid}).json()[
+        "equipped_items"
+    ]
+    assert equipped["head"] == "helm_cricket"
+    assert equipped["hand"] == "hand_cricket_bat"
 
 
 def test_store_buy_equip_unequip_slot_swap_and_no_double_charge(
@@ -75,11 +155,11 @@ def test_store_buy_equip_unequip_slot_swap_and_no_double_charge(
     sid = "aarav_store"
     _give_coins(temp_db_path, sid, 80)
 
-    # Insufficient coins for Star Helmet (120) -> 400 with coins_needed=40.
+    # Insufficient coins for Star Halo (120) -> 400 with coins_needed=40.
     too_poor = api_client.post("/v1/store/buy", json={"session_id": sid, "item_id": "helm_star"})
     assert too_poor.status_code == 400
     assert too_poor.json() == {
-        "detail": "Need 40 more coins to unlock Star Helmet.",
+        "detail": "Need 40 more coins to unlock Star Halo.",
         "coins_needed": 40,
         "coins": 80,
         "price": 120,
@@ -101,7 +181,7 @@ def test_store_buy_equip_unequip_slot_swap_and_no_double_charge(
     unowned = api_client.post("/v1/store/equip", json={"session_id": sid, "item_id": "helm_star"})
     assert unowned.status_code == 403
 
-    # Earn 130 more coins (total 210); buy Scholar Beanie (90) then Star Helmet (120).
+    # Earn 130 more coins (total 210); buy Scholar Beanie (90) then Star Halo (120).
     _give_coins(temp_db_path, sid, 130)
     buy_beanie = api_client.post(
         "/v1/store/buy", json={"session_id": sid, "item_id": "helm_scholar_beanie"}
@@ -111,7 +191,7 @@ def test_store_buy_equip_unequip_slot_swap_and_no_double_charge(
     assert buy_beanie.json()["equipped_items"]["head"] == "helm_scholar_beanie"
     assert buy_beanie.json()["replaced_item_id"] is None
 
-    # Buying Star Helmet replaces Scholar Beanie in the head slot.
+    # Buying Star Halo replaces Scholar Beanie in the head slot.
     buy_star = api_client.post("/v1/store/buy", json={"session_id": sid, "item_id": "helm_star"})
     assert buy_star.status_code == 200
     star_body = buy_star.json()

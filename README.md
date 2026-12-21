@@ -145,9 +145,9 @@ unreachable, REVA answers with a canned line instead of failing.
 | :--- | :--- | :--- | :--- |
 | 0:00 | **1. Focus sprint → coins → daily bar** | **Focus** → point at the streak card (**2-day streak**, **59 of 60 minutes today**, **Next milestone: 3 days (1 to go)**). Pick **15s Quick demo** → **Start**. | Every completed sprint pays coins and adds minutes to today's goal. Minutes add up across the student's local day, and only real study time counts. |
 | 0:20 | **2. Goal → milestone celebration** | Wait for the sprint to finish. | The bar reaches **60 of 60 minutes today**, the streak becomes **Day 3**, and the one-time Day 3 milestone pays **+50 bonus coins** with confetti while REVA celebrates. Milestones never pay twice. |
-| 0:40 | **3. Try on a combo** | **Store** tab → **Preview** on **Star Helmet** and **Cyber Focus Glasses**. | REVA wears both at once, and the stage says **Previewing, not bought yet**. The banner totals the combo price. Nothing is spent. |
+| 0:40 | **3. Try on a combo** | **Store** tab → **Preview** on **Star Halo** and **Study Glasses**. | The Wardrobe's REVA wears both at once (the other REVAs keep wearing only what is bought), and the banner says **Previewing, not bought yet**. The banner totals the combo price. Nothing is spent. |
 | 0:55 | **4. Preview reverts** | **Cancel preview**. Preview the combo again, open **Chat**, then come back to **Store**. | Cancelling, or leaving the Store, takes the preview off. Only purchases are saved. |
-| 1:10 | **5. Buy with confirmation** | **Buy** on **Star Helmet** → confirm **Buy Star Helmet for 120 coins?** → **Buy**. | Coins drop by 120, REVA wears the helmet and thanks the student with a celebration animation that passed the Tester. |
+| 1:10 | **5. Buy with confirmation** | **Buy** on **Star Halo** → confirm **Buy Star Halo for 120 coins?** → **Buy**. | Coins drop by 120, REVA wears the halo and thanks the student with a celebration animation that passed the Tester. |
 | 1:30 | **6. It's really saved** | Reload the browser tab. | The helmet, coins and streak come back from SQLite. |
 | 1:40 | **7. Remove and free Wear** | **Remove** on the helmet, then **Wear**. | Owned items stay owned: putting the helmet back on costs nothing. Cards REVA can't afford yet say how many coins and study minutes are left. |
 

@@ -8,7 +8,9 @@ from uuid import uuid4
 
 from app.db import db_session, get_db_path, init_db
 from app.economy_config import (
+    PAINT_STUDIO_ITEM_ID,
     STORE_CATALOG,
+    STORE_THEMES,
     CatalogItemDef,
     StoreCategory,
     WearableSlot,
@@ -20,7 +22,9 @@ from app.schemas.store import (
     StoreCatalogResponse,
     StoreEquipResponse,
     StoreItem,
+    StorePaintResponse,
     StoreStateResponse,
+    StoreTheme,
     StoreUnequipResponse,
 )
 
@@ -143,6 +147,14 @@ def _read_store_snapshot_on_conn(
     return (coins, owned_items, equipped)
 
 
+def _read_custom_color_on_conn(conn: sqlite3.Connection, session_id: str) -> str | None:
+    row = conn.execute(
+        "SELECT color_hex FROM custom_paint WHERE session_id = ?",
+        (session_id,),
+    ).fetchone()
+    return str(row["color_hex"]) if row is not None else None
+
+
 def _require_catalog_item(item_id: str) -> CatalogItemDef:
     item = get_catalog_item(item_id)
     if item is None:
@@ -169,17 +181,20 @@ class StoreRepository:
             items=[StoreItem.from_def(item) for item in STORE_CATALOG],
             categories=list(StoreCategory),
             slots=list(WearableSlot),
+            themes=[StoreTheme.from_def(theme) for theme in STORE_THEMES],
         )
 
     def get_state(self, session_id: str) -> StoreStateResponse:
         """Return current coin balance, owned item IDs, and equipped slot map."""
         with db_session(self._db_path) as conn:
             coins, owned_items, equipped = _read_store_snapshot_on_conn(conn, session_id)
+            custom = _read_custom_color_on_conn(conn, session_id)
         return StoreStateResponse(
             session_id=session_id,
             coins=coins,
             owned_items=owned_items,
             equipped_items=equipped,
+            custom_color_hex=custom,
         )
 
     def buy_item(self, *, session_id: str, item_id: str) -> StoreBuyResponse:
@@ -252,12 +267,14 @@ class StoreRepository:
                 now=now,
             )
             new_coins, owned_items, equipped = _read_store_snapshot_on_conn(conn, session_id)
+            custom = _read_custom_color_on_conn(conn, session_id)
 
         return StoreBuyResponse(
             session_id=session_id,
             coins=new_coins,
             owned_items=owned_items,
             equipped_items=equipped,
+            custom_color_hex=custom,
             purchased_item=StoreItem.from_def(item),
             replaced_item_id=replaced_item_id,
             reaction=None,
@@ -285,12 +302,14 @@ class StoreRepository:
                 now=now,
             )
             coins, owned_items, equipped = _read_store_snapshot_on_conn(conn, session_id)
+            custom = _read_custom_color_on_conn(conn, session_id)
 
         return StoreEquipResponse(
             session_id=session_id,
             coins=coins,
             owned_items=owned_items,
             equipped_items=equipped,
+            custom_color_hex=custom,
             equipped_item_id=item.id,
             replaced_item_id=replaced_item_id,
             reaction=None,
@@ -310,14 +329,56 @@ class StoreRepository:
                 (session_id, slot.value),
             )
             coins, owned_items, equipped = _read_store_snapshot_on_conn(conn, session_id)
+            custom = _read_custom_color_on_conn(conn, session_id)
 
         return StoreUnequipResponse(
             session_id=session_id,
             coins=coins,
             owned_items=owned_items,
             equipped_items=equipped,
+            custom_color_hex=custom,
             slot=slot,
             unequipped_item_id=unequipped_item_id,
+        )
+
+    def paint(self, *, session_id: str, color_hex: str) -> StorePaintResponse:
+        """Save a Paint Studio colour and wear it. Needs the Paint Studio to be owned."""
+        item = _require_catalog_item(PAINT_STUDIO_ITEM_ID)
+        hex_value = color_hex.upper()
+        now = utc_now_iso()
+        with db_session(self._db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            owned = conn.execute(
+                "SELECT 1 FROM owned_items WHERE session_id = ? AND item_id = ?",
+                (session_id, item.id),
+            ).fetchone()
+            if owned is None:
+                raise StoreItemNotOwnedError(item.id, session_id)
+            conn.execute(
+                """
+                INSERT INTO custom_paint (session_id, color_hex, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    color_hex = excluded.color_hex,
+                    updated_at = excluded.updated_at
+                """,
+                (session_id, hex_value, now),
+            )
+            replaced_item_id = self._equip_slot_on_conn(
+                conn,
+                session_id=session_id,
+                slot=item.slot,
+                item_id=item.id,
+                now=now,
+            )
+            coins, owned_items, equipped = _read_store_snapshot_on_conn(conn, session_id)
+        return StorePaintResponse(
+            session_id=session_id,
+            coins=coins,
+            owned_items=owned_items,
+            equipped_items=equipped,
+            custom_color_hex=hex_value,
+            replaced_item_id=replaced_item_id,
         )
 
     @staticmethod

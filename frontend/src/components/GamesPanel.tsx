@@ -45,7 +45,7 @@ export function gameBubble(progress: SimonProgress, blocked: boolean): string {
 export function GamesPanel() {
   const { focusActive, setGameActive } = useActivityLock();
   const { pose, speaking } = useRevaRobot();
-  const { displayedWearables } = useRevaStore();
+  const { wornWearables } = useRevaStore();
   const [progress, setProgress] = useState<SimonProgress>(IDLE);
   const [moves, setMoves] = useState({ hop: 0, wave: 0, nod: 0 });
   const last = useRef<SimonProgress>(IDLE);
@@ -95,7 +95,7 @@ export function GamesPanel() {
             color={pose.color}
             transitionMs={pose.transitionMs}
             speaking={speaking}
-            wearables={displayedWearables}
+            wearables={wornWearables}
             hop={moves.hop}
             wave={moves.wave}
             nod={moves.nod}

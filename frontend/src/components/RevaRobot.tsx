@@ -284,6 +284,12 @@ export interface RevaRobotProps {
 }
 
 /** E.g. `"head:star_helmet face:star_visor"`, bottom layer first; `undefined` when bare. */
+/** The colour REVA is painted (`#RRGGBB`), if a colour item is worn. */
+export function paintOf(wearables: RobotWearables | undefined): string | undefined {
+  const hex = wearables?.color?.color_hex;
+  return typeof hex === "string" && /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex.toUpperCase() : undefined;
+}
+
 export function wearingSummary(wearables: RobotWearables | undefined): string | undefined {
   const worn = WEARABLE_SLOTS.filter((slot) => wearables?.[slot]).map(
     (slot) => `${slot}:${wearables?.[slot]?.asset_key}`,
@@ -415,6 +421,7 @@ export function RevaRobot({
       style={rootStyle}
       data-testid={testId}
       data-wearing={wearingSummary(wearables)}
+      data-paint={paintOf(wearables)}
       data-eyes={preset}
       data-tilt={tilt}
       data-color={accent}

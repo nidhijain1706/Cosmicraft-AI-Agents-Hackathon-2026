@@ -700,7 +700,7 @@ Records a *Simon Says* game outcome and upserts high score / last game memory fa
 - **`400 Bad Request`:** Returned when a valid request cannot be completed due to business rules (e.g., `POST /v1/store/buy` when wallet coins are insufficient):
   ```json
   {
-    "detail": "Need 40 more coins to unlock Star Helmet.",
+    "detail": "Need 40 more coins to unlock Star Halo.",
     "coins_needed": 40,
     "coins": 80,
     "price": 120
@@ -730,7 +730,7 @@ Records a *Simon Says* game outcome and upserts high score / last game memory fa
 
 ## 7. REVA Store, Wardrobe & Coin Economy
 
-All store state is scoped by `session_id` (`student_default` by default) and persisted in SQLite (`student_wallet`, `owned_items`, `equipped_items`, `coin_transactions`). Calling `DELETE /v1/memory?session_id=...` clears the session's wallet, owned/equipped items, coin ledger, and streak state atomically alongside memories and turns (while still returning `"deleted_count"` for memories).
+All store state is scoped by `session_id` (`student_default` by default) and persisted in SQLite (`student_wallet`, `owned_items`, `equipped_items`, `custom_paint`, `coin_transactions`). Calling `DELETE /v1/memory?session_id=...` clears the session's wallet, owned/equipped items, coin ledger, and streak state atomically alongside memories and turns (while still returning `"deleted_count"` for memories).
 
 ### 7.1 Shared Store Enums & Schemas
 
@@ -738,39 +738,116 @@ All store state is scoped by `session_id` (`student_default` by default) and per
 
 | Type | Allowed Values | Rules |
 | :--- | :--- | :--- |
-| **`WearableSlot`** (6) | `"head"`, `"face"`, `"back"`, `"body"`, `"color"`, `"world"` | Strictly **1 active item per slot**. Equipping (or buying) a new item in a slot automatically replaces any previously equipped item in that slot. |
-| **`StoreCategory`** (5) | `"helmets"`, `"outfits"`, `"accessories"`, `"colors"`, `"world"` | UI filter categories. `"accessories"` covers both `"face"` and `"back"` slots. |
+| **`WearableSlot`** (7) | `"head"`, `"face"`, `"back"`, `"body"`, `"hand"`, `"color"`, `"world"` | Strictly **1 active item per slot**. Equipping (or buying) a new item in a slot automatically replaces any previously equipped item in that slot. `"hand"` is something REVA holds (a bat, a wand, a mug). |
+| **`StoreCategory`** (5) | `"helmets"`, `"outfits"`, `"accessories"`, `"colors"`, `"world"` | UI filter categories (the Wardrobe labels `"helmets"` as "Headwear"). `"accessories"` covers the `"face"`, `"back"` and `"hand"` slots. |
 | **`StoreBadge`** (3) | `"starter"`, `"rare"`, `"legendary"` | Rarity/progression badge shown on Store cards. |
 
 #### `StoreItem`
 ```json
 {
   "id": "helm_star",
-  "name": "Star Helmet",
-  "description": "Sleek space visor helmet with a glowing cosmic crest.",
+  "name": "Star Halo",
+  "description": "A golden ring with a spinning star above REVA's head.",
   "category": "helmets",
   "slot": "head",
   "price": 120,
   "asset_key": "star_helmet",
   "color_hex": null,
-  "badge": "rare"
+  "badge": "rare",
+  "theme": "space",
+  "customizable": false
 }
 ```
-- `color_hex` (`string | null`): 6-digit hex color (e.g., `"#A78BFA"`) for `"color"` slot theme overrides; `null` for non-color items.
+- `color_hex` (`string | null`): 6-digit hex color (e.g., `"#A78BFA"`) for `"color"` slot theme overrides; `null` for non-color items and for the Paint Studio (its colour is the student's, see `custom_color_hex`).
+- `theme` (`string | null`): the id of the `StoreTheme` this item belongs to, or `null`.
+- `customizable` (`boolean`, default `false`): `true` only for the Paint Studio (`color_custom`), whose colour the student picks with `POST /v1/store/paint`.
 
-#### Starter Catalog & Pricing Alignment
-Catalog items are tuned directly to the 60-minute daily streak milestones so early items unlock quickly and rare items reward multi-week consistency:
+#### `StoreTheme`
+A themed set the Wardrobe can try on in one go. Its pieces are the items whose `theme` is its `id`.
+```json
+{
+  "id": "cricket",
+  "name": "Cricket",
+  "description": "Padded up and ready to bat.",
+  "accent_hex": "#1E3A8A"
+}
+```
 
-| Example Item ID | Name | Category | Slot | Price (Coins) | Milestone Target | Badge |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `face_star_visor` | Star Visor | `"accessories"` | `"face"` | `50` | 3-day milestone (`50` bonus) | `"starter"` |
-| `color_nebula_violet` | Nebula Violet Theme | `"colors"` | `"color"` | `60` | ~1–2 days + 3-day milestone | `"starter"` |
-| `helm_star` | Star Helmet | `"helmets"` | `"head"` | `120` | 7-day milestone (`120` bonus) | `"rare"` |
-| `back_study_jetpack` | Study Jetpack | `"accessories"` | `"back"` | `200` | 12-day milestone (`200` bonus) | `"rare"` |
-| `body_scholar_jacket` | Scholar Jacket | `"outfits"` | `"body"` | `240` | ~12–21 day progression | `"rare"` |
-| `world_desk_plant` | Cozy Desk Plant | `"world"` | `"world"` | `150` | Early world backdrop | `"starter"` |
-| `body_galaxy_suit` | Galaxy Suit | `"outfits"` | `"body"` | `600` | 30-day milestone (`600` bonus) | `"legendary"` |
-| `world_aura_observatory` | Aura Observatory | `"world"` | `"world"` | `600` | 30-day milestone (`600` bonus) | `"legendary"` |
+#### Catalog, Themes & Pricing Alignment
+Prices are tuned to the 60-minute daily streak milestones: starter items unlock within a few days (3-day milestone, `50` bonus), rare items around the 7- and 12-day milestones (`120` / `200`), and legendary items reward a 30-day streak (`600`). The original 11 items keep their ids, prices and `asset_key`s (so wardrobes already bought still load), with refreshed names.
+
+| Theme | Name | Description | Accent |
+| :--- | :--- | :--- | :--- |
+| `cricket` | Cricket | Padded up and ready to bat. | `#1E3A8A` |
+| `football` | Football | Boots laced, kit on, goal in sight. | `#16A34A` |
+| `basketball` | Basketball | Courtside cool with a jump shot. | `#EA580C` |
+| `space` | Space | Mission control, REVA is go for launch. | `#4338CA` |
+| `scholar` | Scholar | Top of the class, from glasses to gown. | `#B45309` |
+| `superhero` | Superhero | Saving the day, one problem at a time. | `#DC2626` |
+| `rockstar` | Rock Star | Shades on, mic up, encore please. | `#7C3AED` |
+| `chef` | Chef | Cooking up good grades. | `#F97316` |
+| `wizard` | Wizard | Study spells and a little magic. | `#6D28D9` |
+| `royal` | Royal | Crowned for an unbroken streak. | `#CA8A04` |
+
+| Item ID | Name | Category | Slot | Price | Theme | Badge |
+| :--- | :--- | :--- | :--- | ---: | :--- | :--- |
+| `face_focus_glasses` | Study Glasses | `"accessories"` | `"face"` | `40` | `scholar` | `"starter"` |
+| `face_star_visor` | Star Visor | `"accessories"` | `"face"` | `50` | `space` | `"starter"` |
+| `color_nebula_violet` | Nebula Violet | `"colors"` | `"color"` | `60` | — | `"starter"` |
+| `color_emerald_glow` | Emerald Glow | `"colors"` | `"color"` | `80` | — | `"starter"` |
+| `helm_scholar_beanie` | Cozy Beanie | `"helmets"` | `"head"` | `90` | — | `"starter"` |
+| `helm_star` | Star Halo | `"helmets"` | `"head"` | `120` | `space` | `"rare"` |
+| `world_desk_plant` | Cozy Desk Plant | `"world"` | `"world"` | `150` | — | `"starter"` |
+| `back_study_jetpack` | Rocket Jetpack | `"accessories"` | `"back"` | `200` | `space` | `"rare"` |
+| `body_scholar_jacket` | Varsity Jacket | `"outfits"` | `"body"` | `240` | `scholar` | `"rare"` |
+| `body_galaxy_suit` | Galaxy Suit | `"outfits"` | `"body"` | `600` | `space` | `"legendary"` |
+| `world_aura_observatory` | Star Orbit | `"world"` | `"world"` | `600` | `space` | `"legendary"` |
+| `color_custom` | Paint Studio (customizable) | `"colors"` | `"color"` | `120` | — | `"rare"` |
+| `color_coral` | Coral | `"colors"` | `"color"` | `50` | — | `"starter"` |
+| `color_sky` | Sky Blue | `"colors"` | `"color"` | `50` | — | `"starter"` |
+| `color_sunshine` | Sunshine | `"colors"` | `"color"` | `50` | — | `"starter"` |
+| `color_bubblegum` | Bubblegum | `"colors"` | `"color"` | `60` | — | `"starter"` |
+| `color_midnight` | Midnight | `"colors"` | `"color"` | `70` | — | `"starter"` |
+| `color_gold` | Gold | `"colors"` | `"color"` | `140` | — | `"rare"` |
+| `helm_cricket` | Cricket Helmet | `"helmets"` | `"head"` | `110` | `cricket` | `"starter"` |
+| `body_cricket_whites` | Cricket Whites | `"outfits"` | `"body"` | `150` | `cricket` | `"starter"` |
+| `hand_cricket_bat` | Cricket Bat | `"accessories"` | `"hand"` | `80` | `cricket` | `"starter"` |
+| `world_cricket_stumps` | Stumps & Bails | `"world"` | `"world"` | `100` | `cricket` | `"starter"` |
+| `helm_sweatband` | Sports Headband | `"helmets"` | `"head"` | `50` | `football` | `"starter"` |
+| `body_football_kit` | Football Kit | `"outfits"` | `"body"` | `140` | `football` | `"starter"` |
+| `hand_football` | Football | `"accessories"` | `"hand"` | `60` | `football` | `"starter"` |
+| `world_football_goal` | Mini Goal | `"world"` | `"world"` | `130` | `football` | `"starter"` |
+| `helm_courtside_cap` | Courtside Cap | `"helmets"` | `"head"` | `70` | `basketball` | `"starter"` |
+| `body_basketball_jersey` | Hoops Jersey | `"outfits"` | `"body"` | `140` | `basketball` | `"starter"` |
+| `hand_basketball` | Basketball | `"accessories"` | `"hand"` | `60` | `basketball` | `"starter"` |
+| `world_basketball_hoop` | Hoop | `"world"` | `"world"` | `130` | `basketball` | `"starter"` |
+| `helm_grad_cap` | Graduation Cap | `"helmets"` | `"head"` | `110` | `scholar` | `"starter"` |
+| `back_backpack` | School Backpack | `"accessories"` | `"back"` | `90` | `scholar` | `"starter"` |
+| `hand_book` | Favourite Book | `"accessories"` | `"hand"` | `50` | `scholar` | `"starter"` |
+| `world_book_tower` | Book Tower | `"world"` | `"world"` | `80` | `scholar` | `"starter"` |
+| `face_hero_mask` | Hero Mask | `"accessories"` | `"face"` | `60` | `superhero` | `"starter"` |
+| `back_hero_cape` | Hero Cape | `"accessories"` | `"back"` | `160` | `superhero` | `"rare"` |
+| `body_hero_suit` | Hero Suit | `"outfits"` | `"body"` | `220` | `superhero` | `"rare"` |
+| `face_cool_shades` | Cool Shades | `"accessories"` | `"face"` | `60` | `rockstar` | `"starter"` |
+| `back_guitar` | Electric Guitar | `"accessories"` | `"back"` | `180` | `rockstar` | `"rare"` |
+| `hand_microphone` | Microphone | `"accessories"` | `"hand"` | `70` | `rockstar` | `"starter"` |
+| `world_speaker` | Stage Speaker | `"world"` | `"world"` | `110` | `rockstar` | `"starter"` |
+| `helm_chef_hat` | Chef's Hat | `"helmets"` | `"head"` | `80` | `chef` | `"starter"` |
+| `body_chef_apron` | Chef's Apron | `"outfits"` | `"body"` | `100` | `chef` | `"starter"` |
+| `hand_whisk` | Whisk | `"accessories"` | `"hand"` | `40` | `chef` | `"starter"` |
+| `helm_wizard_hat` | Wizard Hat | `"helmets"` | `"head"` | `120` | `wizard` | `"rare"` |
+| `body_wizard_robe` | Wizard Robe | `"outfits"` | `"body"` | `200` | `wizard` | `"rare"` |
+| `hand_magic_wand` | Magic Wand | `"accessories"` | `"hand"` | `90` | `wizard` | `"starter"` |
+| `helm_crown` | Royal Crown | `"helmets"` | `"head"` | `300` | `royal` | `"legendary"` |
+| `back_royal_cape` | Royal Cape | `"accessories"` | `"back"` | `250` | `royal` | `"legendary"` |
+| `hand_scepter` | Scepter | `"accessories"` | `"hand"` | `150` | `royal` | `"rare"` |
+| `helm_party_hat` | Party Hat | `"helmets"` | `"head"` | `50` | — | `"starter"` |
+| `helm_flower_crown` | Flower Crown | `"helmets"` | `"head"` | `90` | — | `"starter"` |
+| `face_heart_glasses` | Heart Glasses | `"accessories"` | `"face"` | `60` | — | `"starter"` |
+| `back_angel_wings` | Angel Wings | `"accessories"` | `"back"` | `260` | — | `"legendary"` |
+| `body_cozy_hoodie` | Cozy Hoodie | `"outfits"` | `"body"` | `120` | — | `"starter"` |
+| `hand_cocoa_mug` | Cocoa Mug | `"accessories"` | `"hand"` | `40` | — | `"starter"` |
+| `world_desk_lamp` | Desk Lamp | `"world"` | `"world"` | `90` | — | `"starter"` |
 
 *(Exact catalog items live in the backend central economy config; every item must supply all `StoreItem` fields and valid `slot` / `category` / `badge` values.)*
 
@@ -778,7 +855,7 @@ Catalog items are tuned directly to the 60-minute daily streak milestones so ear
 Store and Focus/Streak endpoints may include an optional `reaction` object generated by `RevaService` + `agents/` (falling back safely to `SAFE_FALLBACK_BEHAVIOR` or `null` when offline):
 ```json
 {
-  "dialogue": "Ooh, the Star Helmet! I love it—thank you!",
+  "dialogue": "Ooh, the Star Halo! I love it—thank you!",
   "validation_status": "passed",
   "behavior": {
     "behavior_id": "beh_store_buy_01",
@@ -789,7 +866,7 @@ Store and Focus/Streak endpoints may include an optional `reaction` object gener
       "condition": "store_purchase"
     },
     "mood_tag": "excited",
-    "dialogue": "Ooh, the Star Helmet! I love it—thank you!",
+    "dialogue": "Ooh, the Star Halo! I love it—thank you!",
     "keyframes": [
       {
         "eyes": "excited",
@@ -814,23 +891,28 @@ Returns the full Store catalog alongside category and slot metadata.
   "items": [
     {
       "id": "helm_star",
-      "name": "Star Helmet",
-      "description": "Sleek space visor helmet with a glowing cosmic crest.",
+      "name": "Star Halo",
+      "description": "A golden ring with a spinning star above REVA's head.",
       "category": "helmets",
       "slot": "head",
       "price": 120,
       "asset_key": "star_helmet",
       "color_hex": null,
-      "badge": "rare"
+      "badge": "rare",
+      "theme": "space",
+      "customizable": false
     }
   ],
   "categories": ["helmets", "outfits", "accessories", "colors", "world"],
-  "slots": ["head", "face", "back", "body", "color", "world"]
+  "slots": ["head", "face", "back", "body", "hand", "color", "world"],
+  "themes": [
+    { "id": "cricket", "name": "Cricket", "description": "Padded up and ready to bat.", "accent_hex": "#1E3A8A" }
+  ]
 }
 ```
 
 ### `GET /v1/store/state`
-Returns the student's current coin balance, unlocked wardrobe (`owned_items`), and currently equipped item ID per slot.
+Returns the student's current coin balance, unlocked wardrobe (`owned_items`), currently equipped item ID per slot, and `custom_color_hex`: the colour picked in the Paint Studio (`"#RRGGBB"`), or `null` if none yet. Every store response that carries wallet state carries this field.
 
 **Query Parameters:**
 - `session_id` (`string`, optional, default `"student_default"`)
@@ -846,9 +928,11 @@ Returns the student's current coin balance, unlocked wardrobe (`owned_items`), a
     "face": "face_star_visor",
     "back": null,
     "body": null,
+    "hand": null,
     "color": null,
     "world": null
-  }
+  },
+  "custom_color_hex": null
 }
 ```
 
@@ -874,19 +958,23 @@ Atomically purchases an item: verifies existence (`404`), ensures not already ow
     "face": "face_star_visor",
     "back": null,
     "body": null,
+    "hand": null,
     "color": null,
     "world": null
   },
+  "custom_color_hex": null,
   "purchased_item": {
     "id": "helm_star",
-    "name": "Star Helmet",
-    "description": "Sleek space visor helmet with a glowing cosmic crest.",
+    "name": "Star Halo",
+    "description": "A golden ring with a spinning star above REVA's head.",
     "category": "helmets",
     "slot": "head",
     "price": 120,
     "asset_key": "star_helmet",
     "color_hex": null,
-    "badge": "rare"
+    "badge": "rare",
+    "theme": "space",
+    "customizable": false
   },
   "replaced_item_id": null,
   "reaction": null
@@ -919,9 +1007,11 @@ Equips an **already owned** item at **0 coin cost** (`equipped_items[item.slot] 
     "face": "face_star_visor",
     "back": null,
     "body": null,
+    "hand": null,
     "color": null,
     "world": null
   },
+  "custom_color_hex": null,
   "equipped_item_id": "helm_star",
   "replaced_item_id": null,
   "reaction": null
@@ -953,13 +1043,50 @@ Clears an active slot (`equipped_items[slot] = null`). The item remains in `owne
     "face": "face_star_visor",
     "back": null,
     "body": null,
+    "hand": null,
     "color": null,
     "world": null
   },
+  "custom_color_hex": null,
   "slot": "head",
   "unequipped_item_id": "helm_star"
 }
 ```
+
+### `POST /v1/store/paint`
+Sets REVA's colour in the Paint Studio and wears it, at **0 coin cost**. The Paint Studio (`color_custom`) must be owned first (bought once with `POST /v1/store/buy`); after that, any colour can be painted any number of times. The colour is stored upper-case and the studio is equipped into the `"color"` slot, replacing any other colour.
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "color_hex": "#14b8a6"
+}
+```
+- `color_hex`: exactly `#` plus 6 hex digits (`^#[0-9A-Fa-f]{6}$`).
+
+**Response (`200 OK`):** the wallet state plus `replaced_item_id` (the colour item it replaced, or `null`).
+```json
+{
+  "session_id": "student_default",
+  "coins": 540,
+  "owned_items": ["color_custom"],
+  "equipped_items": {
+    "head": null,
+    "face": null,
+    "back": null,
+    "body": null,
+    "hand": null,
+    "color": "color_custom",
+    "world": null
+  },
+  "custom_color_hex": "#14B8A6",
+  "replaced_item_id": null
+}
+```
+- **Errors:**
+  - `403 Forbidden`: the Paint Studio isn't owned yet.
+  - `422 Unprocessable Entity`: `color_hex` isn't a 6-digit hex colour.
 
 ### `POST /v1/store/react` *(Optional Agent Nudge/Reaction Endpoint)*
 Generates an on-demand REVA `ReactionPayload` for Store events such as clicking or previewing a locked item (`"too_expensive_nudge"`) without mutating wallet or wardrobe state.
@@ -1142,7 +1269,7 @@ Returns the updated `GET /v1/streaks` payload shape (`rest_day_available_this_we
 
 #### Required Layer Render Order (Bottom to Top)
 
-1. **`world` slot** — Stage backdrop elements behind REVA (e.g., Cozy Desk Plant, Starry Window, Aura Observatory) inside the stage / `<svg>` backdrop.
+1. **`world` slot** — Stage backdrop elements behind REVA (e.g., Cozy Desk Plant, Starry Window, Star Orbit) inside the stage / `<svg>` backdrop.
 2. **REVA Aura & Speaking Pulse** — Radial glow and `data-part="aura-pulse"`.
 3. **`back` slot** — Wings, cape, or study jetpack rendered inside `.body` (`data-part="body"`) **behind** `<Body />`.
 4. **REVA Body Shell** — `<Body />` torso, shoulder pads, and heart-R chest plate (tinted by **`color` slot** theme override when equipped).
@@ -1152,8 +1279,9 @@ Returns the updated `GET /v1/streaks` payload shape (`rest_day_available_this_we
 8. **`head` slot** — Helmets, beanies, or Space Helmet rendered **topmost** inside `.head` **over** `<Headband />` / hair.
 
 #### Temporary Preview vs. Permanent Wardrobe
-- **Preview (`previewItems`):** Frontend-only ephemeral overlay rendered on top of `equippedItems` with a visible `"Previewing, not bought yet"` badge on the robot stage. Clicking **Cancel preview** or leaving the **Store** tab immediately clears `previewItems` with zero backend mutations.
-- **Permanent Wardrobe (`owned_items` / `equipped_items`):** Persisted in backend SQLite via `/v1/store/*` and restored across page reloads.
+- **Preview (`previewItems`, plus a Paint Studio colour):** Frontend-only ephemeral overlay rendered on top of `equippedItems`, **only on the Wardrobe's own REVA**, with a `"Previewing, not bought yet"` banner. A whole theme can be tried on at once. Clicking **Cancel preview** or leaving the Wardrobe immediately clears the preview with zero backend mutations.
+- **Permanent Wardrobe (`owned_items` / `equipped_items` / `custom_color_hex`):** Persisted in backend SQLite via `/v1/store/*` and restored across page reloads. Every REVA on the site (Today, Study, Focus, the sidebar and the Wardrobe) wears exactly this, so a purchase or a new paint colour shows everywhere at once.
+- **`hand` slot:** held items hang from REVA's right hand in the 3D rig. The SVG fallback (used only without WebGL) draws no `hand` items and no Paint Studio colour beyond the tint.
 
 ### 9.2 Optional Agent Context & Reaction Entrypoints (`agents/` + `RevaService`)
 
@@ -1166,11 +1294,11 @@ Returns the updated `GET /v1/streaks` payload shape (`rest_day_available_this_we
   {
     "coins": 90,
     "worn_items": [
-      { "slot": "head", "item_id": "helm_star", "name": "Star Helmet" }
+      { "slot": "head", "item_id": "helm_star", "name": "Star Halo" }
     ],
     "nearest_item": {
       "id": "back_study_jetpack",
-      "name": "Study Jetpack",
+      "name": "Rocket Jetpack",
       "price": 200,
       "coins_needed": 110
     }

@@ -6,7 +6,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.economy_config import CatalogItemDef, StoreBadge, StoreCategory, WearableSlot
+from app.economy_config import (
+    CatalogItemDef,
+    StoreBadge,
+    StoreCategory,
+    StoreThemeDef,
+    WearableSlot,
+)
 from app.schemas.chat import ReactionPayload
 from app.schemas.memory import NonBlankStr
 
@@ -25,6 +31,8 @@ class StoreItem(BaseModel):
     asset_key: str
     color_hex: str | None = None
     badge: StoreBadge = StoreBadge.STARTER
+    theme: str | None = None
+    customizable: bool = False
 
     @classmethod
     def from_def(cls, item: CatalogItemDef) -> StoreItem:
@@ -39,6 +47,27 @@ class StoreItem(BaseModel):
             asset_key=item.asset_key,
             color_hex=item.color_hex,
             badge=item.badge,
+            theme=item.theme,
+            customizable=item.customizable,
+        )
+
+
+class StoreTheme(BaseModel):
+    """A themed set of Store items, e.g. Cricket."""
+
+    id: str
+    name: str
+    description: str
+    accent_hex: str
+
+    @classmethod
+    def from_def(cls, theme: StoreThemeDef) -> StoreTheme:
+        """Convert an internal StoreThemeDef dataclass to an API schema model."""
+        return cls(
+            id=theme.id,
+            name=theme.name,
+            description=theme.description,
+            accent_hex=theme.accent_hex,
         )
 
 
@@ -48,6 +77,7 @@ class StoreCatalogResponse(BaseModel):
     items: list[StoreItem]
     categories: list[StoreCategory]
     slots: list[WearableSlot]
+    themes: list[StoreTheme] = Field(default_factory=list)
 
 
 class StoreStateResponse(BaseModel):
@@ -57,6 +87,8 @@ class StoreStateResponse(BaseModel):
     coins: int
     owned_items: list[str] = Field(default_factory=list)
     equipped_items: dict[WearableSlot, str | None]
+    # The Paint Studio colour REVA wears when `color_custom` is equipped.
+    custom_color_hex: str | None = None
 
 
 class StoreBuyRequest(BaseModel):
@@ -101,6 +133,19 @@ class StoreUnequipResponse(StoreStateResponse):
 
     slot: WearableSlot
     unequipped_item_id: str | None = None
+
+
+class StorePaintRequest(BaseModel):
+    """Request payload for POST /v1/store/paint."""
+
+    session_id: NonBlankStr
+    color_hex: str = Field(..., pattern=r"^#[0-9A-Fa-f]{6}$")
+
+
+class StorePaintResponse(StoreStateResponse):
+    """Response payload for POST /v1/store/paint."""
+
+    replaced_item_id: str | None = None
 
 
 class StoreReactRequest(BaseModel):
