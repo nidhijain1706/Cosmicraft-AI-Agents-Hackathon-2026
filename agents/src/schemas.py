@@ -118,7 +118,7 @@ class PersonalityState(BaseModel):
 
 
 class AgentTraceStep(BaseModel):
-    """Single step recorded for the REVA Studio trace inspector."""
+    """Single agent step, shown with each chat reply as its live agent trace."""
 
     step_index: int = Field(default=0, ge=0)
     agent: AgentName

@@ -30,8 +30,6 @@ from app.schemas.chat import (
     PersonalityState,
     ProactiveResponse,
     ReactionPayload,
-    StudioGenerateRequest,
-    StudioGenerateResponse,
     SurpriseRequest,
     SurpriseResponse,
     ValidationStatus,
@@ -1324,46 +1322,6 @@ class RevaService:
             },
         )
         yield ("done", {"run_id": run_id, "status": "completed"})
-
-    async def generate_studio_behavior(
-        self,
-        request: StudioGenerateRequest,
-    ) -> StudioGenerateResponse:
-        """Run a plain-English Studio prompt through the Author <-> Tester loop."""
-        run_id = _new_run_id()
-        memories, personality, _turns = await asyncio.to_thread(
-            self._load_session_context, request.session_id
-        )
-        fallback_dialogue = (
-            "Studio preview fell back to a safe idle nod while offline—try again with an API key!"
-        )
-        payload = OrchestratorTurnPayload(
-            session_id=request.session_id,
-            message=request.prompt,
-            mood=request.mood,
-            context={"mode": "studio"},
-            trigger_type="manual_studio",
-            memories=[m.model_dump() for m in memories],
-            personality_state=personality.model_dump(),
-            recent_turns=[],
-        )
-        normalized = await self._run_with_fallback(
-            fn_name="run_studio_generate",
-            fallback_fn_name="run_turn",
-            args=(payload,),
-            fallback_dialogue=fallback_dialogue,
-            personality_state=personality,
-        )
-
-        return StudioGenerateResponse(
-            run_id=run_id,
-            session_id=request.session_id,
-            prompt=request.prompt,
-            validation_status=normalized.validation_status,
-            retry_count=normalized.retry_count,
-            behavior=normalized.behavior,
-            trace=normalized.trace,
-        )
 
     async def get_proactive_greeting(
         self,

@@ -1,4 +1,4 @@
-"""REVA orchestration endpoints for chat, SSE streaming, Studio, proactive, and surprise."""
+"""REVA orchestration endpoints for chat, SSE streaming, proactive, and surprise."""
 
 from __future__ import annotations
 
@@ -15,8 +15,6 @@ from app.schemas.chat import (
     ChatResponse,
     NonBlankStr,
     ProactiveResponse,
-    StudioGenerateRequest,
-    StudioGenerateResponse,
     SurpriseRequest,
     SurpriseResponse,
 )
@@ -67,15 +65,6 @@ async def chat_stream(payload: ChatRequest, service: RevaServiceDep) -> Streamin
             "X-Accel-Buffering": "no",
         },
     )
-
-
-@router.post("/studio/generate", response_model=StudioGenerateResponse)
-async def studio_generate(
-    payload: StudioGenerateRequest,
-    service: RevaServiceDep,
-) -> StudioGenerateResponse:
-    """Run a plain-English Studio prompt through the Author <-> Tester loop."""
-    return await service.generate_studio_behavior(payload)
 
 
 @router.get("/proactive", response_model=ProactiveResponse)

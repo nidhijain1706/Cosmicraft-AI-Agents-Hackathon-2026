@@ -4,7 +4,7 @@
  * REVA beside the Study chat: a live 3D REVA on a Sunflower disc, with every
  * way to drive it in one card.
  *
- * It shows the same robot state as the dock (`useRevaRobot`), so chat replies,
+ * It shows the session's robot state (`useRevaRobot`), so chat replies,
  * the greeting and Surprise Me all play here too. It waves
  * when a reply lands and nods when the student sends a message.
  *
@@ -21,7 +21,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { useSoundSettings } from "@/components/MuteToggle";
 import { MOODS, useRevaRobot, useRevaSession, useRevaStore } from "@/components/RevaSession";
-import { dockStatus } from "@/components/layout/RobotPane";
+import { revaStatus } from "@/components/app/revaStatus";
 import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
 import {
   EXPRESSION_TOUR_BEHAVIOR,
@@ -94,7 +94,7 @@ export function StudyBuddy({ className = "" }: { className?: string }) {
   const titleId = useId();
   const controlsId = useId();
   const tabsId = useId();
-  const status = dockStatus({ busy, speaking, aloud: speech.speaking, eyes: pose.eyes });
+  const status = revaStatus({ busy, speaking, aloud: speech.speaking, eyes: pose.eyes });
 
   // Wave when a reply finishes, nod when the student sends something. Only
   // messages that arrive after mount count, so opening the page is quiet.

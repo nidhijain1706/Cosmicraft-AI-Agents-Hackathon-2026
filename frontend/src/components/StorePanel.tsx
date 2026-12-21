@@ -340,9 +340,12 @@ export function StorePanel() {
       </h2>
 
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        {/* The stage: REVA big on a Mint card, wearing what's on or being tried on.
+        {/* The stage: REVA big in a Mint-bordered card, wearing what's on or being tried on.
             What that is shows in the preview banner and on the item cards. */}
-        <div className="relative flex h-[340px] sm:h-[clamp(420px,calc(100vh-220px),720px)] flex-col overflow-hidden rounded-[28px] bg-tb-mint xl:sticky xl:top-0">
+        <div
+          data-testid="wardrobe-stage"
+          className="relative flex h-[340px] sm:h-[clamp(420px,calc(100vh-220px),720px)] flex-col overflow-hidden rounded-[28px] border-[3px] border-tb-mint bg-white xl:sticky xl:top-0"
+        >
           <RevaAvatar
             eyes={pose.eyes}
             tiltDeg={pose.tiltDeg}

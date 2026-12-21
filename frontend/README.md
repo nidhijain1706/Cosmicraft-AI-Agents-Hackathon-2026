@@ -2,8 +2,8 @@
 
 **Owner:** Track 3 (Frontend & UI)
 
-Next.js (App Router) + TypeScript + Tailwind CSS app for REVA: the simulated robot on the left,
-and Chat, Focus & Games, Memory Dashboard, and Store tabs on the right (PRD FR-01).
+Next.js (App Router) + TypeScript + Tailwind CSS app for REVA. The app's pages are Today, Study,
+Focus, Games, Wardrobe and Memory (PRD FR-01).
 
 ## Setup
 
@@ -44,10 +44,12 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | Path | Purpose |
 | :--- | :--- |
 | `src/app/page.tsx` | Split-pane shell |
-| `src/components/layout/` | `RobotPane` (left) and `WorkspaceTabs` (right) |
+| `src/components/layout/` | `workspaceNav.ts`: lets a page open another page |
 | `src/components/RevaSession.tsx` | `RevaSessionProvider`: one robot player, the chat transcript, mood, proactive greeting, Surprise Me and voice, shared by both panes |
 | `src/components/ChatPanel.tsx` | Chat tab: streamed replies with live agent progress, composer, optional dictation |
-| `src/components/FocusAndGamesPanel.tsx` | Focus & Games tab: streak pill, `FocusTimer` and `SimonSaysGame` (one at a time), and `StreakWidget` |
+| `src/components/FocusPanel.tsx` | Focus page: `FocusTimer` with REVA beside it, then the streak pill and `StreakWidget` |
+| `src/components/GamesPanel.tsx` | Games page: `SimonSaysGame` with a big live REVA that coaches you in a bubble and nods, hops and waves |
+| `src/components/activityLock.tsx` | Lets only one of a focus sprint and a Simon Says game run at a time (they share the robot) |
 | `src/components/FocusTimer.tsx` | Focus sprint countdown (25m, 5m, 1m, 15s presets) that holds REVA in focused eyes and shows what each sprint earned |
 | `src/components/FocusReward.tsx` | A completed sprint's coins, Store goal, minutes, and milestone or comeback celebration (confetti skipped for reduced motion) |
 | `src/components/StreakWidget.tsx` | Daily 60-minute bar, streak/longest/freezes, next milestone, the 3 to 100 day ladder, and the Weekly Rest Day |
@@ -57,7 +59,7 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/StorePanel.tsx` | Store tab: coin balance, category filters, item cards, free combo Preview, Buy (with confirmation), Wear, Remove |
 | `src/lib/useStore.ts` | Store state used by `RevaSessionProvider`: wallet, wardrobe, preview and the wearables REVA shows |
 | `src/components/wearables/` | SVG drawings of every Store item, layered on `RevaRobot` slot by slot |
-| `src/components/MoodAndTriggerBar.tsx` | Mood pills, Surprise Me, voice replies and Mute under the robot |
+| `src/components/app/StudyBuddy.tsx` | The live REVA beside the Study chat: faces, moves, mood, Surprise Me, voice replies, Mute and Stop |
 | `src/lib/useWebSpeech.ts` | Optional Web Speech dictation and read-aloud; degrades gracefully when unsupported or denied |
 | `src/lib/timeOfDay.ts` | Browser-local time of day sent with greetings and chat |
 | `src/components/RevaRobot.tsx` | Expressive SVG REVA: 10 eye presets, blinking, gaze, tilt, accent aura, breathing, speaking pulse, Store wearables |
@@ -126,7 +128,7 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
 - Voice is optional (PRD FR-16): the mic needs Chrome, Edge or Safari, and the button explains
   itself when unsupported or blocked. Voice replies are off by default, and Mute silences them.
 
-### Focus & Games, Memory, Store
+### Focus, Games, Memory, Store
 
 - **Focus Mode** counts down from a deadline, so it stays accurate in a background tab. While it
   runs, `setRestingPose` holds REVA in focused eyes; at zero REVA celebrates and the sprint is
@@ -137,12 +139,15 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
   and streak reload at once. Reaching the 60-minute goal, a milestone (3, 7, 12, 21, 30, 50, 100
   days) or a comeback after a broken streak gets REVA's own reaction and a celebration card. The
   streak widget shows "42 of 60 minutes today" with the minutes left; the Weekly Rest Day asks
-  first, since it can be taken once per 7 days. The streak reloads when the Focus & Games tab
+  first, since it can be taken once per 7 days. The streak reloads when the Focus page
   opens, after Reset All, and when the page is shown again on a new day. Streak counts always
   come from the server (`GET /v1/streaks`); the milestone ladder copies the backend's table,
   as no endpoint serves it.
-- **Simon Says**: REVA shows a growing sequence (eyes, aura, tone); repeat it with the pads or
-  keys 1 to 4. Reach round 5 to win. Results go to `/v1/games/simon/result`; Stop records nothing.
+- **Simon Says** has its own Games page. REVA shows a growing sequence (eyes, aura, tone); repeat
+  it with the pads or keys 1 to 4. Reach round 5 to win. Results go to `/v1/games/simon/result`;
+  Stop records nothing. The big REVA beside the pads is the same robot: it flashes each pad's
+  face, coaches you in a speech bubble, nods at the start, hops after each round and waves when
+  you win. A game and a focus sprint can't run at the same time, even on different pages.
   Focus and Simon Says can't run at the same time because both drive the robot.
 - **Memory Dashboard** reloads whenever a chat turn, sprint or game reports new memories
   (`memoryVersion`). Edits can't be blank; Reset All asks for confirmation first.

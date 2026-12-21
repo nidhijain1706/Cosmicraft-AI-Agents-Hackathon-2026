@@ -6,11 +6,11 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { RobotPane } from "@/components/layout/RobotPane";
 import { RevaSessionProvider } from "@/components/RevaSession";
 import { StorePanel } from "@/components/StorePanel";
 import * as api from "@/lib/api";
 import { render } from "@/test/render";
+import { SessionReva } from "@/test/SessionReva";
 import { storeState, THEMED_CATALOG } from "@/test/store";
 import type { ProactiveResponse, StoreItem, StorePaintResponse, StoreStateResponse } from "@/types/reva";
 
@@ -36,7 +36,7 @@ afterEach(() => {
 
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const click = (el: Element | null) => act(async () => (el as HTMLElement).click());
-/** The sidebar REVA stands for every REVA outside the Wardrobe. */
+/** `SessionReva` stands for every REVA outside the Wardrobe. */
 const otherReva = () => document.querySelector<HTMLElement>("[data-testid=reva-robot]")!;
 const wardrobeReva = () => document.querySelector<HTMLElement>("[data-testid=wardrobe-reva]")!;
 const cards = () =>
@@ -51,7 +51,7 @@ async function renderStore(state: StoreStateResponse) {
   vi.mocked(api.getStoreState).mockResolvedValue(state);
   render(
     <RevaSessionProvider>
-      <RobotPane />
+      <SessionReva />
       <StorePanel />
     </RevaSessionProvider>,
   );

@@ -62,84 +62,6 @@ class FakeHappyOrchestrator:
 
     async def run_turn(self, request: Any) -> dict[str, Any]:
         self.calls.append(("run_turn", request))
-        is_studio = request.trigger_type == "manual_studio"
-        if is_studio:
-            return {
-                "behavior": {
-                    "behavior_id": "beh_studio_disco_01",
-                    "name": "safe_disco_celebration",
-                    "version": "1.0",
-                    "trigger": {"type": "manual_studio", "condition": "studio_prompt"},
-                    "mood_tag": "excited",
-                    "dialogue": "Disco mode activated—smooth and eye-safe!",
-                    "keyframes": [
-                        {
-                            "eyes": "excited",
-                            "tilt_deg": -15,
-                            "color": "#EC4899",
-                            "sound": "fanfare",
-                            "duration_ms": 450,
-                        },
-                        {
-                            "eyes": "happy",
-                            "tilt_deg": 15,
-                            "color": "#8B5CF6",
-                            "sound": "chirp",
-                            "duration_ms": 450,
-                        },
-                    ],
-                },
-                "validation_status": "passed",
-                "retry_count": 1,
-                "personality_state": {
-                    "mood": "excited",
-                    "energy": 88,
-                    "playfulness": 85,
-                    "warmth": 90,
-                },
-                "trace": [
-                    {
-                        "step_index": 0,
-                        "agent": "author",
-                        "status": "completed",
-                        "attempt": 1,
-                        "duration_ms": 120,
-                        "summary": "Generated initial draft behavior.",
-                        "errors": [],
-                    },
-                    {
-                        "step_index": 1,
-                        "agent": "tester",
-                        "status": "failed",
-                        "attempt": 1,
-                        "duration_ms": 2,
-                        "summary": "Rejected draft behavior.",
-                        "errors": [
-                            "RuleViolation(ANTI_FLICKER): Keyframe 0 duration_ms 80 < 250ms."
-                        ],
-                    },
-                    {
-                        "step_index": 2,
-                        "agent": "author",
-                        "status": "completed",
-                        "attempt": 2,
-                        "duration_ms": 110,
-                        "summary": "Revised keyframe durations to >= 450ms.",
-                        "errors": [],
-                    },
-                    {
-                        "step_index": 3,
-                        "agent": "tester",
-                        "status": "passed",
-                        "attempt": 2,
-                        "duration_ms": 2,
-                        "summary": "All safety and schema checks passed.",
-                        "errors": [],
-                    },
-                ],
-                "memory_updates": [],
-            }
-
         dialogue = (
             "Hey Aarav! Linear Algebra can be heavy late at night—"
             "want a quick 10-minute focus sprint?"
@@ -549,29 +471,8 @@ def test_e2e_chat_stream_emits_ordered_sse_events(happy_client: TestClient) -> N
     assert done_event["status"] == "completed"
 
 
-def test_e2e_studio_proactive_empty_and_surprise(happy_client: TestClient) -> None:
-    """Verify /v1/studio/generate, empty-user /v1/proactive, and /v1/surprise contracts."""
-    studio = happy_client.post(
-        "/v1/studio/generate",
-        json={
-            "session_id": "studio_user",
-            "prompt": "Make REVA throw an intense flashing disco strobe!",
-            "mood": "excited",
-        },
-    )
-    assert studio.status_code == 200
-    s_data = studio.json()
-    assert s_data["prompt"] == "Make REVA throw an intense flashing disco strobe!"
-    assert s_data["validation_status"] == "passed"
-    assert s_data["retry_count"] == 1
-    assert [step["status"] for step in s_data["trace"]] == [
-        "completed",
-        "failed",
-        "completed",
-        "passed",
-    ]
-    _assert_behavior_safety_bounds(s_data["behavior"])
-
+def test_e2e_proactive_empty_and_surprise(happy_client: TestClient) -> None:
+    """Verify empty-user /v1/proactive and /v1/surprise contracts."""
     proactive_new = happy_client.get("/v1/proactive", params={"session_id": "brand_new_user"})
     assert proactive_new.status_code == 200
     pn_data = proactive_new.json()
@@ -616,16 +517,6 @@ def test_missing_api_key_returns_200_safe_fallback_across_all_endpoints(
             assert chat_json["validation_status"] == "fallback"
             assert chat_json["behavior"]["behavior_id"] == SAFE_FALLBACK_BEHAVIOR.behavior_id
             _assert_behavior_safety_bounds(chat_json["behavior"])
-
-            studio_res = client.post(
-                "/v1/studio/generate",
-                json={"session_id": "offline_user", "prompt": "Wave hello"},
-            )
-            assert studio_res.status_code == 200
-            assert studio_res.json()["validation_status"] == "fallback"
-            assert (
-                studio_res.json()["behavior"]["behavior_id"] == SAFE_FALLBACK_BEHAVIOR.behavior_id
-            )
 
             proactive_res = client.get("/v1/proactive", params={"session_id": "offline_user"})
             assert proactive_res.status_code == 200
@@ -685,14 +576,6 @@ def test_orchestrator_exceptions_and_timeouts_return_safe_fallback(
             assert chat_res.json()["validation_status"] == "fallback"
             assert chat_res.json()["trace"][-1]["status"] == "fallback"
 
-            studio_res = client.post(
-                "/v1/studio/generate",
-                json={"session_id": "timeout_user", "prompt": "Celebrate sprint"},
-            )
-            assert studio_res.status_code == 200
-            assert studio_res.json()["validation_status"] == "fallback"
-            assert studio_res.json()["trace"][-1]["status"] == "fallback"
-
             proactive_res = client.get("/v1/proactive", params={"session_id": "timeout_user"})
             assert proactive_res.status_code == 200
             assert proactive_res.json()["validation_status"] == "fallback"
@@ -719,10 +602,15 @@ def test_orchestrator_exceptions_and_timeouts_return_safe_fallback(
         app.dependency_overrides.clear()
 
 
+def test_studio_endpoint_is_gone(happy_client: TestClient) -> None:
+    """The Studio page was removed, and its endpoint with it."""
+    resp = happy_client.post("/v1/studio/generate", json={"prompt": "Wave hello"})
+    assert resp.status_code == 404
+
+
 def test_blank_inputs_return_422_validation_error(happy_client: TestClient) -> None:
     """Whitespace-only request fields are rejected with HTTP 422."""
     assert happy_client.post("/v1/chat", json={"message": "   "}).status_code == 422
-    assert happy_client.post("/v1/studio/generate", json={"prompt": "   "}).status_code == 422
     assert happy_client.get("/v1/proactive", params={"session_id": "   "}).status_code == 422
 
 
@@ -806,16 +694,6 @@ def test_unsafe_behavior_from_orchestrator_is_rejected_with_safe_fallback(
             assert chat_json["validation_status"] == "fallback"
             assert chat_json["behavior"]["behavior_id"] == SAFE_FALLBACK_BEHAVIOR.behavior_id
             _assert_behavior_safety_bounds(chat_json["behavior"])
-
-            studio_res = client.post(
-                "/v1/studio/generate",
-                json={"session_id": "unsafe_user", "prompt": "Strobe at 50ms"},
-            )
-            assert studio_res.status_code == 200
-            assert studio_res.json()["validation_status"] == "fallback"
-            assert (
-                studio_res.json()["behavior"]["behavior_id"] == SAFE_FALLBACK_BEHAVIOR.behavior_id
-            )
 
             proactive_res = client.get("/v1/proactive", params={"session_id": "unsafe_user"})
             assert proactive_res.status_code == 200

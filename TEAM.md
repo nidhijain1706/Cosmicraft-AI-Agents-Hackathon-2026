@@ -10,8 +10,8 @@ All pull requests automatically request review from the corresponding owners in 
 | :--- | :--- | :--- | :--- |
 | **Track 1: AI Agents** | Anukriti (`@anukriti24-code`) | `agents/` | `BehaviorJSON` schemas, Tester validator, Memory/Personality/Author agents, Orchestrator loop |
 | **Track 2: Backend & API (Persistence & Activities)** | Samiti (`@SamitiBohra`) | `backend/app/db.py`, `backend/app/repositories/`, `backend/app/routers/memory.py`, `backend/app/routers/activities.py` | SQLite schema & persistence, Memory CRUD APIs, Focus & Simon Says endpoints |
-| **Track 2: Backend & API (Orchestration & E2E)** | Pavni (`@jainpavni`) | `backend/app/services/`, `backend/app/routers/chat.py`, `backend/tests/` | Chat, SSE streaming, Studio, Proactive & Surprise endpoints, LLM fallback handling, E2E tests |
-| **Track 3: Frontend & UI** | Nidhi (`@nidhijain1706`) | `frontend/` | Next.js/React split UI, SVG REVA robot & keyframe player, Web Audio/Speech, Focus/Games, Memory & Studio UI |
+| **Track 2: Backend & API (Orchestration & E2E)** | Pavni (`@jainpavni`) | `backend/app/services/`, `backend/app/routers/chat.py`, `backend/tests/` | Chat, SSE streaming, Proactive & Surprise endpoints, LLM fallback handling, E2E tests |
+| **Track 3: Frontend & UI** | Nidhi (`@nidhijain1706`) | `frontend/` | Next.js/React split UI, SVG REVA robot & keyframe player, Web Audio/Speech, Focus/Games, Memory UI |
 | **Track 4: Infra, Evals & Docs** | Nidhi (`@nidhijain1706`) | `infra/`, `evals/`, `docs/`, `.github/` | Docker Compose, CI, agent eval benchmarks, API contracts, demo runbook |
 
 ## Operating Rules for a 4-Person Team

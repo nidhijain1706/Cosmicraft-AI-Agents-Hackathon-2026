@@ -11,7 +11,7 @@
  *   it can't be undone.
  *
  * The numbers come from `useRevaStreaks()`. A compact `StreakPill` sums them up
- * at the top of the Focus & Games tab.
+ * on the Focus page.
  */
 
 import { useEffect, useId, useRef, useState } from "react";

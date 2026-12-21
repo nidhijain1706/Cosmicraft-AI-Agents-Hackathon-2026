@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { RobotPane } from "@/components/layout/RobotPane";
+import { SessionReva } from "@/test/SessionReva";
 import { RevaSessionProvider } from "@/components/RevaSession";
 import { describeStoreError, isActingOn, studyMinutesFor, StorePanel } from "@/components/StorePanel";
 import * as api from "@/lib/api";
@@ -54,7 +54,7 @@ async function renderStore(state: StoreStateResponse = storeState({ coins: 100 }
   vi.mocked(api.getStoreState).mockResolvedValue(state);
   const view = render(
     <RevaSessionProvider>
-      <RobotPane />
+      <SessionReva />
       <StorePanel />
     </RevaSessionProvider>,
   );
@@ -122,6 +122,15 @@ describe("StorePanel", () => {
     expect(rows.length).toBeGreaterThan(0);
     const first = rows[0].querySelector("[data-testid=store-thumb]")!;
     expect(first.getAttribute("aria-label")).toMatch(/ on REVA$/);
+  });
+
+  it("shows the big REVA in a white card with a Mint border", async () => {
+    await renderStore();
+    const stage = document.querySelector<HTMLElement>("[data-testid=wardrobe-stage]")!;
+    const classes = stage.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(["border-[3px]", "border-tb-mint", "bg-white"]));
+    expect(classes).not.toContain("bg-tb-mint");
+    expect(stage.querySelector("[data-testid=wardrobe-reva]")).not.toBeNull();
   });
 
   it("filters by category", async () => {

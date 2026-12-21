@@ -20,7 +20,7 @@ Update this file **whenever** an endpoint, request body, response payload, or SS
 | :--- | :--- |
 | **`EyePreset`** (10) | `"neutral"`, `"happy"`, `"curious"`, `"focused"`, `"sleepy"`, `"excited"`, `"sad"`, `"wink"`, `"thinking"`, `"dizzy"` |
 | **`SoundPreset`** (7) | `"none"`, `"chime"`, `"chirp"`, `"boop"`, `"fanfare"`, `"sigh"`, `"alert"` |
-| **`TriggerType`** (7) | `"user_chat"`, `"mood_change"`, `"time_of_day"`, `"focus_timer"`, `"proactive_memory"`, `"surprise_me"`, `"manual_studio"` |
+| **`TriggerType`** (7) | `"user_chat"`, `"mood_change"`, `"time_of_day"`, `"focus_timer"`, `"proactive_memory"`, `"surprise_me"`, `"manual_studio"` (behaviors the app plays itself, e.g. the Study buddy's faces and moves; the old Studio page and `POST /v1/studio/generate` were removed) |
 | **`ValidationStatus`** (2) | `"passed"`, `"fallback"` |
 | **`MemoryCategory`** (6) | `"profile"`, `"subject"`, `"preference"`, `"game_result"`, `"focus_stat"`, `"goal"` |
 
@@ -151,11 +151,11 @@ Verifies the backend service is running.
 
 ---
 
-## 3. Chat, Studio & Proactive Agent Endpoints
+## 3. Chat & Proactive Agent Endpoints
 
 *(Supersedes the initial planned `/v1/agents/run` stub with REVA's domain endpoints.)*
 
-> **Graceful LLM Fallback Rule:** If an LLM provider times out, hits rate limits, or lacks an API key, `POST /v1/chat`, `POST /v1/studio/generate`, `GET /v1/proactive`, and `POST /v1/surprise` **must still return `200 OK`** with a friendly fallback `dialogue`, a pre-validated `SAFE_FALLBACK_BEHAVIOR`, and `validation_status: "fallback"` (never an unhandled `500` crash).
+> **Graceful LLM Fallback Rule:** If an LLM provider times out, hits rate limits, or lacks an API key, `POST /v1/chat`, `GET /v1/proactive`, and `POST /v1/surprise` **must still return `200 OK`** with a friendly fallback `dialogue`, a pre-validated `SAFE_FALLBACK_BEHAVIOR`, and `validation_status: "fallback"` (never an unhandled `500` crash).
 
 ### `POST /v1/chat`
 Runs the synchronous multi-agent loop (`Memory read -> Personality -> Author <-> Tester (max 3 retries) -> Memory write`).
@@ -280,103 +280,6 @@ Streaming equivalent of `POST /v1/chat` using Server-Sent Events (`Content-Type:
    event: error
    data: {"message": "Descriptive error summary"}
    ```
-
-### `POST /v1/studio/generate`
-Runs a plain-English behavior prompt from REVA Studio through the `Author <-> Tester` self-correction loop and returns the full retry trace and hardware-portable `BehaviorJSON`.
-
-**Request:**
-```json
-{
-  "session_id": "student_default",
-  "prompt": "Make REVA throw an intense flashing disco strobe!",
-  "mood": "excited"
-}
-```
-
-**Response (`200 OK`):**
-```json
-{
-  "run_id": "run_01JStudio",
-  "session_id": "student_default",
-  "prompt": "Make REVA throw an intense flashing disco strobe!",
-  "validation_status": "passed",
-  "retry_count": 1,
-  "behavior": {
-    "behavior_id": "beh_studio_disco_01",
-    "name": "safe_disco_celebration",
-    "version": "1.0",
-    "trigger": {
-      "type": "manual_studio",
-      "condition": "studio_prompt"
-    },
-    "mood_tag": "excited",
-    "dialogue": "Disco mode activated—smooth and eye-safe!",
-    "keyframes": [
-      {
-        "eyes": "excited",
-        "tilt_deg": -15,
-        "color": "#EC4899",
-        "sound": "fanfare",
-        "duration_ms": 450
-      },
-      {
-        "eyes": "happy",
-        "tilt_deg": 15,
-        "color": "#8B5CF6",
-        "sound": "chirp",
-        "duration_ms": 450
-      },
-      {
-        "eyes": "wink",
-        "tilt_deg": 0,
-        "color": "#38BDF8",
-        "sound": "none",
-        "duration_ms": 500
-      }
-    ]
-  },
-  "trace": [
-    {
-      "step_index": 0,
-      "agent": "author",
-      "status": "completed",
-      "attempt": 1,
-      "duration_ms": 420,
-      "summary": "Generated initial draft behavior.",
-      "errors": []
-    },
-    {
-      "step_index": 1,
-      "agent": "tester",
-      "status": "failed",
-      "attempt": 1,
-      "duration_ms": 2,
-      "summary": "Rejected draft behavior.",
-      "errors": [
-        "RuleViolation(ANTI_FLICKER): Keyframe 0 duration_ms 80 is below minimum 250ms."
-      ]
-    },
-    {
-      "step_index": 2,
-      "agent": "author",
-      "status": "completed",
-      "attempt": 2,
-      "duration_ms": 390,
-      "summary": "Revised keyframe durations to >= 450ms.",
-      "errors": []
-    },
-    {
-      "step_index": 3,
-      "agent": "tester",
-      "status": "passed",
-      "attempt": 2,
-      "duration_ms": 2,
-      "summary": "All safety and schema checks passed.",
-      "errors": []
-    }
-  ]
-}
-```
 
 ### `GET /v1/proactive`
 Generates a session-start greeting grounded in stored memories (or a first-time onboarding prompt when memory is empty).

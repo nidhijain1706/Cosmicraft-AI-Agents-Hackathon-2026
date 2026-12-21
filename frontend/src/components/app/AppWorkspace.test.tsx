@@ -79,7 +79,8 @@ describe("AppWorkspace", () => {
     const panelFor: Record<AppViewId, string> = {
       today: "today-page",
       chat: "chat-input",
-      focus: "focus-games-panel",
+      focus: "focus-panel",
+      games: "games-panel",
       memory: "memory-dashboard",
       store: "store-panel",
     };
@@ -100,6 +101,23 @@ describe("AppWorkspace", () => {
     }
   });
 
+  it("every nav link shows its page's icon, in the rail and the phone tab bar", async () => {
+    pendingGreetingAndMemories();
+    render(<Harness />);
+    await act(async () => {});
+    for (const view of APP_VIEWS) {
+      const links = [...document.querySelectorAll<HTMLAnchorElement>(`nav a[href="${view.href}"]`)];
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        const icon = link.querySelector("svg[data-icon]")!;
+        expect(icon.getAttribute("data-icon")).toBe(view.id);
+        // Decorative: the link is still named by its label alone.
+        expect(icon.getAttribute("aria-hidden")).toBe("true");
+        expect(link.textContent!.trim()).toBe(view.label);
+      }
+    }
+  });
+
   it("nav links are real links to the page URLs", async () => {
     pendingGreetingAndMemories();
     render(<Harness />);
@@ -108,17 +126,20 @@ describe("AppWorkspace", () => {
       "/app",
       "/app/study",
       "/app/focus",
+      "/app/games",
       "/app/wardrobe",
       "/app/memory",
     ]);
   });
 
-  it("mounts exactly one set of mood and sound controls", async () => {
+  it("has no REVA dock: the Study buddy holds REVA's controls, once", async () => {
     pendingGreetingAndMemories();
     render(<Harness />);
     await act(async () => {});
-    expect(document.querySelectorAll("[data-testid=mood-audio-bar]")).toHaveLength(1);
-    expect(document.querySelectorAll("[data-testid=robot-stage]")).toHaveLength(1);
+    expect(document.querySelector("#robot-pane-title")).toBeNull();
+    expect(document.querySelector("[data-testid=robot-stage]")).toBeNull();
+    expect(document.querySelectorAll("[data-testid=buddy-surprise]")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-testid=buddy-mute]")).toHaveLength(1);
   });
 
   it("'Ask REVA for help' after a sprint check-in opens Study in Study Mode", async () => {
@@ -188,7 +209,7 @@ describe("AppWorkspace", () => {
 
     await act(async () => navLink("Study").click());
     expect(byTestId("store-preview-banner")).toBeNull();
-    expect(document.querySelector("[data-testid=reva-robot]")!.getAttribute("data-wearing")).toBeNull();
+    expect(document.querySelector("[data-testid=wardrobe-reva]")!.getAttribute("data-wearing")).toBeNull();
     // Switching between other pages does not reload the Store.
     await act(async () => navLink("Memory").click());
     expect(api.getStoreState).toHaveBeenCalledTimes(2);
@@ -277,6 +298,21 @@ describe("Today", () => {
     expect(document.querySelector('header [role="img"]')!.textContent).toBe("A");
   });
 
+  it("Simon Says has its own Games page, and Today's Simon card opens it", async () => {
+    withMemories();
+    render(<Harness />);
+    await act(async () => {});
+    // Focus is only the timer and the streak now.
+    expect(viewOf("focus-panel").querySelector('[data-testid="simon-says"]')).toBeNull();
+    expect(viewOf("games-panel").querySelector('[data-testid="simon-says"]')).not.toBeNull();
+    expect(viewOf("games-panel").querySelector('[data-testid="games-reva"]')).not.toBeNull();
+
+    await act(async () => byTestId("today-next-simon")!.click());
+    expect(navLink("Games").getAttribute("aria-current")).toBe("page");
+    expect((viewOf("games-panel") as HTMLElement).hidden).toBe(false);
+    expect(document.activeElement).toBe(byTestId("simon-start"));
+  });
+
   it("'Start a 25-minute sprint' opens Focus with the weak topic filled in", async () => {
     withMemories();
     render(<Harness />);
@@ -316,8 +352,10 @@ describe("Today", () => {
     expect(document.querySelector("[data-testid=wardrobe-reva]")!.getAttribute("data-wearing")).toBe(
       "face:focus_glasses",
     );
-    // Only the Wardrobe's REVA tries things on: Today's REVA wears what is bought.
-    expect(document.querySelector("[data-testid=today-reva]")!.getAttribute("data-wearing")).toBeNull();
+    // Only the Wardrobe's REVA tries things on: the others wear what is bought.
+    for (const id of ["today-reva", "games-reva"]) {
+      expect(document.querySelector(`[data-testid=${id}]`)!.getAttribute("data-wearing")).toBeNull();
+    }
   });
 });
 
@@ -346,10 +384,15 @@ describe("collapsible sidebar", () => {
     expect(shell().dataset.nav).toBe("expanded");
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
     expect(toggle().getAttribute("aria-label")).toBe("Collapse sidebar");
+    // A plain arrow: "<" folds the sidebar away, ">" brings it back.
+    const arrow = () => toggle().querySelector("svg")!;
+    expect(arrow().dataset.arrow).toBe("left");
+    expect(arrow().querySelectorAll("path, rect")).toHaveLength(1);
 
     await act(async () => toggle().click());
     expect(shell().dataset.nav).toBe("collapsed");
     expect(toggle().getAttribute("aria-label")).toBe("Expand sidebar");
+    expect(arrow().dataset.arrow).toBe("right");
     // Labels stay for screen readers, and show as a tooltip.
     const study = navLink("Study");
     expect(study.querySelector("span.sr-only")!.textContent).toBe("Study");
