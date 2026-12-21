@@ -34,7 +34,8 @@ import { MemoryDashboard } from "@/components/MemoryDashboard";
 import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
 import { StorePanel } from "@/components/StorePanel";
 import { StreakPill, StreakWidget } from "@/components/StreakWidget";
-import { APP_VIEWS, DOT_CLASS, type AppViewId, type WorkspaceTabId } from "@/components/app/appViews";
+import { APP_VIEWS, type AppViewId, type WorkspaceTabId } from "@/components/app/appViews";
+import { NavIcon } from "@/components/app/NavIcon";
 import { TodayPage, type TodayActions } from "@/components/app/TodayPage";
 import { longDate, memoryMap, type MemoryMap } from "@/components/app/todayData";
 import { RobotPane } from "@/components/layout/RobotPane";
@@ -395,13 +396,12 @@ function AppNav({
             data-testid="nav-collapse"
             className={`grid size-10 place-items-center rounded-full text-tb-muted hover:bg-white hover:text-tb-ink ${FOCUS_RING}`}
           >
-            <svg aria-hidden viewBox="0 0 20 20" fill="none" className="size-5">
-              <rect x="2.75" y="3.75" width="14.5" height="12.5" rx="3" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M7.5 4v12" stroke="currentColor" strokeWidth="1.5" />
+            {/* Just an arrow: ">" opens the sidebar, "<" folds it away. */}
+            <svg aria-hidden viewBox="0 0 20 20" fill="none" data-arrow={collapsed ? "right" : "left"} className="size-5">
               <path
-                d={collapsed ? "M11 8l2 2-2 2" : "M13 8l-2 2 2 2"}
+                d={collapsed ? "M8 5l5 5-5 5" : "M12 5l-5 5 5 5"}
                 stroke="currentColor"
-                strokeWidth="1.5"
+                strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -423,11 +423,11 @@ function AppNav({
                     current ? "bg-white font-medium" : "hover:bg-white/60"
                   } ${collapsed ? "justify-center px-0" : "px-4"}`}
                 >
-                  <span
-                    aria-hidden
-                    className={`h-3 rounded-full transition-[width] duration-200 ease-[cubic-bezier(.34,1.56,.64,1)] motion-reduce:transition-none ${
-                      current ? "w-6" : "w-3"
-                    } ${DOT_CLASS[view.dot]}`}
+                  <NavIcon
+                    view={view.id}
+                    className={`size-6 transition-transform duration-200 ease-[cubic-bezier(.34,1.56,.64,1)] motion-reduce:transition-none ${
+                      current ? "scale-110" : ""
+                    }`}
                   />
                   <span className={collapsed ? "sr-only" : undefined}>{view.label}</span>
                 </a>
@@ -457,7 +457,7 @@ function AppNav({
                     current ? "font-medium text-tb-ink" : "text-tb-muted"
                   }`}
                 >
-                  <span aria-hidden className={`h-2.5 rounded-full ${current ? "w-6" : "w-2.5"} ${DOT_CLASS[view.dot]}`} />
+                  <NavIcon view={id} className={`size-6 ${current ? "" : "opacity-70"}`} />
                   {view.label}
                 </a>
               </li>

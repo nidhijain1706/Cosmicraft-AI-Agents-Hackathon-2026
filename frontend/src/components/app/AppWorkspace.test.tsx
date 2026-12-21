@@ -101,6 +101,23 @@ describe("AppWorkspace", () => {
     }
   });
 
+  it("every nav link shows its page's icon, in the rail and the phone tab bar", async () => {
+    pendingGreetingAndMemories();
+    render(<Harness />);
+    await act(async () => {});
+    for (const view of APP_VIEWS) {
+      const links = [...document.querySelectorAll<HTMLAnchorElement>(`nav a[href="${view.href}"]`)];
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        const icon = link.querySelector("svg[data-icon]")!;
+        expect(icon.getAttribute("data-icon")).toBe(view.id);
+        // Decorative: the link is still named by its label alone.
+        expect(icon.getAttribute("aria-hidden")).toBe("true");
+        expect(link.textContent!.trim()).toBe(view.label);
+      }
+    }
+  });
+
   it("nav links are real links to the page URLs", async () => {
     pendingGreetingAndMemories();
     render(<Harness />);
@@ -361,10 +378,15 @@ describe("collapsible sidebar", () => {
     expect(shell().dataset.nav).toBe("expanded");
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
     expect(toggle().getAttribute("aria-label")).toBe("Collapse sidebar");
+    // A plain arrow: "<" folds the sidebar away, ">" brings it back.
+    const arrow = () => toggle().querySelector("svg")!;
+    expect(arrow().dataset.arrow).toBe("left");
+    expect(arrow().querySelectorAll("path, rect")).toHaveLength(1);
 
     await act(async () => toggle().click());
     expect(shell().dataset.nav).toBe("collapsed");
     expect(toggle().getAttribute("aria-label")).toBe("Expand sidebar");
+    expect(arrow().dataset.arrow).toBe("right");
     // Labels stay for screen readers, and show as a tooltip.
     const study = navLink("Study");
     expect(study.querySelector("span.sr-only")!.textContent).toBe("Study");
