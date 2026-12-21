@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  activateRestDay,
   ApiError,
   buyStoreItem,
   checkinFocus,
@@ -9,6 +10,7 @@ import {
   getProactiveGreeting,
   getStoreCatalog,
   getStoreState,
+  getStreakStatus,
   reactToStoreItem,
   unequipStoreSlot,
 } from "@/lib/api";
@@ -136,5 +138,40 @@ describe("Store helpers", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(400);
     expect((error as ApiError).detail).toBe("Not enough coins.");
+  });
+});
+
+describe("streak helpers", () => {
+  it("GETs the streak for the student's local day", async () => {
+    const fetchMock = mockFetchOk({});
+    await getStreakStatus("s1", { local_date: "2026-12-20", timezone_offset_min: 330 });
+    const url = requestedUrl(fetchMock);
+    expect(url.pathname).toBe("/v1/streaks");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      session_id: "s1",
+      local_date: "2026-12-20",
+      timezone_offset_min: "330",
+    });
+  });
+
+  it("leaves the local day out when none is given (server UTC)", async () => {
+    const fetchMock = mockFetchOk({});
+    await getStreakStatus("s1");
+    expect(Object.fromEntries(requestedUrl(fetchMock).searchParams)).toEqual({ session_id: "s1" });
+  });
+
+  it("POSTs the rest day as JSON and surfaces a 409", async () => {
+    const fetchMock = mockFetchOk({});
+    await activateRestDay({ session_id: "s1", local_date: "2026-12-20", timezone_offset_min: -300 });
+    const init = (fetchMock.mock.calls[0] as unknown[])[1] as RequestInit;
+    expect(requestedUrl(fetchMock).pathname).toBe("/v1/streaks/rest-day");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ session_id: "s1", local_date: "2026-12-20", timezone_offset_min: -300 });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ detail: "Weekly Rest Day already claimed." }), { status: 409 })),
+    );
+    await expect(activateRestDay({ session_id: "s1" })).rejects.toMatchObject({ status: 409 });
   });
 });

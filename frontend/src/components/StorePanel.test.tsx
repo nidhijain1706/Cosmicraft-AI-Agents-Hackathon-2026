@@ -23,6 +23,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     getProactiveGreeting: vi.fn(),
     getConversationTurns: vi.fn(() => Promise.resolve({ session_id: "student_default", turns: [] })),
     getStoreCatalog: vi.fn(),
+    // The provider also loads the daily streak on mount.
+    getStreakStatus: vi.fn(() => import("@/test/streaks").then(({ streakStatus }) => streakStatus())),
     getStoreState: vi.fn(),
     buyStoreItem: vi.fn(),
     equipStoreItem: vi.fn(),

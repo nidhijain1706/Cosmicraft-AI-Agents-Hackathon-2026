@@ -365,6 +365,10 @@ export interface FocusCompleteRequest {
   session_id: string;
   focus_id: string;
   completed: boolean;
+  /** The student's local calendar day, `YYYY-MM-DD` (§8.2). */
+  local_date?: string | null;
+  /** Minutes east of UTC (e.g. 330 for IST); used only without `local_date`. */
+  timezone_offset_min?: number | null;
 }
 
 /** Response of `POST /v1/focus/complete`. */
@@ -373,6 +377,8 @@ export interface FocusCompleteResponse {
   status: string;
   completed_sprints_total: number;
   memory_updates: MemoryFact[];
+  /** Coins and streak progress (§8.3). Absent for a cancelled sprint or an older backend. */
+  reward_summary?: FocusRewardSummary | null;
 }
 
 /** Request body for `POST /v1/focus/checkin` (post-sprint goal check-in). */
@@ -507,6 +513,75 @@ export interface StoreReactRequest {
   session_id: string;
   kind: StoreReactionKind;
   item_id: string;
+}
+
+// ---------------------------------------------------------------------------
+// 1.8 Daily 60m goal, streaks and Focus coins (docs/API_CONTRACTS.md §8)
+// ---------------------------------------------------------------------------
+
+/** The next streak milestone not yet claimed. */
+export interface StreakMilestoneInfo {
+  days: number;
+  bonus_coins: number;
+  days_remaining: number;
+}
+
+/** What a completed Focus sprint earned, in `POST /v1/focus/complete`. */
+export interface FocusRewardSummary {
+  coins_earned: number;
+  /** Wallet balance after this sprint. */
+  total_coins: number;
+  minutes_added: number;
+  today_minutes: number;
+  daily_goal_minutes: number;
+  /** This sprint took today to the daily goal (once per day). */
+  daily_goal_just_completed: boolean;
+  streak: number;
+  longest_streak: number;
+  /** Days of the milestone claimed by this sprint, if any. */
+  milestone_reached: number | null;
+  milestone_bonus_coins: number;
+  freeze_earned: number;
+  freezes_available: number;
+  /** Coins for restarting after a broken streak; 0 otherwise. */
+  comeback_bonus: number;
+  /** `null` once every milestone is claimed. */
+  next_milestone: StreakMilestoneInfo | null;
+  reaction: ReactionPayload | null;
+}
+
+/** Response of `GET /v1/streaks`. */
+export interface StreakStatusResponse {
+  session_id: string;
+  coins: number;
+  /** 0 while the streak is broken (see `streak_broken`). */
+  current_streak: number;
+  longest_streak: number;
+  /** Missed day(s) not covered by a rest day or a freeze. */
+  streak_broken?: boolean;
+  last_goal_date: string | null;
+  today_date: string;
+  today_minutes: number;
+  daily_goal_minutes: number;
+  freezes_available: number;
+  rest_day_available_this_week: boolean;
+  last_rest_date: string | null;
+  claimed_milestones: number[];
+  /** `null` once every milestone is claimed. */
+  next_milestone: StreakMilestoneInfo | null;
+  status_note: string;
+}
+
+/** Request body for `POST /v1/streaks/rest-day`. */
+export interface RestDayRequest {
+  session_id: string;
+  local_date?: string | null;
+  timezone_offset_min?: number | null;
+}
+
+/** Response of `POST /v1/streaks/rest-day`. Error: 409 if one was used in the last 7 days. */
+export interface RestDayResponse extends StreakStatusResponse {
+  reaction: ReactionPayload | null;
 }
 
 // ---------------------------------------------------------------------------

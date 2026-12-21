@@ -14,6 +14,7 @@ import {
   describeRequestError,
   greetingTopic,
   useRevaSession,
+  useRevaStreaks,
   type ChatMessage,
   type RevaSessionValue,
 } from "@/components/RevaSession";
@@ -41,6 +42,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...actual,
     // The provider loads the Store wallet on mount.
     getStoreCatalog: vi.fn(() => Promise.resolve({ items: [], categories: [], slots: [] })),
+    // The provider also loads the daily streak on mount.
+    getStreakStatus: vi.fn(() => import("@/test/streaks").then(({ streakStatus }) => streakStatus())),
     getStoreState: vi.fn(() =>
       Promise.resolve({ session_id: "student_default", coins: 0, owned_items: [], equipped_items: {} }),
     ),
@@ -994,5 +997,34 @@ describe("quick-reply chips", () => {
     expect(
       greetingTopic([memory("current_subject", "Linear Algebra"), memory("weak_topic", " Eigenvalues ")]),
     ).toBe("Eigenvalues");
+  });
+});
+
+describe("daily streak", () => {
+  it("loads the streak once and shares it with every reader", async () => {
+    vi.mocked(api.getProactiveGreeting).mockReturnValue(new Promise<never>(() => {}));
+    const seen: Array<number | undefined> = [];
+    function Reader() {
+      seen.push(useRevaStreaks().streak?.today_minutes);
+      return null;
+    }
+    render(
+      <RevaSessionProvider>
+        <Reader />
+        <Reader />
+      </RevaSessionProvider>,
+    );
+    await act(async () => {});
+    expect(api.getStreakStatus).toHaveBeenCalledTimes(1);
+    expect(seen.slice(-2)).toEqual([42, 42]);
+  });
+
+  it("refuses to be read outside the provider", () => {
+    function Reader() {
+      useRevaStreaks();
+      return null;
+    }
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => render(<Reader />)).toThrow("useRevaStreaks must be used inside <RevaSessionProvider>.");
   });
 });

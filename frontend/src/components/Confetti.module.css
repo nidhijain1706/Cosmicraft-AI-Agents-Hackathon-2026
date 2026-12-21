@@ -1,0 +1,34 @@
+.root {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.piece {
+  position: absolute;
+  top: -0.5rem;
+  width: 0.4rem;
+  height: 0.7rem;
+  border-radius: 1px;
+  opacity: 0;
+  animation: reva-confetti-fall 1.6s ease-in forwards;
+}
+
+@keyframes reva-confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(9rem) rotate(540deg);
+  }
+}
+
+/* The component also skips rendering; this covers a preference change mid-burst. */
+@media (prefers-reduced-motion: reduce) {
+  .root {
+    display: none;
+  }
+}

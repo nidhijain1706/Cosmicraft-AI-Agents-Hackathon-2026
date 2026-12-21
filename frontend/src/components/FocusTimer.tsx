@@ -7,8 +7,12 @@
  * - Start, pause and reset. While a sprint runs, REVA rests with `focused`
  *   eyes (chat replies still play, then REVA goes back to focusing).
  * - The sprint is logged with `POST /v1/focus/start`. At zero REVA plays a
- *   celebration and the sprint is completed with `POST /v1/focus/complete`,
- *   which updates the `completed_focus_sprints` memory. Reset cancels it.
+ *   celebration and the sprint is completed with `POST /v1/focus/complete`
+ *   (with the student's local day), which updates the `completed_focus_sprints`
+ *   memory and returns what it earned: coins, today's minutes toward the
+ *   60-minute goal, and any streak milestone or comeback bonus. Those show in
+ *   a reward card, the wallet and streak reload at once, and a goal, milestone
+ *   or comeback gets REVA's own reaction and confetti. Reset cancels it.
  * - Sprint goal check-in: if the sprint had a topic, REVA asks "Did you finish
  *   it?" and saves the answer with `POST /v1/focus/checkin` (a
  *   `last_completed_goal` or `weak_topic` memory). If still working on it, the
@@ -25,11 +29,14 @@
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { useOpenWorkspaceTab } from "@/components/layout/workspaceNav";
-import { useRevaSession } from "@/components/RevaSession";
+import { celebrationHeadline, FocusRewardCard, isStreakEvent, storeGoalNudge } from "@/components/FocusReward";
+import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
 import { checkinFocus, completeFocus, startFocus } from "@/lib/api";
 import type { RobotPose } from "@/lib/keyframePlayer";
 import { FOCUS_COMPLETE_BEHAVIOR } from "@/lib/sampleBehaviors";
 import { soundSynth } from "@/lib/soundSynth";
+import { localDay } from "@/lib/useStreaks";
+import type { FocusRewardSummary } from "@/types/reva";
 
 export const FOCUS_PRESETS = [
   { id: "25m", label: "25m", seconds: 25 * 60, hint: "Pomodoro" },
@@ -93,6 +100,12 @@ interface Notice {
   text: string;
 }
 
+/** What the last completed sprint earned, shown until the next sprint or Reset. */
+interface Reward {
+  summary: FocusRewardSummary;
+  storeNudge: string | null;
+}
+
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
 const BUTTON =
   "rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
@@ -119,6 +132,8 @@ export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }
     sendMessage,
     setStudyMode,
   } = useRevaSession();
+  const { catalog, ownedItems, refreshStoreState } = useRevaStore();
+  const { applyReward } = useRevaStreaks();
   const openTab = useOpenWorkspaceTab();
   const topicId = useId();
   const blockedId = useId();
@@ -133,6 +148,7 @@ export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }
   const [mode, setMode] = useState<Mode>("focus");
   const [checkin, setCheckin] = useState<Checkin | null>(null);
   const [ambientOn, setAmbientOn] = useState(false);
+  const [reward, setReward] = useState<Reward | null>(null);
 
   const preset = FOCUS_PRESETS.find((p) => p.id === presetId) ?? FOCUS_PRESETS[0];
   const focusMs = preset.seconds * 1000;
@@ -221,12 +237,33 @@ export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }
       return;
     }
     try {
-      const result = await completeFocus({ session_id: sessionId, focus_id: focusId, completed: true });
+      const result = await completeFocus({
+        session_id: sessionId,
+        focus_id: focusId,
+        completed: true,
+        ...localDay(),
+      });
+      const summary = result.reward_summary ?? null;
+      // The coins are banked whatever the timer does next, so always reload them.
+      if (summary) {
+        applyReward(summary);
+        void refreshStoreState();
+      }
       if (sprint !== sprintRef.current) return;
       const total = result.completed_sprints_total;
+      // The reward card isn't a live region, so a celebration is announced here.
+      const sprints =
+        (summary && celebrationHeadline(summary)) ?? `That's ${total} focus sprint${total === 1 ? "" : "s"} so far.`;
+      if (summary) {
+        setReward({ summary, storeNudge: storeGoalNudge(catalog, ownedItems, summary.total_coins) });
+        if (summary.reaction && isStreakEvent(summary)) playBehavior(summary.reaction.behavior);
+      }
       report({
         tone: "success",
-        text: `Sprint complete! That's ${total} focus sprint${total === 1 ? "" : "s"} so far.`,
+        text:
+          summary && summary.coins_earned > 0
+            ? `Sprint complete! +${summary.coins_earned} coin${summary.coins_earned === 1 ? "" : "s"}. ${sprints}`
+            : `Sprint complete! ${sprints}`,
       });
       notifyMemoryChanged();
     } catch {
@@ -257,6 +294,7 @@ export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }
     setRemainingMs(next.seconds * 1000);
     setMode("focus");
     clearCheckin();
+    setReward(null);
     if (phase === "done") setPhase("idle");
   }
 
@@ -266,6 +304,7 @@ export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }
     // Always a focus sprint, also when called from a finished break.
     setMode("focus");
     clearCheckin();
+    setReward(null);
     endsAtRef.current = Date.now() + focusMs;
     setRemainingMs(focusMs);
     setPhase("running");
@@ -380,6 +419,7 @@ export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }
       setPhase("idle");
       setRemainingMs(focusMs);
       clearCheckin();
+      setReward(null);
       setNotice(timerActive ? { tone: "info", text: "Break ended." } : null);
       return;
     }
@@ -400,6 +440,7 @@ export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }
     setPhase("idle");
     setRemainingMs(focusMs);
     clearCheckin();
+    setReward(null);
     setNotice(active ? { tone: "info", text: "Sprint cancelled." } : null);
   }
 
@@ -585,6 +626,8 @@ export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }
           Sound is muted. Unmute to hear the ambient noise.
         </p>
       )}
+
+      {reward && <FocusRewardCard reward={reward.summary} storeNudge={reward.storeNudge} />}
 
       {checkin && (
         <div
