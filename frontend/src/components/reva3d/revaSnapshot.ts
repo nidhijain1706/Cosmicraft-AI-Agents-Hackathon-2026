@@ -37,10 +37,11 @@ function setUp(): boolean {
   const sun = new THREE.DirectionalLight(0xffffff, 1.5);
   sun.position.set(-3, 6, 6);
   scene.add(sun);
-  // Head and shoulders, where every wearable shows.
-  camera = new THREE.PerspectiveCamera(24, 1, 0.1, 100);
-  camera.position.set(0, 2.4, 7.4);
-  camera.lookAt(0, 1.7, 0);
+  // The live avatar's full framing, a little wider, so hats, helmets and
+  // world items beside REVA all stay in the picture.
+  camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
+  camera.position.set(0, 2.9, 10.5);
+  camera.lookAt(0, 1.8, 0);
   rig = createReva();
   scene.add(rig.root);
   return true;
