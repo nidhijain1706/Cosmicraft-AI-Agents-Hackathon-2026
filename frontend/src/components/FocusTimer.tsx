@@ -608,7 +608,8 @@ export function FocusTimer({
           data-testid="focus-reset"
           className={`${BUTTON} ${SECONDARY} ${FOCUS_RING}`}
         >
-          {timerActive && mode === "focus" ? "End sprint" : "Reset"}
+          {/* It cancels: no coins, and the sprint isn't saved. */}
+          {timerActive && mode === "focus" ? "Cancel sprint" : "Reset"}
         </button>
         {startBlocked && (
           <span id={blockedId} className="text-[15px] text-tb-muted">
