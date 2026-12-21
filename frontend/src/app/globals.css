@@ -1,5 +1,94 @@
 @import "tailwindcss";
 
+/*
+ * Two design token sets, scoped so they never mix:
+ *   .theme-desk    landing page (/), Desk Diorama
+ *   .theme-toybox  the app (/app/...), Toy Box
+ * Each scope defines its own colour variables and the two font roles
+ * (--theme-display, --theme-ui). The @theme block below maps them to Tailwind
+ * utilities: `bg-tb-cobalt`, `text-desk-ink`, `font-display`, and so on. A
+ * `tb-*` utility outside .theme-toybox resolves to nothing, so a stray class
+ * shows up as missing colour rather than as the wrong palette.
+ */
+
 :root {
   color-scheme: dark;
+}
+
+.theme-toybox {
+  color-scheme: light;
+  --tb-cloud: #f3f5fa;
+  --tb-cloud-floor: #e3e7f0;
+  --tb-white: #ffffff;
+  --tb-cobalt: #2350ff;
+  --tb-cobalt-floor: #1f47e6;
+  --tb-sunflower: #ffc83d;
+  --tb-sunflower-floor: #f0b72e;
+  --tb-tomato: #ff5b3a;
+  --tb-tomato-floor: #ec4e2f;
+  --tb-mint: #2fcb8a;
+  --tb-mint-floor: #29b87c;
+  --tb-ink: #121a33;
+  /* Ink at 64%, flattened onto white. */
+  --tb-muted: #676c7c;
+  --theme-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --theme-ui: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  background-color: var(--tb-cloud);
+  color: var(--tb-ink);
+  font-family: var(--theme-ui);
+}
+
+.theme-desk {
+  color-scheme: light;
+  --desk-sky: #eaf1ff;
+  --desk-top: #ffffff;
+  --desk-edge: #c8d6f5;
+  --desk-edge-left: #d5e0f7;
+  --desk-edge-right: #bcccf0;
+  --desk-blue: #3a62ff;
+  --desk-blue-lip: #2643c4;
+  /* Small Graph Blue text on Sky Paper needs the darker step for 4.5:1. */
+  --desk-blue-text: #2f52e8;
+  --desk-highlighter: #ffe04a;
+  --desk-pink: #ff9db4;
+  --desk-ink: #1b2440;
+  --desk-pencil: #56618a;
+  --theme-display: var(--font-gabarito), ui-sans-serif, system-ui, sans-serif;
+  --theme-ui: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  background-color: var(--desk-sky);
+  color: var(--desk-ink);
+  font-family: var(--theme-ui);
+}
+
+@theme inline {
+  --font-display: var(--theme-display);
+  --font-ui: var(--theme-ui);
+  --font-mono-json: var(--font-jetbrains), ui-monospace, monospace;
+
+  --color-tb-cloud: var(--tb-cloud);
+  --color-tb-cloud-floor: var(--tb-cloud-floor);
+  --color-tb-white: var(--tb-white);
+  --color-tb-cobalt: var(--tb-cobalt);
+  --color-tb-cobalt-floor: var(--tb-cobalt-floor);
+  --color-tb-sunflower: var(--tb-sunflower);
+  --color-tb-sunflower-floor: var(--tb-sunflower-floor);
+  --color-tb-tomato: var(--tb-tomato);
+  --color-tb-tomato-floor: var(--tb-tomato-floor);
+  --color-tb-mint: var(--tb-mint);
+  --color-tb-mint-floor: var(--tb-mint-floor);
+  --color-tb-ink: var(--tb-ink);
+  --color-tb-muted: var(--tb-muted);
+
+  --color-desk-sky: var(--desk-sky);
+  --color-desk-top: var(--desk-top);
+  --color-desk-edge: var(--desk-edge);
+  --color-desk-edge-left: var(--desk-edge-left);
+  --color-desk-edge-right: var(--desk-edge-right);
+  --color-desk-blue: var(--desk-blue);
+  --color-desk-blue-lip: var(--desk-blue-lip);
+  --color-desk-blue-text: var(--desk-blue-text);
+  --color-desk-highlighter: var(--desk-highlighter);
+  --color-desk-pink: var(--desk-pink);
+  --color-desk-ink: var(--desk-ink);
+  --color-desk-pencil: var(--desk-pencil);
 }
