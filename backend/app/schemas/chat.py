@@ -105,26 +105,6 @@ class ChatResponse(BaseModel):
     personality_state: PersonalityState
 
 
-class StudioGenerateRequest(BaseModel):
-    """Request payload for POST /v1/studio/generate."""
-
-    session_id: NonBlankStr = "student_default"
-    prompt: NonBlankStr
-    mood: str | None = None
-
-
-class StudioGenerateResponse(BaseModel):
-    """Response payload for POST /v1/studio/generate."""
-
-    run_id: str
-    session_id: str
-    prompt: str
-    validation_status: ValidationStatus
-    retry_count: int = Field(default=0, ge=0)
-    behavior: BehaviorJSON
-    trace: list[AgentTraceStep] = Field(default_factory=list)
-
-
 class ProactiveResponse(BaseModel):
     """Response payload for GET /v1/proactive."""
 
@@ -181,8 +161,6 @@ __all__ = [
     "ProactiveResponse",
     "ReactionPayload",
     "SoundPreset",
-    "StudioGenerateRequest",
-    "StudioGenerateResponse",
     "SurpriseRequest",
     "SurpriseResponse",
     "TraceStatus",
