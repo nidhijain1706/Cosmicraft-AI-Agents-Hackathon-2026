@@ -24,16 +24,22 @@ export default function PrivacyPage() {
           The facts you tell REVA, your chat history, focus sprints, coins, wardrobe and streak are saved in the
           database of the REVA backend that serves this app.
         </p>
+        <p className="text-desk-pencil">
+          <strong className="font-medium text-desk-ink">Everyone using one REVA shares it.</strong> Without accounts,
+          every visitor to the same deployment talks to the same REVA: what you tell it can be seen by the next
+          person who opens the app, so don&rsquo;t share anything private on a public demo.
+        </p>
         <h2 className="font-display text-[28px] tracking-[-0.02em]">Where your messages go</h2>
         <p className="text-desk-pencil">
           To reply, the backend sends your message and the memories it needs to the language model provider it is
-          set up with (Google, OpenAI or Anthropic). In mock mode nothing leaves the backend.
+          set up with (Google, OpenAI or Anthropic). Ideas you type in the Studio go there too. In mock mode
+          nothing leaves the backend.
         </p>
         <h2 className="font-display text-[28px] tracking-[-0.02em]">Changing your mind</h2>
         <p className="text-desk-pencil">
           The <Link href="/app/memory" className={LINK}>Memory</Link> page shows everything REVA remembers. Edit or
           delete any fact there, or choose &ldquo;Forget everything&rdquo; to clear your memories, coins, wardrobe,
-          streak and chat history.
+          streak and chat history. Because the REVA is shared, that clears it for everyone using it.
         </p>
       </main>
     </div>
