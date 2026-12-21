@@ -108,6 +108,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
   const [focusPrefill, setFocusPrefill] = useState<{ text: string; nonce: number } | null>(null);
   const clientToday = useClientToday();
   const now = today ?? clientToday;
+  const [navCollapsed, setNavCollapsed] = useNavCollapsed();
 
   // Page changes, from a click or the browser's back button.
   const previous = useRef<AppViewId>(active);
@@ -198,12 +199,24 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
     <WorkspaceNavContext.Provider value={openTab}>
       <div
         data-testid="split-pane"
-        className="min-h-dvh bg-tb-cloud lg:grid lg:h-dvh lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-4 lg:p-4 lg:pl-5"
+        data-nav={navCollapsed ? "collapsed" : "expanded"}
+        className={`min-h-dvh bg-tb-cloud lg:grid lg:h-dvh lg:gap-4 lg:p-4 lg:pl-5 lg:transition-[grid-template-columns] lg:duration-200 motion-reduce:transition-none ${
+          navCollapsed ? "lg:grid-cols-[64px_minmax(0,1fr)]" : "lg:grid-cols-[232px_minmax(0,1fr)]"
+        }`}
       >
-        <AppNav active={active} onNavigate={onNavigate} registerNav={registerNav} />
+        <AppNav
+          active={active}
+          onNavigate={onNavigate}
+          registerNav={registerNav}
+          collapsed={navCollapsed}
+          onToggleCollapsed={() => setNavCollapsed(!navCollapsed)}
+        />
         {/* One dock for every breakpoint: bottom of the rail on desktop, a
             round button above the tab bar on phones. */}
-        <RobotPane className="fixed right-4 bottom-[88px] z-30 lg:right-auto lg:bottom-4 lg:left-5 lg:w-[232px]" />
+        <RobotPane
+          compact={navCollapsed}
+          className={`fixed right-4 bottom-[88px] z-30 lg:right-auto lg:bottom-4 lg:left-5 ${navCollapsed ? "lg:w-16" : "lg:w-[232px]"}`}
+        />
 
         <main className="flex min-h-0 flex-col bg-white px-5 pt-6 pb-40 sm:px-8 lg:rounded-[30px] lg:px-12 lg:pt-10 lg:pb-10">
           <TopBar
@@ -305,16 +318,50 @@ function RevaRing({ className = "" }: { className?: string }) {
   );
 }
 
+export const NAV_COLLAPSED_KEY = "reva:nav-collapsed";
+
+/**
+ * Whether the desktop rail is collapsed to its buttons. Remembered in
+ * localStorage; read after mount, so the server render and the first client
+ * render agree (expanded).
+ */
+export function useNavCollapsed(): [boolean, (collapsed: boolean) => void] {
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try {
+      // Reading storage has to wait for the browser.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (window.localStorage.getItem(NAV_COLLAPSED_KEY) === "1") setCollapsed(true);
+    } catch {
+      // Storage blocked: keep the default.
+    }
+  }, []);
+  const update = useCallback((next: boolean) => {
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(NAV_COLLAPSED_KEY, next ? "1" : "0");
+    } catch {
+      // Storage blocked: the choice lasts for this visit only.
+    }
+  }, []);
+  return [collapsed, update];
+}
+
 function AppNav({
   active,
   onNavigate,
   registerNav,
+  collapsed,
+  onToggleCollapsed,
 }: {
   active: AppViewId;
   onNavigate: (view: AppViewId) => void;
   registerNav: (id: AppViewId, node: HTMLAnchorElement | null) => void;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const railListId = useId();
   const moreId = useId();
   const moreRef = useRef<HTMLLIElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
@@ -348,14 +395,40 @@ function AppNav({
     <>
       {/* Desktop: left rail. */}
       <nav aria-label="REVA" className="hidden min-h-0 flex-col lg:flex">
-        <Link
-          href="/"
-          className={`mb-8 flex items-center gap-2.5 rounded-full px-3 py-2 text-[22px] font-medium tracking-[-0.02em] ${FOCUS_RING}`}
-        >
-          <RevaRing className="size-8" />
-          REVA
-        </Link>
-        <ul className="flex flex-col gap-1.5">
+        <div className={`mb-8 flex items-center gap-1 ${collapsed ? "flex-col" : "justify-between"}`}>
+          <Link
+            href="/"
+            className={`flex items-center gap-2.5 rounded-full py-2 text-[22px] font-medium tracking-[-0.02em] ${FOCUS_RING} ${
+              collapsed ? "px-2" : "px-3"
+            }`}
+          >
+            <RevaRing className="size-8" />
+            <span className={collapsed ? "sr-only" : undefined}>REVA</span>
+          </Link>
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            aria-expanded={!collapsed}
+            aria-controls={railListId}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            data-testid="nav-collapse"
+            className={`grid size-10 place-items-center rounded-full text-tb-muted hover:bg-white hover:text-tb-ink ${FOCUS_RING}`}
+          >
+            <svg aria-hidden viewBox="0 0 20 20" fill="none" className="size-5">
+              <rect x="2.75" y="3.75" width="14.5" height="12.5" rx="3" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M7.5 4v12" stroke="currentColor" strokeWidth="1.5" />
+              <path
+                d={collapsed ? "M11 8l2 2-2 2" : "M13 8l-2 2 2 2"}
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+        <ul id={railListId} className="flex flex-col gap-1.5">
           {APP_VIEWS.map((view) => {
             const current = view.id === active;
             return (
@@ -365,9 +438,10 @@ function AppNav({
                   href={view.href}
                   aria-current={current ? "page" : undefined}
                   onClick={follow(view.id)}
-                  className={`flex items-center gap-4 rounded-full px-4 py-3 text-[17px] transition-colors ${FOCUS_RING} ${
+                  title={collapsed ? view.label : undefined}
+                  className={`flex items-center gap-4 rounded-full py-3 text-[17px] transition-colors ${FOCUS_RING} ${
                     current ? "bg-white font-medium" : "hover:bg-white/60"
-                  }`}
+                  } ${collapsed ? "justify-center px-0" : "px-4"}`}
                 >
                   <span
                     aria-hidden
@@ -375,7 +449,7 @@ function AppNav({
                       current ? "w-6" : "w-3"
                     } ${DOT_CLASS[view.dot]}`}
                   />
-                  {view.label}
+                  <span className={collapsed ? "sr-only" : undefined}>{view.label}</span>
                 </a>
               </li>
             );
