@@ -217,14 +217,18 @@ describe("AppWorkspace", () => {
     )!;
     const panel = document.getElementById(chip.getAttribute("aria-controls")!)!;
     expect(panel.hidden).toBe(true);
-    expect(panel.querySelector("[data-testid=streak-widget]")).not.toBeNull();
+    // Closed, it holds nothing: one streak widget per page (Focus has its own).
+    expect(panel.querySelector("[data-testid=streak-widget]")).toBeNull();
     await act(async () => chip.click());
     expect(chip.getAttribute("aria-expanded")).toBe("true");
     expect(panel.hidden).toBe(false);
+    expect(document.querySelectorAll("[data-testid=streak-widget]")).toHaveLength(2);
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
     expect(panel.hidden).toBe(true);
+    expect(document.activeElement).toBe(chip);
+    expect(document.querySelectorAll("[data-testid=streak-widget]")).toHaveLength(1);
   });
 });
 
@@ -283,6 +287,25 @@ describe("Today", () => {
     expect(navLink("Focus").getAttribute("aria-current")).toBe("page");
     expect((byTestId("focus-topic") as HTMLInputElement).value).toBe("Eigenvalues");
     expect(byTestId("focus-preset-25m")!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("focus lands on Start once Focus is showing, even when the URL changes later", async () => {
+    withMemories();
+    render(<Harness />);
+    await act(async () => {});
+    await act(async () => byTestId("today-start-sprint")!.click());
+    expect(document.activeElement).toBe(byTestId("focus-start"));
+  });
+
+  it("'Try on' twice keeps the item on", async () => {
+    withMemories();
+    render(<Harness />);
+    await act(async () => {});
+    // A double tap: the second lands before the router has moved on.
+    const tryOn = byTestId("today-next-store")!;
+    await act(async () => tryOn.click());
+    await act(async () => tryOn.click());
+    expect(byTestId("preview-pill")).not.toBeNull();
   });
 
   it("'Try on' opens the Wardrobe with the item previewed", async () => {
