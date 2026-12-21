@@ -162,7 +162,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
             subtitle={active === "today" ? (now ? longDate(now) : undefined) : (subtitleFor(active, memories.map) ?? undefined)}
             initial={initial}
           />
-          <div className="mt-6 min-h-0 flex-1 overflow-y-auto lg:mt-8">
+          <div className="relative mt-6 min-h-0 flex-1 overflow-y-auto max-lg:pb-24 lg:mt-8">
             {APP_VIEWS.map((v) => (
               <section
                 key={v.id}
@@ -372,8 +372,8 @@ function AppNav({
 function TopBar({ title, subtitle, initial }: { title: string; subtitle?: string; initial: string }) {
   return (
     <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <div className="flex min-w-0 flex-1 items-baseline gap-x-5 gap-y-1 max-sm:flex-col">
-        <h1 className="font-display text-[40px] leading-[0.95] font-normal tracking-[-0.045em] [font-variation-settings:'opsz'_96] sm:text-[46px]">
+      <div className="flex min-w-fit flex-1 items-baseline gap-x-5 gap-y-1 max-sm:flex-col">
+        <h1 className="font-display text-[36px] leading-[0.95] font-normal tracking-[-0.045em] [font-variation-settings:'opsz'_96] sm:text-[46px]">
           {title}
         </h1>
         {subtitle && <p className="truncate text-[17px] text-tb-muted">{subtitle}</p>}
@@ -384,7 +384,7 @@ function TopBar({ title, subtitle, initial }: { title: string; subtitle?: string
         <span
           aria-label={initial ? `Signed in as ${initial}` : "You"}
           role="img"
-          className="grid size-12 place-items-center rounded-full bg-tb-ink text-[17px] font-medium text-white"
+          className="grid size-12 place-items-center rounded-full bg-tb-ink text-[17px] font-medium text-white max-sm:hidden"
         >
           {initial || "?"}
         </span>

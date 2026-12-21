@@ -106,9 +106,17 @@ interface Reward {
   storeNudge: string | null;
 }
 
-const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 const BUTTON =
-  "rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+  "rounded-full px-5 py-2.5 text-[16.5px] font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+/** Primary action: an Ink pill. */
+const PRIMARY = "bg-tb-ink text-white hover:bg-tb-ink/90";
+/** Secondary action: an outlined pill. */
+const SECONDARY = "bg-white text-tb-ink shadow-[inset_0_0_0_2px_var(--tb-cloud-floor)] hover:bg-tb-cloud";
+/** The segmented progress bar has one block a minute, capped so it stays one row. */
+function progressBlocks(durationMs: number): number {
+  return Math.min(25, Math.max(5, Math.round(durationMs / 60_000)));
+}
 
 export interface FocusTimerProps {
   /** Why starting is not possible right now (e.g. a Simon Says game is on). */
@@ -471,20 +479,60 @@ export function FocusTimer({
   const breakOver = mode === "break" && phase === "done";
   const sprintOver = mode === "focus" && phase === "done";
 
+  const blocks = progressBlocks(durationMs);
+  const filled = Math.round(Math.min(1, Math.max(0, progress)) * blocks);
+
   return (
-    <section
-      aria-labelledby="focus-timer-title"
-      data-testid="focus-timer"
-      className="flex flex-col gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4"
-    >
-      <div>
-        <h2 id="focus-timer-title" className="text-base font-semibold text-slate-100">
-          Focus Mode
-        </h2>
-        <p className="text-sm text-slate-400">REVA holds focused eyes while you work and celebrates when you finish.</p>
+    <section aria-labelledby="focus-timer-title" data-testid="focus-timer" className="flex flex-col gap-6">
+      <h2 id="focus-timer-title" className="sr-only">
+        Focus Mode
+      </h2>
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor={topicId} className="sr-only">
+          What are you focusing on? (optional)
+        </label>
+        <input
+          id={topicId}
+          type="text"
+          value={topic}
+          maxLength={FOCUS_TOPIC_MAX_LENGTH}
+          readOnly={timerActive}
+          onChange={(event) => setTopic(event.target.value)}
+          placeholder="What are you focusing on? (optional)"
+          data-testid="focus-topic"
+          className={`rounded-[14px] bg-transparent px-3 py-1.5 text-[clamp(18px,1.6vw,22px)] font-medium text-tb-ink placeholder:font-normal placeholder:text-tb-muted hover:bg-tb-cloud read-only:hover:bg-transparent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-tb-cobalt`}
+        />
       </div>
 
-      <div role="group" aria-label="Timer length" className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-5">
+        {mode === "break" && (
+          <p className="text-[15px] font-medium text-tb-ink" data-testid="focus-mode-label">
+            <span aria-hidden="true" className="mr-2 inline-block size-2.5 rounded-full bg-tb-mint" />
+            Break
+          </p>
+        )}
+        <p
+          role="timer"
+          aria-label={mode === "break" ? "Break time left" : "Time left"}
+          data-testid="focus-clock"
+          className="font-display text-[clamp(88px,11vw,168px)] leading-[0.85] tracking-[-0.04em] tabular-nums text-tb-ink"
+        >
+          {formatClock(remainingMs)}
+        </p>
+        <div aria-hidden="true" className="flex max-w-[560px] gap-1.5">
+          {Array.from({ length: blocks }, (_, index) => (
+            <span
+              key={index}
+              className={`h-4 flex-1 rounded-[5px] transition-colors duration-300 ${
+                index < filled ? (mode === "break" ? "bg-tb-mint" : "bg-tb-ink") : "bg-tb-cloud"
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div role="group" aria-label="Timer length" className="flex flex-wrap gap-1">
         {FOCUS_PRESETS.map((p) => {
           const selected = p.id === presetId;
           return (
@@ -496,75 +544,24 @@ export function FocusTimer({
               onClick={() => choosePreset(p.id)}
               data-testid={`focus-preset-${p.id}`}
               className={[
-                "rounded-full border px-3 py-1 text-sm transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-60",
+                "rounded-full px-3.5 py-1.5 text-[15px] transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-60",
                 FOCUS_RING,
-                selected
-                  ? "border-sky-400 bg-sky-400/20 text-sky-100"
-                  : "border-slate-700 bg-slate-800 text-slate-300 hover:border-slate-500 hover:text-slate-100",
+                selected ? "bg-tb-cloud font-medium text-tb-ink" : "text-tb-muted hover:text-tb-ink",
               ].join(" ")}
             >
-              {p.label} <span className="text-xs text-slate-400">{p.hint}</span>
+              {p.label} <span className="text-[13px] text-tb-muted">{p.hint}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor={topicId} className="text-xs uppercase tracking-wide text-slate-400">
-          What are you focusing on? (optional)
-        </label>
-        <input
-          id={topicId}
-          type="text"
-          value={topic}
-          maxLength={FOCUS_TOPIC_MAX_LENGTH}
-          readOnly={timerActive}
-          onChange={(event) => setTopic(event.target.value)}
-          placeholder="e.g. Linear Algebra"
-          data-testid="focus-topic"
-          className={`rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 read-only:opacity-70 ${FOCUS_RING}`}
-        />
-      </div>
-
-      <div className="flex flex-col items-center gap-2">
-        {mode === "break" && (
-          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-300" data-testid="focus-mode-label">
-            Break
-          </p>
-        )}
-        <p
-          role="timer"
-          aria-label={mode === "break" ? "Break time left" : "Time left"}
-          data-testid="focus-clock"
-          className="font-mono text-5xl font-semibold tabular-nums text-slate-50"
-        >
-          {formatClock(remainingMs)}
-        </p>
-        <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-          <div
-            className={`h-full rounded-full transition-[width] duration-300 ${mode === "break" ? "bg-emerald-400" : "bg-cyan-400"}`}
-            style={{ width: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` }}
-          />
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         {phase === "running" ? (
-          <button
-            type="button"
-            onClick={pause}
-            data-testid="focus-pause"
-            className={`${BUTTON} border-amber-400/50 bg-amber-400/10 text-amber-100 hover:bg-amber-400/20 ${FOCUS_RING}`}
-          >
+          <button type="button" onClick={pause} data-testid="focus-pause" className={`${BUTTON} ${PRIMARY} ${FOCUS_RING}`}>
             Pause
           </button>
         ) : phase === "paused" ? (
-          <button
-            type="button"
-            onClick={resume}
-            data-testid="focus-resume"
-            className={`${BUTTON} border-cyan-400/50 bg-cyan-400/10 text-cyan-100 hover:bg-cyan-400/20 ${FOCUS_RING}`}
-          >
+          <button type="button" onClick={resume} data-testid="focus-resume" className={`${BUTTON} ${PRIMARY} ${FOCUS_RING}`}>
             Resume
           </button>
         ) : breakOver ? (
@@ -574,7 +571,7 @@ export function FocusTimer({
             aria-disabled={startBlocked || undefined}
             aria-describedby={startBlocked ? blockedId : undefined}
             data-testid="focus-next-sprint"
-            className={`${BUTTON} border-cyan-400/50 bg-cyan-400/10 text-cyan-100 hover:bg-cyan-400/20 ${FOCUS_RING}`}
+            className={`${BUTTON} ${PRIMARY} ${FOCUS_RING}`}
           >
             Start next focus sprint
           </button>
@@ -585,28 +582,18 @@ export function FocusTimer({
             aria-disabled={startBlocked || undefined}
             aria-describedby={startBlocked ? blockedId : undefined}
             data-testid="focus-start"
-            className={`${BUTTON} border-cyan-400/50 bg-cyan-400/10 text-cyan-100 hover:bg-cyan-400/20 ${FOCUS_RING}`}
+            className={`${BUTTON} ${PRIMARY} ${FOCUS_RING}`}
           >
             {phase === "done" ? "Start another" : "Start"}
           </button>
         )}
         {sprintOver && (
-          <button
-            type="button"
-            onClick={startBreak}
-            data-testid="focus-break"
-            className={`${BUTTON} border-emerald-400/50 bg-emerald-400/10 text-emerald-100 hover:bg-emerald-400/20 ${FOCUS_RING}`}
-          >
+          <button type="button" onClick={startBreak} data-testid="focus-break" className={`${BUTTON} bg-tb-mint text-tb-ink hover:bg-tb-mint-floor ${FOCUS_RING}`}>
             Take a 5m break with REVA
           </button>
         )}
         {mode === "break" && timerActive && onPlaySimon && (
-          <button
-            type="button"
-            onClick={onPlaySimon}
-            data-testid="focus-break-simon"
-            className={`${BUTTON} border-fuchsia-400/50 bg-fuchsia-400/10 text-fuchsia-100 hover:bg-fuchsia-400/20 ${FOCUS_RING}`}
-          >
+          <button type="button" onClick={onPlaySimon} data-testid="focus-break-simon" className={`${BUTTON} bg-tb-tomato text-tb-ink hover:bg-tb-tomato-floor ${FOCUS_RING}`}>
             Play Simon Says
           </button>
         )}
@@ -615,36 +602,39 @@ export function FocusTimer({
           onClick={reset}
           aria-disabled={(phase === "idle" && mode === "focus") || undefined}
           data-testid="focus-reset"
-          className={`${BUTTON} border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
+          className={`${BUTTON} ${SECONDARY} ${FOCUS_RING}`}
         >
-          Reset
+          {timerActive && mode === "focus" ? "End sprint" : "Reset"}
         </button>
         {startBlocked && (
-          <span id={blockedId} className="text-xs text-slate-400">
+          <span id={blockedId} className="text-[15px] text-tb-muted">
             {blockedReason}
           </span>
         )}
       </div>
 
-      <button
-        type="button"
-        aria-pressed={ambientOn}
-        aria-describedby={ambientOn && audio.muted ? ambientHintId : undefined}
-        onClick={() => setAmbientOn(!ambientOn)}
-        title="Soft brown noise while a focus sprint runs"
-        data-testid="focus-ambient"
-        className={[
-          "self-start rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-          FOCUS_RING,
-          ambientOn
-            ? "border-cyan-400/60 bg-cyan-400/15 text-cyan-100 hover:bg-cyan-400/25"
-            : "border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700",
-        ].join(" ")}
-      >
-        Ambient sound
-      </button>
+      <div className="flex flex-col gap-2">
+        <p className="text-[15px] font-medium text-tb-muted">Ambient sound</p>
+        <div className="flex w-fit rounded-full bg-tb-cloud p-1">
+          <button
+            type="button"
+            aria-pressed={ambientOn}
+            aria-describedby={ambientOn && audio.muted ? ambientHintId : undefined}
+            onClick={() => setAmbientOn(!ambientOn)}
+            title="Soft brown noise while a focus sprint runs"
+            data-testid="focus-ambient"
+            className={[
+              "rounded-full px-4 py-2 text-[15px] font-medium transition-colors",
+              FOCUS_RING,
+              ambientOn ? "bg-tb-ink text-white" : "text-tb-ink hover:bg-white",
+            ].join(" ")}
+          >
+            <span className="sr-only">Ambient sound: </span>Brown noise {ambientOn ? "on" : "off"}
+          </button>
+        </div>
+      </div>
       {ambientOn && audio.muted && (
-        <p id={ambientHintId} className="-mt-2 text-xs text-slate-400" data-testid="focus-ambient-muted">
+        <p id={ambientHintId} className="-mt-3 text-[13px] text-tb-muted" data-testid="focus-ambient-muted">
           Sound is muted. Unmute to hear the ambient noise.
         </p>
       )}
@@ -656,24 +646,29 @@ export function FocusTimer({
           role="group"
           aria-label="Sprint goal check-in"
           data-testid="focus-checkin"
-          className="flex flex-col gap-2 rounded-xl border border-slate-700 bg-slate-950/60 p-3"
+          className="flex flex-col gap-3 border-t border-tb-cloud-floor pt-5"
         >
           {checkin.status === "done" ? (
-            <p className="text-sm text-slate-200" data-testid="focus-checkin-result">
+            <p className="text-[17px] text-tb-ink" data-testid="focus-checkin-result">
               {checkin.achieved
                 ? `Nice work on ${checkin.topic}! REVA will remember that.`
                 : `No worries. REVA will help you review ${checkin.topic} next time.`}
             </p>
           ) : (
             <>
-              <p className="text-sm font-medium text-slate-100">Did you finish {checkin.topic}?</p>
+              <p className="flex items-center gap-3 text-[17px] text-tb-ink">
+                <span aria-hidden="true" className="size-3 shrink-0 rounded-full bg-tb-sunflower shadow-[0_0_0_5px_var(--tb-sunflower-tint)]" />
+                <span>
+                  Check-in: <span className="font-medium">&ldquo;Did you finish {checkin.topic}?&rdquo;</span>
+                </span>
+              </p>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => void answerCheckin(true)}
                   aria-disabled={checkin.status === "saving" || undefined}
                   data-testid="focus-checkin-yes"
-                  className={`${BUTTON} border-emerald-400/50 bg-emerald-400/10 text-emerald-100 hover:bg-emerald-400/20 ${FOCUS_RING}`}
+                  className={`${BUTTON} bg-tb-mint text-tb-ink hover:bg-tb-mint-floor ${FOCUS_RING}`}
                 >
                   Yes, nailed it!
                 </button>
@@ -682,7 +677,7 @@ export function FocusTimer({
                   onClick={() => void answerCheckin(false)}
                   aria-disabled={checkin.status === "saving" || undefined}
                   data-testid="focus-checkin-no"
-                  className={`${BUTTON} border-amber-400/50 bg-amber-400/10 text-amber-100 hover:bg-amber-400/20 ${FOCUS_RING}`}
+                  className={`${BUTTON} ${SECONDARY} ${FOCUS_RING}`}
                 >
                   Still working on it
                 </button>
@@ -690,7 +685,7 @@ export function FocusTimer({
             </>
           )}
           {checkin.error && (
-            <p className="text-xs text-amber-200" data-testid="focus-checkin-error">
+            <p className="text-xs text-tb-ink" data-testid="focus-checkin-error">
               {checkin.error}
             </p>
           )}
@@ -699,7 +694,7 @@ export function FocusTimer({
               type="button"
               onClick={() => askForHelp(checkin.topic)}
               data-testid="focus-ask-help"
-              className={`${BUTTON} self-start border-violet-400/50 bg-violet-400/10 text-violet-100 hover:bg-violet-400/20 ${FOCUS_RING}`}
+              className={`${BUTTON} self-start bg-tb-cobalt text-white hover:bg-tb-cobalt-floor ${FOCUS_RING}`}
             >
               Ask REVA for help
             </button>
@@ -711,8 +706,8 @@ export function FocusTimer({
         role="status"
         data-testid="focus-status"
         className={[
-          "min-h-5 text-sm",
-          notice?.tone === "warning" ? "text-amber-200" : notice?.tone === "success" ? "text-emerald-200" : "text-slate-300",
+          "min-h-5 text-[15px]",
+          notice?.tone === "warning" ? "text-tb-ink" : notice?.tone === "success" ? "text-tb-ink" : "text-tb-muted",
         ].join(" ")}
       >
         {notice?.text ?? ""}

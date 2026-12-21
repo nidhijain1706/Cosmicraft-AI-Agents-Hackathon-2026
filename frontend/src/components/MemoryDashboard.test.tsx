@@ -271,7 +271,10 @@ describe("Memory Dashboard", () => {
     await renderDashboard();
     await click(byTestId("memory-reset"));
     expect(resetMemories).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain("Delete all 3 memories?");
+    // The confirm says what Reset really clears (the backend resets more than memories).
+    expect(document.body.textContent).toContain(
+      "Reset everything REVA knows? This also clears your coins, wardrobe, streak and chat history.",
+    );
 
     await click(byTestId("memory-reset-cancel"));
     expect(resetMemories).not.toHaveBeenCalled();

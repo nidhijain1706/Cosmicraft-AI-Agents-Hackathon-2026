@@ -13,7 +13,7 @@ import { useId } from "react";
 import { MuteToggle } from "@/components/MuteToggle";
 import { MOODS, useRevaRobot, useRevaSession } from "@/components/RevaSession";
 
-const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 
 export function MoodAndTriggerBar() {
   const { mood, setMood, busy, surprise, speech, voiceReplies, setVoiceReplies } = useRevaSession();
@@ -29,10 +29,10 @@ export function MoodAndTriggerBar() {
       data-testid="mood-audio-bar"
       role="group"
       aria-label="Mood, surprise and audio controls"
-      className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3"
+      className="flex flex-col gap-3 rounded-xl border border-transparent bg-tb-cloud px-4 py-3"
     >
       <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby={moodLabelId}>
-        <span id={moodLabelId} className="mr-1 text-xs uppercase tracking-wide text-slate-400">
+        <span id={moodLabelId} className="mr-1 text-xs uppercase tracking-wide text-tb-muted">
           Your mood
         </span>
         {MOODS.map(({ value, label }) => {
@@ -48,8 +48,8 @@ export function MoodAndTriggerBar() {
                 "rounded-full border px-3 py-1 text-sm transition-colors",
                 FOCUS_RING,
                 selected
-                  ? "border-sky-400 bg-sky-400/20 text-sky-100"
-                  : "border-slate-700 bg-slate-800 text-slate-300 hover:border-slate-500 hover:text-slate-100",
+                  ? "border-transparent bg-tb-cobalt-tint text-tb-ink"
+                  : "border-transparent bg-tb-cloud text-tb-muted hover:border-transparent hover:text-tb-ink",
               ].join(" ")}
             >
               {label}
@@ -60,8 +60,8 @@ export function MoodAndTriggerBar() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs uppercase tracking-wide text-slate-400">Expression</p>
-          <p className="text-sm capitalize text-slate-200" data-testid="expression-label">
+          <p className="text-xs uppercase tracking-wide text-tb-muted">Expression</p>
+          <p className="text-sm capitalize text-tb-ink" data-testid="expression-label">
             {pose.eyes}
           </p>
         </div>
@@ -77,8 +77,8 @@ export function MoodAndTriggerBar() {
             aria-busy={busy === "surprise"}
             data-testid="surprise-me"
             className={[
-              "rounded-lg border border-fuchsia-400/50 bg-fuchsia-400/10 px-3 py-1.5 text-sm font-medium text-fuchsia-100 transition-colors",
-              "hover:bg-fuchsia-400/20 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+              "rounded-lg border border-transparent bg-tb-tomato-tint px-3 py-1.5 text-sm font-medium text-tb-ink transition-colors",
+              "hover:brightness-95 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
               FOCUS_RING,
             ].join(" ")}
           >
@@ -100,10 +100,10 @@ export function MoodAndTriggerBar() {
               "rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors",
               FOCUS_RING,
               voiceUnsupported
-                ? "cursor-not-allowed border-slate-800 bg-slate-900 text-slate-500"
+                ? "cursor-not-allowed border-transparent bg-tb-cloud text-tb-muted"
                 : voiceReplies
-                  ? "border-emerald-400/60 bg-emerald-400/10 text-emerald-100 hover:bg-emerald-400/20"
-                  : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700",
+                  ? "border-transparent bg-tb-mint-tint text-tb-ink hover:brightness-95"
+                  : "border-transparent bg-tb-cloud text-tb-ink hover:bg-tb-cloud-floor",
             ].join(" ")}
           >
             Voice

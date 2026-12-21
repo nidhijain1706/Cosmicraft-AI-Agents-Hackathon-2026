@@ -61,31 +61,31 @@ export function FocusRewardCard({ reward, storeNudge }: { reward: FocusRewardSum
       data-testid="focus-reward"
       data-celebrating={headline ? "true" : undefined}
       className={[
-        "relative flex flex-col gap-1.5 overflow-hidden rounded-xl border p-3",
-        headline ? "border-amber-400/60 bg-amber-400/10" : "border-slate-700 bg-slate-950/60",
+        "relative flex flex-col gap-1.5 overflow-hidden rounded-[24px] p-5",
+        headline ? "bg-tb-sunflower" : "bg-tb-cloud",
       ].join(" ")}
     >
       {headline && <Confetti />}
       {headline && (
-        <p className="text-sm font-semibold text-amber-100" data-testid="focus-reward-celebration">
+        <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-tb-ink" data-testid="focus-reward-celebration">
           {headline}
         </p>
       )}
       {comeback && (
-        <p className="text-sm text-sky-100" data-testid="focus-reward-comeback">
+        <p className="text-[16.5px] text-tb-ink" data-testid="focus-reward-comeback">
           No worries, let&apos;s start again together! +{plural(reward.comeback_bonus, "comeback coin")}.
         </p>
       )}
-      <p className="text-sm text-slate-100" data-testid="focus-reward-coins">
+      <p className="text-[16.5px] text-tb-ink" data-testid="focus-reward-coins">
         {coinsLine(reward, storeNudge)}
       </p>
       {reward.minutes_added > 0 && (
-        <p className="text-xs text-slate-400" data-testid="focus-reward-minutes">
+        <p className="text-[13px] text-tb-ink/70" data-testid="focus-reward-minutes">
           +{plural(reward.minutes_added, "minute")} · {reward.today_minutes} of {reward.daily_goal_minutes} minutes today
         </p>
       )}
       {dialogue && (
-        <p className="text-sm italic text-slate-300" data-testid="focus-reward-reva">
+        <p className="text-[15px] text-tb-ink/75" data-testid="focus-reward-reva">
           REVA: “{dialogue}”
         </p>
       )}
