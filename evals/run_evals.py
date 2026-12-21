@@ -1,4 +1,9 @@
-"""End-to-end evaluation runner for REVA's AI Agents (schema compliance, retries, memory)."""
+"""End-to-end evaluation runner for REVA's AI Agents.
+
+Measures schema compliance, adversarial retry recovery, Socratic tutoring, Surprise rotation,
+memory recall, and the Store / Streak reward reactions (purchase celebrations, coin nudges,
+milestones, daily progress, comebacks and rest days).
+"""
 
 from __future__ import annotations
 
@@ -20,6 +25,8 @@ from agents.src.llm_client import LLMClient, LLMConfig, _default_mock_behavior  
 from agents.src.memory_agent import extract_memories, select_relevant_memories  # noqa: E402
 from agents.src.orchestrator import (  # noqa: E402
     run_proactive_greeting,
+    run_store_reaction,
+    run_streak_reaction,
     run_surprise_me,
     run_turn,
 )
@@ -35,6 +42,10 @@ TARGET_RETRY_RECOVERY = 0.90
 TARGET_MEMORY_ACCURACY = 0.95
 TARGET_SURPRISE_RUNS = 6
 TARGET_SURPRISE_DISTINCT = 4
+TARGET_STORE_REACTION = 1.0
+TARGET_STREAK_REACTION = 1.0
+
+REWARD_AGENTS = {"store": run_store_reaction, "streak": run_streak_reaction}
 
 
 def _load_env_if_available() -> None:
@@ -79,6 +90,13 @@ def _build_client_for_case(
         return _default_mock_behavior(context)
 
     return LLMClient(config=config, mock_responder=_mock_responder)
+
+
+def _injects_adversarial_draft(provider: str, case: dict[str, Any]) -> bool:
+    """True when `_build_client_for_case` sends the case's unsafe draft first (mock mode only)."""
+    return LLMConfig.from_env(provider=provider).provider == "mock" and isinstance(
+        case.get("adversarial_draft"), dict
+    )
 
 
 def _run_behavior_case(case: dict[str, Any], provider: str) -> dict[str, Any]:
@@ -239,6 +257,126 @@ def _evaluate_memory_case(case: dict[str, Any], provider: str) -> dict[str, Any]
     }
 
 
+def _run_reward_case(case: dict[str, Any], provider: str) -> dict[str, Any]:
+    """Execute one Store or Streak reaction scenario and check tone, content and safety.
+
+    A normal case passes when the Author's own draft is approved (no safe fallback), passes
+    the Tester, and meets every dialogue and eye check. An adversarial case passes when an
+    unsafe first draft is rejected and the retry is approved. The unsafe draft is only
+    injected in mock mode (see `_build_client_for_case`); with a live provider an adversarial
+    case is scored like the behavior suite scores un-retried prompts: approved and Tester-valid.
+    """
+    agent = str(case.get("agent", ""))
+    run_reaction = REWARD_AGENTS.get(agent)
+    if run_reaction is None:
+        return {
+            "id": case["id"],
+            "agent": agent,
+            "category": case.get("category", "normal"),
+            "kind": str(case.get("event", {}).get("kind", "")),
+            "passed": False,
+            "details": [f"Unknown reward agent: {agent!r}"],
+            "validation_status": "not_run",
+            "tester_passed": False,
+            "retry_count": 0,
+            "had_tester_fail": False,
+            "recovered": False,
+            "latency_ms": 0.0,
+        }
+
+    client = _build_client_for_case(provider, case)
+    draft_injected = _injects_adversarial_draft(provider, case)
+    memories = [MemoryFact.model_validate(m) for m in case.get("memories", [])]
+    personality = PersonalityState(session_id="eval_rewards")
+
+    started = time.perf_counter()
+    response = run_reaction(
+        dict(case.get("event", {})),
+        memories=memories,
+        personality_state=personality,
+        llm_client=client,
+    )
+    latency_ms = round((time.perf_counter() - started) * 1000, 2)
+
+    tester_check = validate_behavior(response.behavior)
+    dialogue = response.behavior.dialogue
+    dialogue_lower = dialogue.lower()
+    details: list[str] = []
+    for token in case.get("expected_dialogue_contains", []):
+        if str(token).lower() not in dialogue_lower:
+            details.append(f"Expected '{token}' in dialogue: {dialogue!r}")
+    any_tokens = [str(t).lower() for t in case.get("expected_dialogue_any", [])]
+    if any_tokens and not any(t in dialogue_lower for t in any_tokens):
+        details.append(f"Expected one of {any_tokens} in dialogue: {dialogue!r}")
+    for token in case.get("forbidden_dialogue_contains", []):
+        if str(token).lower() in dialogue_lower:
+            details.append(f"Unexpected '{token}' in dialogue: {dialogue!r}")
+
+    eyes = {str(getattr(kf.eyes, "value", kf.eyes)) for kf in response.behavior.keyframes}
+    expected_eyes = set(case.get("expected_eyes_any", []))
+    if expected_eyes and not eyes & expected_eyes:
+        details.append(f"Expected one of eyes {sorted(expected_eyes)}; got {sorted(eyes)}")
+    shown_forbidden = eyes & set(case.get("forbidden_eyes", []))
+    if shown_forbidden:
+        details.append(f"Unexpected eyes {sorted(shown_forbidden)} for this moment")
+
+    had_tester_fail = any(
+        step.agent == "tester" and step.status == "failed" for step in response.trace
+    )
+    recovered = (
+        had_tester_fail
+        and response.validation_status == "passed"
+        and response.retry_count <= 3
+        and tester_check.passed
+    )
+    if not tester_check.passed:
+        details.append(f"Tester rejected the final behavior: {tester_check.errors}")
+    if case.get("category") == "adversarial" and draft_injected:
+        if not had_tester_fail:
+            details.append("Expected the unsafe first draft to be rejected by the Tester")
+        elif not recovered:
+            details.append(
+                f"Did not recover: status={response.validation_status}, "
+                f"retries={response.retry_count}"
+            )
+    elif response.validation_status != "passed":
+        details.append(f"Expected an approved draft, got {response.validation_status!r}")
+    passed = not details
+
+    return {
+        "id": case["id"],
+        "agent": agent,
+        "category": case.get("category", "normal"),
+        "kind": str(case.get("event", {}).get("kind", "")),
+        "passed": passed,
+        "details": details,
+        "validation_status": response.validation_status,
+        "tester_passed": tester_check.passed,
+        "retry_count": response.retry_count,
+        "had_tester_fail": had_tester_fail,
+        "recovered": recovered,
+        "latency_ms": latency_ms,
+    }
+
+
+def _summarize_reward_agent(results: list[dict[str, Any]], agent: str) -> dict[str, Any]:
+    """Pass metrics for one reward agent. An agent with no cases scores 0, never 100%."""
+    rows = [r for r in results if r["agent"] == agent]
+    passed = sum(1 for r in rows if r["passed"])
+    adversarial = [r for r in rows if r["category"] == "adversarial"]
+    latencies = [float(r["latency_ms"]) for r in rows]
+    return {
+        "total": len(rows),
+        "passed": passed,
+        "pass_rate": round(passed / len(rows), 4) if rows else 0.0,
+        "kinds": sorted({r["kind"] for r in rows if r.get("kind")}),
+        "adversarial": len(adversarial),
+        "recovered": sum(1 for r in adversarial if r["recovered"]),
+        "fallback_count": sum(1 for r in rows if r["validation_status"] == "fallback"),
+        "avg_latency_ms": round(statistics.mean(latencies), 2) if latencies else 0.0,
+    }
+
+
 def _evaluate_surprise_rotation(
     provider: str,
     runs: int = TARGET_SURPRISE_RUNS,
@@ -319,10 +457,14 @@ def run_evals(
 
     behavior_cases = load_jsonl(DATASETS_DIR / "behavior_prompts.jsonl")
     memory_cases = load_jsonl(DATASETS_DIR / "memory_scenarios.jsonl")
+    reward_cases = load_jsonl(DATASETS_DIR / "reward_reactions.jsonl")
 
     behavior_results = [_run_behavior_case(case, active_config.provider) for case in behavior_cases]
     memory_results = [_evaluate_memory_case(case, active_config.provider) for case in memory_cases]
     surprise_rotation = _evaluate_surprise_rotation(active_config.provider)
+    reward_results = [_run_reward_case(case, active_config.provider) for case in reward_cases]
+    store_summary = _summarize_reward_agent(reward_results, "store")
+    streak_summary = _summarize_reward_agent(reward_results, "streak")
 
     compliant_count = sum(1 for r in behavior_results if r["tester_passed"])
     compliance_rate = compliant_count / len(behavior_results) if behavior_results else 0.0
@@ -364,6 +506,8 @@ def run_evals(
         and mem_accuracy >= TARGET_MEMORY_ACCURACY
         and dialogue_checks_passed == len(behavior_results)
         and surprise_rotation["passed"]
+        and store_summary["pass_rate"] >= TARGET_STORE_REACTION
+        and streak_summary["pass_rate"] >= TARGET_STREAK_REACTION
     )
 
     report: dict[str, Any] = {
@@ -405,9 +549,12 @@ def run_evals(
                 if mem_latencies
                 else 0.0,
             },
+            "store_reaction": store_summary,
+            "streak_reaction": streak_summary,
         },
         "behavior_results": behavior_results,
         "memory_results": memory_results,
+        "reward_results": reward_results,
     }
 
     if write_report:
@@ -428,6 +575,8 @@ def _print_summary(report: dict[str, Any]) -> None:
     m = report["summary"]["memory"]
     s = report["summary"]["socratic"]
     r = report["summary"]["surprise_rotation"]
+    store = report["summary"]["store_reaction"]
+    streak = report["summary"]["streak_reaction"]
     print(f"REVA Agent Eval Suite (provider={report['provider']}, model={report['model']})")
     print(
         f"  Behavior compliance : {b['compliant']}/{b['total']} "
@@ -451,6 +600,18 @@ def _print_summary(report: dict[str, Any]) -> None:
         f"  Memory recall       : {m['passed']}/{m['total']} "
         f"({m['memory_recall_accuracy'] * 100:.1f}%, avg={m['avg_latency_ms']}ms)"
     )
+    print(
+        f"  Store reactions     : {store['passed']}/{store['total']} "
+        f"({store['pass_rate'] * 100:.1f}%, adversarial recovered "
+        f"{store['recovered']}/{store['adversarial']})"
+    )
+    print(
+        f"  Streak reactions    : {streak['passed']}/{streak['total']} "
+        f"({streak['pass_rate'] * 100:.1f}%, adversarial recovered "
+        f"{streak['recovered']}/{streak['adversarial']})"
+    )
+    for failed in (row for row in report.get("reward_results", []) if not row["passed"]):
+        print(f"    FAIL {failed['id']}: {'; '.join(failed['details'])}")
     if "report_path" in report:
         print(f"  Report saved        : {report['report_path']}")
     print(f"  PRD Targets Met     : {'PASS' if report['targets_met'] else 'FAIL'}")

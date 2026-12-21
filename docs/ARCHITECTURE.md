@@ -26,3 +26,93 @@
 2. **`backend/` owns validation, streaming, and persistence.** FastAPI translates HTTP requests into agent calls and streams events back to the client.
 3. **`frontend/` talks only to `backend/` via `NEXT_PUBLIC_API_BASE_URL`.** Never call LLM provider APIs or store provider keys in browser code.
 4. **`evals/` imports `agents/` directly** to score prompt/tool changes before merging risky agent edits.
+
+## Store Dress-Up & 60-Minute Streak Rewards
+
+Students earn coins by finishing Focus sprints, keep a daily streak by studying 60 minutes a
+day, and spend coins on items REVA wears. The rules live in one place on the backend
+(`backend/app/economy_config.py`); the frontend only displays what the API returns.
+
+```text
+Focus sprint ──POST /v1/focus/complete──▶ activities_repo ──▶ streaks_repo (minutes, streak, milestones)
+                                               │                    │
+                                               ▼                    ▼
+                                       wallet coins (SQLite)   reward_summary ──▶ run_streak_reaction
+Store tab ──POST /v1/store/buy|equip──▶ store_repo ──▶ wallet + wardrobe ──▶ run_store_reaction
+          └──POST /v1/store/unequip──▶ store_repo (wardrobe only)                        │
+                                       Author ──▶ Tester (up to 3 retries, safe fallback) ◀┘
+```
+
+Endpoints: `GET /v1/store/catalog`, `GET /v1/store/state`, `POST /v1/store/{buy,equip,unequip,react}`,
+`GET /v1/streaks`, `POST /v1/streaks/rest-day`, and the `reward_summary` field of
+`POST /v1/focus/complete`. Request and response shapes: [API_CONTRACTS.md §7–§9](./API_CONTRACTS.md#7-reva-store-wardrobe--coin-economy).
+
+### Economy configuration
+
+| Setting | Default | Override (`.env`) | Rule |
+| :--- | :--- | :--- | :--- |
+| Daily goal | 60 minutes | `REVA_DAILY_GOAL_MINUTES` | Minutes from every completed sprint on the same local day add up. |
+| Focus coins | +20 per 25 minutes | `REVA_COINS_PER_25M` | Paid on whole credited minutes. Credited time is the real elapsed time, capped at the scheduled length (5-second grace). Cancelled sprints earn nothing. |
+| Demo fast coins | off | `REVA_ALLOW_DEMO_FAST_COINS=true` | Credits a sprint's scheduled length so short demo presets earn minutes: a 15-second sprint gives 1 minute and 5 coins. Live demos only. |
+| Local-date guard | ±2 days | `REVA_MAX_LOCAL_DATE_SKEW_DAYS` (`off` disables) | Rejects a client `local_date` too far from the server's UTC date. |
+| Comeback bonus | +15 coins | — | Once per broken streak, on the first goal day after the break. |
+| Weekly rest day | 1 per 7 days | — | `POST /v1/streaks/rest-day`; a second claim within 7 days returns `409`. |
+| Store catalog | 11 items, 40–600 coins | — | One item per slot is worn at a time; owned items stay owned. |
+
+One-time streak milestones (stored in `claimed_milestones`, so breaking and re-reaching a
+streak never pays twice):
+
+| Day | 3 | 7 | 12 | 21 | 30 | 50 | 100 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Bonus coins | +50 | +120 and +1 Streak Freeze | +200 | +350 | +600 | +1000 | +2500 |
+
+### Streak engine (`backend/app/repositories/streaks_repo.py`)
+
+1. **Local midnight.** The browser sends `local_date` and `timezone_offset_min` with every
+   Focus completion, streak read, and rest-day claim, so an 11:50 PM sprint counts for the
+   student's own day, not the server's UTC day. A late sprint carrying an earlier date never
+   rewinds today's minutes.
+2. **One-hour threshold.** When today's minutes reach the daily goal, the day completes once.
+   More sprints that day still earn coins but do not grow the streak again.
+3. **Continuity.** A goal day right after the last goal day adds 1. For missed days in
+   between, a weekly rest day covers one missed day and each Streak Freeze covers one more
+   (freezes are used automatically). If any missed day stays uncovered, the streak restarts
+   at Day 1 and pays the comeback bonus.
+4. **Milestones** pay once each, the moment the streak reaches that day.
+5. Every update runs in one SQLite transaction, so coins, minutes and the streak can't
+   drift apart.
+
+Each completion's `reward_summary` is turned into one REVA reaction (`milestone_reached`,
+`streak_comeback`, `goal_completed` or `daily_progress`) by `run_streak_reaction`; claiming
+a rest day uses `rest_day`. The Focus tab shows the result as the
+"X of 60 minutes today" bar, a coins line, and a confetti celebration for completed goals,
+milestones and comebacks (left out when the OS asks for reduced motion).
+
+### Store dress-up (`frontend/src/components/RevaRobot.tsx`)
+
+- **Shared coordinate box.** REVA and every wearable draw inside
+  `VIEW_BOX = "-28 0 456 460"`. The character spans x 0–400; the 28-unit side padding keeps
+  helmets and ears in view at full ±25° head tilt. Overlays sit inside the same `.head` or
+  `.body` group as REVA, so they tilt and breathe with REVA.
+- **Slot layering, bottom to top:** `world` backdrop → aura → `back` (behind the body) →
+  body shell, tinted by `color` → `body` outfit → head and hair → `face` (glasses, visors) →
+  `head` (helmets, on top).
+- **Preview vs wardrobe.** *Preview* is frontend-only state: try on several items in
+  different slots at once and REVA's stage shows a "Previewing, not bought yet" badge.
+  **Cancel preview**, or leaving the Store tab, drops it with no API call. The *wardrobe*
+  (`owned_items`, `equipped_items`) is stored in SQLite and comes back on reload. Buying
+  wears the item; **Remove** takes it off; **Wear** puts an owned item back on for free.
+- **Reactions.** Buy and Wear return a Tester-validated REVA reaction
+  (`run_store_reaction`: `purchase` or `equip`) that REVA plays and says. A card the
+  student can't afford shows "Need N more coins" and how many study minutes that is,
+  computed in the browser. `POST /v1/store/react` with `too_expensive_nudge` asks the agents
+  for the same encouragement as a REVA reaction; it changes no coins or items, and the web
+  app does not call it yet.
+
+### How these are evaluated
+
+`python evals/run_evals.py` scores `run_store_reaction` and `run_streak_reaction` from
+`evals/datasets/reward_reactions.jsonl`. It covers the purchase thank-you, affordability
+nudges, Day 7 and Day 30 milestones, the 42-of-60 progress nudge, goal completion, the
+comeback, the rest day, and an unsafe first draft for each agent that the Tester must reject
+and the retry must fix. See [evals/README.md](../evals/README.md).
