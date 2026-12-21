@@ -338,7 +338,11 @@ const SETTLED: LoadIn = { desk: 0, a: 0, b: 0, c: 0, chest: 0, reva: 0, star: 1 
 function applyState(world: World, camera: THREE.OrthographicCamera, size: { width: number; height: number }, p: number, load: LoadIn) {
   // Camera.
   const cam = cameraAt(p);
-  const k = Math.max(size.width / 1440, size.height / 900);
+  // Scale with the window's width: the copy sits on the left at a fixed
+  // width, so the desk keeps to the right of it. A window taller than 16:10
+  // just shows more desk above and below (covering the height instead
+  // zoomed REVA into the copy).
+  const k = size.width / 1440;
   const zoom = (cam.scale * k) / ISO;
   const target = v3(...cam.at);
   const center = target
@@ -402,6 +406,8 @@ function Desk({ onReady }: { onReady: () => void }) {
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
   const progress = useRef({ p: 0 });
+  /** The scroll progress the last frame was drawn at. */
+  const drawnP = useRef(-1);
   const load = useRef<LoadIn>({ ...SETTLED });
   const dressed = useRef(false);
   const elapsed = useRef(0);
@@ -429,7 +435,8 @@ function Desk({ onReady }: { onReady: () => void }) {
     const sections = SCENES.map((scene) => document.getElementById(scene.id));
     const ctx = gsap.context(() => {
       sections.forEach((section, i) => {
-        if (i === 0 || !section) return;
+        const previous = sections[i - 1];
+        if (i === 0 || !section || !previous) return;
         gsap.fromTo(
           progress.current,
           { p: i - 1 },
@@ -437,7 +444,21 @@ function Desk({ onReady }: { onReady: () => void }) {
             p: i,
             ease: SEGMENT_EASES[i - 1],
             immediateRender: false,
-            scrollTrigger: { trigger: section, start: "top bottom", end: "top top", scrub: 0.6 },
+            // Segment i runs while the section before it scrolls out, so the
+            // segments follow the sections' real heights (capped at 1000px)
+            // and never overlap, even in windows taller than a section.
+            // The last one ends where the page does: in a window taller than
+            // the last section, Wardrobe never reaches the top.
+            scrollTrigger: {
+              trigger: previous,
+              start: "top top",
+              end: () =>
+                Math.min(
+                  previous.getBoundingClientRect().bottom + window.scrollY,
+                  ScrollTrigger.maxScroll(window),
+                ),
+              scrub: 0.6,
+            },
             onUpdate: invalidate,
           },
         );
@@ -487,10 +508,13 @@ function Desk({ onReady }: { onReady: () => void }) {
     };
   }, [world, invalidate]);
 
-  // While REVA waves, keep frames coming.
+  // While REVA waves, keep frames coming. Also catch up when the scroll
+  // progress moved past the last frame drawn: a scrub's final update can
+  // land after the frame that consumed its invalidate, leaving the canvas
+  // one step behind (seen in tall windows as a half-faded scene).
   useEffect(() => {
     const tick = () => {
-      if (animating.current > 0) invalidate();
+      if (animating.current > 0 || progress.current.p !== drawnP.current) invalidate();
     };
     gsap.ticker.add(tick);
     return () => gsap.ticker.remove(tick);
@@ -512,6 +536,7 @@ function Desk({ onReady }: { onReady: () => void }) {
     elapsed.current += Math.min(dt, 0.1);
     const moving = world.rig.update(Math.min(dt, 0.1), elapsed.current, false);
     applyState(world, camera, size, p, load.current);
+    drawnP.current = p;
     // One more frame after a move ends, so REVA settles back to rest.
     if (moving || wasMoving.current) invalidate();
     wasMoving.current = moving;
