@@ -281,13 +281,13 @@ function ViewContent({
     case "today":
       return <TodayPage memories={memories} today={today} actions={actions} />;
     case "chat":
-      // REVA on the left (40%), the chat on the right (60%), whether the nav is
+      // REVA on the left (38%), the chat on the right (62%), whether the nav is
       // open or collapsed; stacked on phones. Neither column scrolls the page:
       // the chat log scrolls inside the chat.
       return (
         <div
           data-testid="study-layout"
-          className="flex min-h-0 flex-1 flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-8"
+          className="flex min-h-0 flex-1 flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,38fr)_minmax(0,62fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-8"
         >
           <StudyBuddy actions={actions} topic={memories.current_subject ?? null} className="lg:h-full" />
           <ChatPanel />

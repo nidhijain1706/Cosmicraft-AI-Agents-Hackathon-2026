@@ -101,13 +101,11 @@ export function StudyBuddy({
       data-testid="study-buddy"
       className={`flex min-h-0 flex-col gap-3 rounded-[28px] bg-tb-cloud p-4 lg:p-5 ${className}`}
     >
-      {/* About 70% of the card: REVA on its own, with room on every side. */}
-      {/* A size container, so REVA's square stage is always as big as fits. */}
-      <div className="flex min-h-0 items-center justify-center [container-type:size] max-lg:h-[240px] lg:flex-[7_1_0%]">
-        <div
-          data-testid="buddy-stage"
-          className="relative aspect-square size-[min(100cqw,100cqh)] shrink-0"
-        >
+      {/* About 70% of the card is REVA. The camera sizes REVA by the stage's
+          height, so the stage fills the whole area (not a square) and REVA is
+          as big as the card allows, with its waving arm still in view. */}
+      <div className="flex min-h-0 max-lg:h-[260px] lg:flex-[7_1_0%]">
+        <div data-testid="buddy-stage" className="relative size-full">
           <RevaAvatar
             eyes={pose.eyes}
             tiltDeg={pose.tiltDeg}
@@ -120,7 +118,7 @@ export function StudyBuddy({
             framing="full"
             shadow={false}
             testId="study-reva"
-            className="absolute inset-[12%] size-[76%]"
+            className="absolute inset-0 size-full"
           />
         </div>
       </div>
