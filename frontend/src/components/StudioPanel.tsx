@@ -37,11 +37,11 @@ const AGENT_LABELS: Readonly<Record<AgentName, string>> = {
 };
 
 const STATUS_BADGES: Readonly<Record<AgentStepStatus, { text: string; className: string }>> = {
-  passed: { text: "PASS", className: "border-emerald-400/50 bg-emerald-400/10 text-emerald-200" },
-  failed: { text: "FAIL", className: "border-rose-400/60 bg-rose-400/10 text-rose-200" },
-  fallback: { text: "FALLBACK", className: "border-amber-400/60 bg-amber-400/10 text-amber-200" },
-  completed: { text: "DONE", className: "border-slate-600 bg-slate-800 text-slate-300" },
-  running: { text: "RUNNING", className: "border-sky-400/50 bg-sky-400/10 text-sky-200" },
+  passed: { text: "PASS", className: "bg-tb-mint text-tb-ink" },
+  failed: { text: "FAIL", className: "bg-tb-tomato text-tb-ink" },
+  fallback: { text: "FALLBACK", className: "bg-tb-sunflower text-tb-ink" },
+  completed: { text: "DONE", className: "bg-tb-cloud text-tb-ink" },
+  running: { text: "RUNNING", className: "bg-tb-cloud text-tb-ink" },
 };
 
 /** File name for the downloaded behavior: letters, digits, `-` and `_` only. */
@@ -53,9 +53,9 @@ export function behaviorFileName(behavior: Pick<BehaviorJSON, "behavior_id" | "n
   return `${base || "reva_behavior"}.json`;
 }
 
-const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-ink";
 const BUTTON =
-  "rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+  "rounded-full border px-5 py-2.5 text-[15px] font-semibold transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
 type RunState =
   | { status: "idle" }
@@ -159,25 +159,26 @@ export function StudioPanel() {
   const retries = result?.retry_count ?? 0;
 
   return (
-    <section aria-labelledby="studio-title" data-testid="studio-panel" className="flex flex-col gap-4">
+    <section aria-labelledby="studio-title" data-testid="studio-panel" className="flex flex-col gap-8">
+      <div className="flex flex-col gap-5 rounded-[30px] bg-tb-tomato p-6 text-tb-ink sm:p-10">
       <div>
-        <h2 id="studio-title" className="text-base font-semibold text-slate-100">
-          REVA Studio
+        <h2 id="studio-title" className="font-display text-[34px] leading-[0.95] font-light tracking-[-0.045em] [font-variation-settings:'opsz'_96] sm:text-[40px]">
+          Agents that check their own work
         </h2>
-        <p className="text-sm text-slate-400">
-          Describe a behavior in plain English. The Author agent drafts it, the Tester checks it for safety, and you
-          can watch every retry.
+        <p className="mt-3 max-w-[46rem] text-[17px]">
+          Type an idea. The Author drafts a dance for REVA, the Tester rejects anything unsafe, and the Author tries
+          again until it passes.
         </p>
       </div>
 
       <form
-        className="flex flex-col gap-2"
+        className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           void generate();
         }}
       >
-        <label htmlFor={promptId} className="text-xs uppercase tracking-wide text-slate-400">
+        <label htmlFor={promptId} className="text-[15px] font-medium">
           Behavior prompt
         </label>
         <textarea
@@ -190,16 +191,16 @@ export function StudioPanel() {
           onKeyDown={onPromptKeyDown}
           placeholder="e.g. Make REVA throw an intense flashing disco strobe!"
           data-testid="studio-prompt"
-          className={`resize-y rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 ${FOCUS_RING}`}
+          className={`resize-y rounded-[20px] bg-white px-5 py-4 text-[16.5px] text-tb-ink placeholder:text-tb-muted ${FOCUS_RING}`}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-400">Try:</span>
+          <span className="text-[15px]">Try:</span>
           {STUDIO_EXAMPLES.map((example) => (
             <button
               key={example}
               type="button"
               onClick={() => chooseExample(example)}
-              className={`rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-xs text-slate-300 hover:border-slate-500 hover:text-slate-100 ${FOCUS_RING}`}
+              className={`rounded-full bg-tb-tomato-floor px-4 py-1.5 text-[13px] font-medium text-tb-ink hover:bg-white/40 ${FOCUS_RING}`}
             >
               {example}
             </button>
@@ -211,7 +212,7 @@ export function StudioPanel() {
             aria-disabled={pending || !prompt.trim() || undefined}
             aria-busy={pending}
             data-testid="studio-generate"
-            className={`${BUTTON} w-32 border-violet-400/50 bg-violet-400/10 text-violet-100 hover:bg-violet-400/20 ${FOCUS_RING}`}
+            className={`${BUTTON} w-36 border-transparent bg-tb-ink text-white ${FOCUS_RING}`}
           >
             {pending ? "Generating…" : "Generate"}
           </button>
@@ -220,17 +221,18 @@ export function StudioPanel() {
               type="button"
               onClick={cancel}
               data-testid="studio-cancel"
-              className={`${BUTTON} border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
+              className={`${BUTTON} border-transparent bg-white text-tb-ink ${FOCUS_RING}`}
             >
               Cancel
             </button>
           ) : (
-            <span className="text-xs text-slate-500">Ctrl+Enter to generate</span>
+            <span className="text-[13px]">Ctrl+Enter to generate</span>
           )}
         </div>
       </form>
+      </div>
 
-      <p role="status" data-testid="studio-status" className="min-h-5 text-sm text-slate-300">
+      <p role="status" data-testid="studio-status" className="min-h-5 text-[16.5px] text-tb-ink">
         {run.status === "pending"
           ? "The agents are working: Memory, Personality, Author, then Tester…"
           : run.status === "error"
@@ -246,14 +248,14 @@ export function StudioPanel() {
 
       {result && (
         <>
-          <section aria-labelledby={traceTitleId} data-testid="studio-trace" className="flex flex-col gap-2">
+          <section aria-labelledby={traceTitleId} data-testid="studio-trace" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id={traceTitleId} className="text-sm font-semibold text-slate-100">
+              <h3 id={traceTitleId} className="text-[17px] font-medium text-tb-muted">
                 Agent trace
               </h3>
               <span
                 data-testid="studio-validation"
-                className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                className={`rounded-full px-3 py-1 text-[13px] font-semibold ${
                   result.validation_status === "passed" ? STATUS_BADGES.passed.className : STATUS_BADGES.fallback.className
                 }`}
               >
@@ -262,9 +264,9 @@ export function StudioPanel() {
               </span>
             </div>
             {result.trace.length === 0 ? (
-              <p className="text-sm text-slate-400">No trace was returned for this run.</p>
+              <p className="text-[16.5px] text-tb-muted">No trace was returned for this run.</p>
             ) : (
-              <ol className="flex flex-col gap-2">
+              <ol className="flex flex-col divide-y divide-tb-cloud-floor">
                 {result.trace.map((step, index) => {
                   const badge = STATUS_BADGES[step.status] ?? STATUS_BADGES.completed;
                   const rejected = step.agent === "tester" && step.status === "failed";
@@ -274,21 +276,19 @@ export function StudioPanel() {
                       data-testid="studio-trace-step"
                       data-agent={step.agent}
                       data-status={step.status}
-                      className={`flex flex-col gap-1 rounded-xl border px-3 py-2 ${
-                        rejected ? "border-rose-400/40 bg-rose-400/5" : "border-slate-800 bg-slate-900"
-                      }`}
+                      className="flex flex-col gap-1.5 py-4"
                     >
-                      <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="font-semibold text-slate-100">{AGENT_LABELS[step.agent] ?? step.agent}</span>
-                        <span className="text-xs text-slate-400">attempt {step.attempt}</span>
-                        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                      <div className="flex flex-wrap items-center gap-3 text-[16.5px]">
+                        <span className="font-medium text-tb-ink">{AGENT_LABELS[step.agent] ?? step.agent}</span>
+                        <span className="text-[15px] text-tb-muted">attempt {step.attempt}</span>
+                        <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${badge.className}`}>
                           {badge.text}
                         </span>
-                        <span className="ml-auto font-mono text-xs tabular-nums text-slate-500">{step.duration_ms} ms</span>
+                        <span className="ml-auto text-[15px] tabular-nums text-tb-muted">{step.duration_ms} ms</span>
                       </div>
-                      <p className="text-sm text-slate-300">{step.summary}</p>
+                      <p className="text-[15px] text-tb-muted">{step.summary}</p>
                       {step.errors.length > 0 && (
-                        <div className="text-xs text-rose-200">
+                        <div className="text-[15px] text-tb-ink">
                           <p className="font-semibold">{rejected ? "Retry reason:" : "Errors:"}</p>
                           <ul className="list-disc pl-5">
                             {step.errors.map((error, errorIndex) => (
@@ -308,7 +308,7 @@ export function StudioPanel() {
 
           <section aria-labelledby={jsonTitleId} className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id={jsonTitleId} className="text-sm font-semibold text-slate-100">
+              <h3 id={jsonTitleId} className="text-[17px] font-medium text-tb-muted">
                 BehaviorJSON
               </h3>
               <div className="flex flex-wrap gap-2">
@@ -316,7 +316,7 @@ export function StudioPanel() {
                   type="button"
                   onClick={() => playBehavior(result.behavior)}
                   data-testid="studio-replay"
-                  className={`${BUTTON} border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
+                  className={`${BUTTON} border-transparent bg-tb-cloud text-tb-ink hover:bg-tb-cloud-floor ${FOCUS_RING}`}
                 >
                   Replay on REVA
                 </button>
@@ -324,7 +324,7 @@ export function StudioPanel() {
                   type="button"
                   onClick={() => void copyJson()}
                   data-testid="studio-copy"
-                  className={`${BUTTON} border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
+                  className={`${BUTTON} border-transparent bg-tb-cloud text-tb-ink hover:bg-tb-cloud-floor ${FOCUS_RING}`}
                 >
                   Copy JSON
                 </button>
@@ -332,20 +332,20 @@ export function StudioPanel() {
                   type="button"
                   onClick={downloadJson}
                   data-testid="studio-download"
-                  className={`${BUTTON} border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 ${FOCUS_RING}`}
+                  className={`${BUTTON} border-transparent bg-tb-cloud text-tb-ink hover:bg-tb-cloud-floor ${FOCUS_RING}`}
                 >
                   Download .json
                 </button>
               </div>
             </div>
-            <p role="status" data-testid="studio-action-status" className="min-h-4 text-xs text-slate-400">
+            <p role="status" data-testid="studio-action-status" className="min-h-4 text-[13px] text-tb-muted">
               {actionNotice}
             </p>
             <pre
               tabIndex={0}
               aria-label="BehaviorJSON"
               data-testid="studio-json"
-              className={`max-h-80 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-200 ${FOCUS_RING}`}
+              className={`max-h-96 overflow-auto rounded-[16px] bg-tb-ink p-5 font-mono-json text-[13px] leading-relaxed text-white ${FOCUS_RING}`}
             >
               <code>{json}</code>
             </pre>

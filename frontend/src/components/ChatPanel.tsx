@@ -18,7 +18,7 @@ import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type Keyb
 import { MOODS, useRevaSession, type ChatMessage } from "@/components/RevaSession";
 import type { AgentStepStatus, AgentTraceStep } from "@/types/reva";
 
-const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400";
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 
 const STEP_MARKS: Record<AgentStepStatus, string> = {
   running: "…",
@@ -28,26 +28,43 @@ const STEP_MARKS: Record<AgentStepStatus, string> = {
   fallback: "↺",
 };
 
+/** The chip's status icon; the mark stays in the text for tests and copy-paste. */
+function StepMark({ status }: { status: AgentStepStatus }) {
+  const mark = STEP_MARKS[status] ?? "";
+  const tone =
+    status === "running"
+      ? "border-2 border-tb-cobalt border-r-transparent text-[0px] motion-safe:animate-spin"
+      : status === "failed"
+        ? "bg-tb-tomato text-tb-ink"
+        : status === "fallback"
+          ? "bg-tb-sunflower text-tb-ink"
+          : "bg-tb-mint text-tb-ink";
+  return (
+    <span className={`order-first grid size-5 place-items-center rounded-full text-[11px] leading-none font-bold ${tone}`}>
+      {` ${mark}`}
+    </span>
+  );
+}
+
 function StepList({ steps }: { steps: AgentTraceStep[] }) {
   if (steps.length === 0) return null;
   // Visual progress only: screen readers get the reply itself, not every step.
   return (
-    <ul aria-hidden="true" className="mt-2 flex flex-wrap gap-1.5" data-testid="agent-steps">
-      {steps.map((step) => (
+    <ul aria-hidden="true" className="mt-3 flex flex-wrap gap-2" data-testid="agent-steps">
+      {steps.map((step, index) => (
         <li
           key={`${step.step_index}-${step.agent}-${step.attempt}`}
           title={step.summary}
+          style={{ animationDelay: `${index * 90}ms` }}
           className={[
-            "rounded-full border px-2 py-0.5 text-xs capitalize",
-            step.status === "failed"
-              ? "border-rose-400/50 text-rose-200"
-              : step.status === "fallback"
-                ? "border-amber-400/50 text-amber-200"
-                : "border-slate-700 text-slate-300",
+            "inline-flex items-center gap-2 rounded-full py-1.5 pr-4 pl-2 text-[13px] font-medium capitalize text-tb-ink",
+            "motion-safe:animate-[chip-in_240ms_cubic-bezier(.34,1.56,.64,1)_both]",
+            step.status === "running" ? "bg-[#e5ebff]" : "bg-tb-cloud",
           ].join(" ")}
         >
           {step.agent}
-          {step.attempt > 1 ? ` #${step.attempt}` : ""} {STEP_MARKS[step.status] ?? ""}
+          {step.attempt > 1 ? ` #${step.attempt}` : ""}
+          <StepMark status={step.status} />
         </li>
       ))}
     </ul>
@@ -106,7 +123,7 @@ function QuickReplies({
   const replies = quickRepliesFor(message);
   if (replies.length === 0) return null;
   return (
-    <div role="group" aria-label="Quick replies" className="flex flex-wrap gap-2 pl-1" data-testid="quick-replies">
+    <div role="group" aria-label="Quick replies" className="flex flex-wrap gap-2 sm:pl-14" data-testid="quick-replies">
       {replies.map((reply) => (
         // aria-disabled (not disabled) so a focused chip keeps focus while REVA replies.
         <button
@@ -118,8 +135,8 @@ function QuickReplies({
           }}
           data-testid={`quick-reply-${reply.id}`}
           className={[
-            "rounded-full border border-violet-400/50 bg-violet-400/10 px-3 py-1 text-xs font-medium text-violet-100 transition-colors",
-            "hover:bg-violet-400/20 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+            "rounded-full bg-tb-cloud px-5 py-2.5 text-[15px] font-semibold text-tb-ink transition-colors",
+            "hover:bg-tb-cloud-floor aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
             FOCUS_RING,
           ].join(" ")}
         >
@@ -142,10 +159,8 @@ function MessageBubble({ message }: { message: ChatMessage }) {
       <div className="flex justify-end" data-testid="chat-message" data-role="user">
         <p
           className={[
-            "max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md px-4 py-2 text-sm",
-            message.kind === "surprise"
-              ? "border border-fuchsia-400/40 bg-fuchsia-400/10 text-fuchsia-100"
-              : "bg-sky-500/20 text-sky-50",
+            "max-w-[85%] whitespace-pre-wrap break-words rounded-[22px] rounded-br-md px-5 py-3 text-[16.5px]",
+            message.kind === "surprise" ? "bg-tb-tomato text-tb-ink" : "bg-tb-cobalt text-white",
           ].join(" ")}
         >
           <span className="sr-only">You: </span>
@@ -158,31 +173,30 @@ function MessageBubble({ message }: { message: ChatMessage }) {
   const waiting = message.status === "pending" && !message.text;
   return (
     <div
-      className="flex justify-start"
+      className="flex items-start justify-start gap-4"
       data-testid="chat-message"
       data-role="reva"
       data-kind={message.kind}
       data-status={message.status}
     >
+      <RevaFace />
       <div
         className={[
-          "max-w-[85%] rounded-2xl rounded-bl-md border px-4 py-2 text-sm",
-          message.status === "error"
-            ? "border-rose-400/40 bg-rose-400/10 text-rose-50"
-            : "border-slate-700 bg-slate-800/80 text-slate-100",
+          "max-w-[85%] pt-1.5 text-[16.5px] leading-relaxed",
+          message.status === "error" ? "rounded-[16px] bg-[#ffe6e0] px-4 py-2 text-tb-ink" : "text-tb-ink",
         ].join(" ")}
       >
         <p className="whitespace-pre-wrap break-words">
           <span className="sr-only">REVA: </span>
           {waiting ? (
-            <span className="animate-pulse text-slate-400">{pendingLabel(message)}</span>
+            <span className="text-tb-muted motion-safe:animate-pulse">{pendingLabel(message)}</span>
           ) : (
             message.text
           )}
         </p>
         {message.validation === "fallback" && (
           <p
-            className="mt-1.5 text-xs text-amber-200"
+            className="mt-2 inline-block rounded-full bg-tb-sunflower px-3 py-1 text-[13px] font-medium text-tb-ink"
             data-testid="fallback-badge"
             title="The agents couldn't validate a new animation, so REVA used its safe default one."
           >
@@ -192,6 +206,20 @@ function MessageBubble({ message }: { message: ChatMessage }) {
         {message.status === "pending" && <StepList steps={message.steps ?? []} />}
       </div>
     </div>
+  );
+}
+
+/** REVA's small round face beside its messages (static, no canvas). */
+function RevaFace() {
+  return (
+    <svg viewBox="0 0 40 40" aria-hidden="true" className="mt-0.5 size-10 shrink-0">
+      <circle cx="20" cy="20" r="19" fill="#ffffff" stroke="#121a33" strokeWidth="1.5" />
+      <path d="M5 14a15 13 0 0 1 30 0" fill="none" stroke="#2350ff" strokeWidth="3" />
+      <rect x="9" y="13" width="22" height="16" rx="5" fill="#18213f" />
+      <rect x="14" y="17.5" width="2.6" height="5" rx="1.3" fill="#8af3ff" />
+      <rect x="23.4" y="17.5" width="2.6" height="5" rx="1.3" fill="#8af3ff" />
+      <path d="M18 25a2.2 2.2 0 0 0 4 0" fill="none" stroke="#8af3ff" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
   );
 }
 
@@ -293,11 +321,11 @@ export function ChatPanel() {
         onScroll={handleScroll}
         role="log"
         aria-label="Conversation with REVA"
-        className="flex max-h-[60vh] min-h-64 flex-1 flex-col gap-3 overflow-y-auto pr-1 lg:max-h-none"
+        className="flex max-h-[60vh] min-h-64 flex-1 flex-col gap-6 overflow-y-auto pr-1 lg:max-h-none"
         data-testid="chat-log"
       >
         {messages.length === 0 ? (
-          <p className="m-auto text-sm text-slate-400">Say hi to REVA to get started.</p>
+          <p className="m-auto text-[16.5px] text-tb-muted">Say hi to REVA to get started.</p>
         ) : (
           messages.map((message, index) => (
             <Fragment key={message.id}>
@@ -310,11 +338,11 @@ export function ChatPanel() {
                   role="separator"
                   aria-label="Earlier conversation above"
                   data-testid="history-divider"
-                  className="flex items-center gap-2 text-xs text-slate-500"
+                  className="flex items-center gap-3 text-[13px] text-tb-muted"
                 >
-                  <span aria-hidden="true" className="h-px flex-1 bg-slate-800" />
+                  <span aria-hidden="true" className="h-px flex-1 bg-tb-cloud-floor" />
                   Earlier conversation
-                  <span aria-hidden="true" className="h-px flex-1 bg-slate-800" />
+                  <span aria-hidden="true" className="h-px flex-1 bg-tb-cloud-floor" />
                 </div>
               )}
             </Fragment>
@@ -322,21 +350,21 @@ export function ChatPanel() {
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="flex shrink-0 flex-col gap-1.5" aria-label="Message REVA">
-        <div className="flex items-end gap-2">
+      <form onSubmit={handleSubmit} className="flex shrink-0 flex-col gap-2" aria-label="Message REVA">
+        <div className="flex items-center gap-2 rounded-[30px] bg-tb-cloud p-2 pl-5 focus-within:outline-2 focus-within:outline-tb-cobalt">
           <label htmlFor={inputId} className="sr-only">
             Message REVA
           </label>
           <textarea
             id={inputId}
             ref={inputRef}
-            rows={2}
+            rows={1}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={listening ? "Listening…" : "Ask REVA anything…"}
+            placeholder={listening ? "Listening…" : "Reply to REVA"}
             data-testid="chat-input"
-            className="min-h-11 flex-1 resize-none rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:border-sky-400 focus-visible:outline-none"
+            className="min-h-12 flex-1 resize-none bg-transparent py-3 text-[16.5px] text-tb-ink placeholder:text-tb-muted focus-visible:outline-none"
           />
 
           {/* aria-disabled (not disabled) keeps the button focusable so its hint can be read. */}
@@ -351,13 +379,13 @@ export function ChatPanel() {
             data-testid="mic-button"
             data-mic-status={micStatus}
             className={[
-              "inline-flex size-11 shrink-0 items-center justify-center rounded-xl border transition-colors",
+              "inline-flex size-12 shrink-0 items-center justify-center rounded-full transition-colors",
               FOCUS_RING,
               micBlocked
-                ? "cursor-not-allowed border-slate-800 bg-slate-900 text-slate-600"
+                ? "cursor-not-allowed text-tb-muted/60"
                 : listening
-                  ? "animate-pulse border-rose-400/70 bg-rose-400/20 text-rose-100"
-                  : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700",
+                  ? "bg-tb-tomato text-tb-ink motion-safe:animate-pulse"
+                  : "bg-white text-tb-ink hover:bg-tb-cloud-floor",
             ].join(" ")}
           >
             <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5" fill="none">
@@ -378,8 +406,8 @@ export function ChatPanel() {
             disabled={!canSend}
             data-testid="chat-send"
             className={[
-              "h-11 w-26 shrink-0 rounded-xl bg-sky-500 px-3 text-sm font-semibold text-slate-950 transition-colors",
-              "hover:bg-sky-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400",
+              "h-12 w-28 shrink-0 rounded-full bg-tb-ink px-4 text-[15px] font-semibold text-white transition-colors",
+              "disabled:cursor-not-allowed disabled:bg-tb-cloud-floor disabled:text-tb-muted",
               FOCUS_RING,
             ].join(" ")}
           >
@@ -387,12 +415,12 @@ export function ChatPanel() {
           </button>
         </div>
 
-        <div className="flex min-h-4 flex-wrap justify-between gap-x-3 text-xs text-slate-400">
+        <div className="flex min-h-4 flex-wrap justify-between gap-x-3 px-2 text-[13px] text-tb-muted">
           <p
             id={micHintId}
             role="status"
             data-testid="mic-hint"
-            className={micStatus === "error" ? "text-amber-200" : undefined}
+            className={micStatus === "error" ? "font-medium text-tb-ink" : undefined}
           >
             {micHint ?? ""}
           </p>
@@ -405,15 +433,20 @@ export function ChatPanel() {
               title="Study Mode: REVA tutors step by step and ends with a quick check-in question."
               data-testid="study-mode-toggle"
               className={[
-                "rounded-full border px-2.5 py-0.5 font-medium transition-colors",
+                "group inline-flex items-center gap-2.5 rounded-full py-1 pr-1 pl-3 text-[15px] font-medium text-tb-ink",
                 FOCUS_RING,
-                studyMode
-                  ? "border-violet-400/60 bg-violet-400/15 text-violet-100 hover:bg-violet-400/25"
-                  : "border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700",
               ].join(" ")}
             >
               {/* The label stays fixed; aria-pressed carries the on/off state. */}
               Study mode
+              <span
+                aria-hidden="true"
+                className={`relative h-7 w-12 rounded-full transition-colors ${studyMode ? "bg-tb-cobalt" : "bg-tb-cloud-floor"}`}
+              >
+                <span
+                  className={`absolute top-1 size-5 rounded-full bg-white transition-[left] duration-200 ${studyMode ? "left-6" : "left-1"}`}
+                />
+              </span>
             </button>
           </div>
         </div>
