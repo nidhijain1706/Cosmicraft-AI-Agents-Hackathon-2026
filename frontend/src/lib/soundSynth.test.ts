@@ -578,7 +578,8 @@ describe("SoundSynth ambient focus noise", () => {
 
     const filter = ctx.filters[0];
     expect(filter.type).toBe("lowpass");
-    expect(filter.frequency.value).toBe(600);
+    // Low-pass high enough that laptop speakers still play it (600 Hz was inaudible there).
+    expect(filter.frequency.value).toBe(1500);
     expect(source.connected).toEqual([filter]);
 
     // Fade in from silence; the ambient gain feeds the master gain.
@@ -588,6 +589,8 @@ describe("SoundSynth ambient focus noise", () => {
     expect(ambientGain.gain.calls[0]).toEqual(["set", 0, ctx.currentTime]);
     expect(ambientGain.gain.calls[1][0]).toBe("linear");
     expect(ambientGain.gain.calls[1][2]).toBeGreaterThan(ctx.currentTime);
+    // Fades up to full ambient level (the master gain keeps it soft overall).
+    expect(ambientGain.gain.calls[1][1]).toBe(1);
   });
 
   it("is idempotent and keeps playing when effect sounds play over it", async () => {

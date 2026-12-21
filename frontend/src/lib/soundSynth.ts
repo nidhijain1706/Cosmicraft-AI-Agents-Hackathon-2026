@@ -63,10 +63,17 @@ export type AmbientMode = "brown_noise";
 const AMBIENT_LOOP_S = 4;
 const AMBIENT_FADE_IN_S = 1.5;
 const AMBIENT_FADE_OUT_S = 0.4;
-/** Ambient level before the master volume: a quiet bed under REVA's sounds. */
-const AMBIENT_LEVEL = 0.25;
-/** Brown noise is already dark; the low-pass takes off the remaining hiss. */
-const AMBIENT_LOWPASS_HZ = 600;
+/**
+ * Ambient level before the master volume. Still a soft bed under REVA's sounds
+ * (it peaks near her chime), but loud enough to hear on laptop speakers: at
+ * 0.25 it measured about -43 dBFS above 200 Hz, where those speakers start.
+ */
+export const AMBIENT_LEVEL = 1;
+/**
+ * Brown noise is dark; the low-pass takes off only the top hiss. At 600 Hz it
+ * also took off most of what small speakers can play.
+ */
+export const AMBIENT_LOWPASS_HZ = 1500;
 
 interface AmbientVoice {
   source: AudioBufferSourceNode;
