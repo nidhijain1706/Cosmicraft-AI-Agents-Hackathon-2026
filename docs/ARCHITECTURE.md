@@ -38,8 +38,8 @@ Focus sprint ──POST /v1/focus/complete──▶ activities_repo ──▶ st
                                                │                    │
                                                ▼                    ▼
                                        wallet coins (SQLite)   reward_summary ──▶ run_streak_reaction
-Store tab ──POST /v1/store/buy|equip|unequip──▶ store_repo ──▶ wallet + wardrobe ──▶ run_store_reaction
-                                                                                         │
+Store tab ──POST /v1/store/buy|equip──▶ store_repo ──▶ wallet + wardrobe ──▶ run_store_reaction
+          └──POST /v1/store/unequip──▶ store_repo (wardrobe only)                        │
                                        Author ──▶ Tester (up to 3 retries, safe fallback) ◀┘
 ```
 
