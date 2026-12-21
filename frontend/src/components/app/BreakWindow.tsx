@@ -23,7 +23,7 @@ import type { BreakConfigResponse } from "@/types/reva";
 
 export const DEFAULT_BREAK_CONFIG: BreakConfigResponse = {
   durations_minutes: [2, 5, 10, 15],
-  song: { title: "Gangnam Style", artist: "PSY", youtube_id: "9bZkp7q19f0" },
+  song: { title: "Gangnam Style", artist: "PSY", youtube_id: "9bZkp7q19f0", start_seconds: 69 },
 };
 
 /** If the song has not started this long after the player is ready, offer a Play button. */
@@ -243,7 +243,8 @@ function BreakSong({
           videoId: song.youtube_id,
           width: 320,
           height: 200,
-          playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
+          // Start the song at the chosen point (1:09 for Gangnam Style).
+          playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: Math.max(0, Math.floor(song.start_seconds || 0)) },
           events: {
             onReady: (event) => {
               event.target.playVideo();
@@ -268,7 +269,7 @@ function BreakSong({
       player.current = null;
       mount.remove();
     };
-  }, [song.youtube_id, markPlaying, onMusic]);
+  }, [song.youtube_id, song.start_seconds, markPlaying, onMusic]);
 
   const stopped = music === "stopped";
   return (

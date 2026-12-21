@@ -566,7 +566,13 @@ export interface FocusRewardSummary {
 export interface BreakConfigResponse {
   durations_minutes: number[];
   /** Played (with REVA dancing) when the break is over, via YouTube's embedded player. */
-  song: { title: string; artist: string; youtube_id: string };
+  song: {
+    title: string;
+    artist: string;
+    youtube_id: string;
+    /** Where the song starts in the video, in seconds (Gangnam Style: 69, i.e. 1:09). */
+    start_seconds: number;
+  };
 }
 
 export interface StreakStatusResponse {

@@ -733,10 +733,11 @@ Settings for the Study card's **Break** window: the break lengths the student ca
 ```json
 {
   "durations_minutes": [2, 5, 10, 15],
-  "song": { "title": "Gangnam Style", "artist": "PSY", "youtube_id": "9bZkp7q19f0" }
+  "song": { "title": "Gangnam Style", "artist": "PSY", "youtube_id": "9bZkp7q19f0", "start_seconds": 69 }
 }
 ```
 - The song plays in YouTube's embedded player (the official video), so it needs an internet connection; the window says so if it can't load.
+- `start_seconds` is where the song starts in the video: `69` (1:09) for Gangnam Style; `REVA_BREAK_SONG_START_SECONDS` changes it.
 - `REVA_BREAK_SONG_YOUTUBE_ID` (with optional `REVA_BREAK_SONG_TITLE` and `REVA_BREAK_SONG_ARTIST`) swaps the song, e.g. if the video is blocked on a network. A value that is not an 11-character YouTube id is ignored.
 
 ---

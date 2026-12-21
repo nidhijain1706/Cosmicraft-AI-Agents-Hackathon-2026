@@ -49,7 +49,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     getBreakConfig: vi.fn(() =>
       Promise.resolve({
         durations_minutes: [2, 5, 10, 15],
-        song: { title: "Gangnam Style", artist: "PSY", youtube_id: "9bZkp7q19f0" },
+        song: { title: "Gangnam Style", artist: "PSY", youtube_id: "9bZkp7q19f0", start_seconds: 69 },
       }),
     ),
   };
@@ -204,7 +204,7 @@ describe("the Break window", () => {
   it("uses whatever lengths the server sends", async () => {
     vi.mocked(api.getBreakConfig).mockResolvedValueOnce({
       durations_minutes: [1, 3],
-      song: { title: "Dance break", artist: "", youtube_id: "abcDEF123_-" },
+      song: { title: "Dance break", artist: "", youtube_id: "abcDEF123_-", start_seconds: 0 },
     });
     await mount();
     await click("buddy-break");
@@ -229,7 +229,7 @@ describe("the Break window", () => {
     await act(async () => {});
     expect(byTestId("break-window")!.textContent).toContain("Break's over!");
     expect(player().options.videoId).toBe("9bZkp7q19f0");
-    expect(player().options.playerVars).toMatchObject({ autoplay: 1 });
+    expect(player().options.playerVars).toMatchObject({ autoplay: 1, start: 69 }); // from 1:09
     expect(dancing()).toBe("true");
     expect(robot().getAttribute("data-eyes")).toBe("excited");
     expect(byTestId("buddy-status")!.textContent).toContain("Doing the hook step");
