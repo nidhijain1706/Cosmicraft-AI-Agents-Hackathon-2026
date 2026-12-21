@@ -17,7 +17,12 @@ import { FocusTimer } from "@/components/FocusTimer";
 import { SimonSaysGame } from "@/components/SimonSaysGame";
 import { StreakPill, StreakWidget } from "@/components/StreakWidget";
 
-export function FocusAndGamesPanel() {
+export interface FocusAndGamesPanelProps {
+  /** Prefill the sprint topic (see `FocusTimer`). */
+  initialTopic?: { text: string; nonce: number } | null;
+}
+
+export function FocusAndGamesPanel({ initialTopic = null }: FocusAndGamesPanelProps = {}) {
   const [focusActive, setFocusActive] = useState(false);
   const [gameActive, setGameActive] = useState(false);
   const simonRef = useRef<HTMLDivElement>(null);
@@ -36,6 +41,7 @@ export function FocusAndGamesPanel() {
         blockedReason={gameActive ? "Finish or stop the Simon Says game first." : null}
         onActiveChange={setFocusActive}
         onPlaySimon={goToSimon}
+        initialTopic={initialTopic}
       />
       {/* Stretches the game to the row height, like the timer next to it. */}
       <div ref={simonRef} className="flex flex-col *:flex-1">

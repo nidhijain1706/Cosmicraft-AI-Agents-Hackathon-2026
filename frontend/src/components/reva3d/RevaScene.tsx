@@ -88,6 +88,7 @@ export default function RevaScene(props: RevaSceneProps) {
   const bust = props.framing === "bust";
   return (
     <Canvas
+      flat
       frameloop={props.still ? "demand" : "always"}
       dpr={[1, 2]}
       gl={{ antialias: true, alpha: true, powerPreference: "low-power" }}
@@ -100,8 +101,8 @@ export default function RevaScene(props: RevaSceneProps) {
       onCreated={({ camera }) => camera.lookAt(0, bust ? 2.2 : 1.65, 0)}
       aria-hidden
     >
-      <ambientLight intensity={2.3} />
-      <directionalLight position={[-3, 6, 6]} intensity={2.4} />
+      <ambientLight intensity={1.62} />
+      <directionalLight position={[-3, 6, 6]} intensity={1.5} />
       <Rig {...props} />
     </Canvas>
   );

@@ -10,7 +10,7 @@
  *   owned (Wear) or worn (Remove).
  * - Preview is a free try-on on the robot. Several slots can be previewed at
  *   once; the banner offers Buy (the whole combo) or Cancel preview. Leaving
- *   the tab cancels it too (see `WorkspaceTabs`).
+ *   the Wardrobe page cancels it too (see `AppWorkspace`).
  * - Buying asks first ("Buy <name> for <price> coins?"), then REVA
  *   celebrates with the backend's reaction, or a local one if it sent none.
  *

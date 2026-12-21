@@ -1,0 +1,299 @@
+import { act, useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { RevaSessionProvider } from "@/components/RevaSession";
+import { AppWorkspace } from "@/components/app/AppWorkspace";
+import { APP_VIEWS, type AppViewId } from "@/components/app/appViews";
+import * as api from "@/lib/api";
+import { render } from "@/test/render";
+import { CATALOG, storeState } from "@/test/store";
+import { streakStatus } from "@/test/streaks";
+import type { ChatStreamEvent, MemoryFact, MemoryListResponse, ProactiveResponse } from "@/types/reva";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return {
+    ...actual,
+    // The provider loads the Store wallet on mount.
+    getStoreCatalog: vi.fn(() => Promise.resolve({ items: [], categories: [], slots: [] })),
+    // The provider also loads the daily streak on mount.
+    getStreakStatus: vi.fn(() => import("@/test/streaks").then(({ streakStatus }) => streakStatus())),
+    getStoreState: vi.fn(() =>
+      Promise.resolve({ session_id: "student_default", coins: 0, owned_items: [], equipped_items: {} }),
+    ),
+    getProactiveGreeting: vi.fn(),
+    getConversationTurns: vi.fn(() => Promise.resolve({ session_id: "student_default", turns: [] })),
+    listMemories: vi.fn(),
+    startFocus: vi.fn(),
+    completeFocus: vi.fn(),
+    checkinFocus: vi.fn(),
+    streamChat: vi.fn(),
+  };
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.useRealTimers();
+  document.body.innerHTML = "";
+});
+
+// Monday 21 December 2026.
+const MONDAY = new Date(2026, 11, 21, 9, 0);
+
+/** Plays the router: the current page lives in state, nav links set it. */
+function Harness({ initial = "today" as AppViewId }) {
+  const [active, setActive] = useState<AppViewId>(initial);
+  return (
+    <RevaSessionProvider>
+      <AppWorkspace active={active} onNavigate={setActive} today={MONDAY} />
+    </RevaSessionProvider>
+  );
+}
+
+const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const navLink = (label: string) =>
+  [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="REVA"] a')].find(
+    (a) => a.textContent === label,
+  )!;
+const viewOf = (testId: string) => byTestId(testId)!.closest("section[data-view]")!;
+
+function pendingGreetingAndMemories() {
+  vi.mocked(api.getProactiveGreeting).mockReturnValue(new Promise<ProactiveResponse>(() => {}));
+  vi.mocked(api.listMemories).mockReturnValue(new Promise<MemoryListResponse>(() => {}));
+}
+
+describe("AppWorkspace", () => {
+  it("renders a real panel for every page and keeps hidden ones mounted", async () => {
+    pendingGreetingAndMemories();
+    render(<Harness />);
+    await act(async () => {});
+
+    const panelFor: Record<AppViewId, string> = {
+      today: "today-page",
+      chat: "chat-input",
+      studio: "studio-panel",
+      focus: "focus-games-panel",
+      memory: "memory-dashboard",
+      store: "store-panel",
+    };
+    expect(document.body.textContent).not.toContain("Coming soon");
+
+    for (const view of APP_VIEWS) {
+      await act(async () => navLink(view.label).click());
+      const section = viewOf(panelFor[view.id]);
+      expect(section.hasAttribute("hidden")).toBe(false);
+      expect(section.getAttribute("aria-label")).toBe(view.title);
+      expect(navLink(view.label).getAttribute("aria-current")).toBe("page");
+      expect(document.querySelector("h1")!.textContent).toBe(view.title);
+      const others = [...document.querySelectorAll("section[data-view]")].filter((s) => s !== section);
+      expect(others.every((s) => s.hasAttribute("hidden"))).toBe(true);
+      expect(
+        [...document.querySelectorAll('nav[aria-label="REVA"] a[aria-current="page"]')].map((a) => a.textContent),
+      ).toEqual([view.label]);
+    }
+  });
+
+  it("nav links are real links to the page URLs", async () => {
+    pendingGreetingAndMemories();
+    render(<Harness />);
+    await act(async () => {});
+    expect(APP_VIEWS.map((v) => navLink(v.label).getAttribute("href"))).toEqual([
+      "/app",
+      "/app/study",
+      "/app/focus",
+      "/app/studio",
+      "/app/wardrobe",
+      "/app/memory",
+    ]);
+  });
+
+  it("mounts exactly one set of mood and sound controls", async () => {
+    pendingGreetingAndMemories();
+    render(<Harness />);
+    await act(async () => {});
+    expect(document.querySelectorAll("[data-testid=mood-audio-bar]")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-testid=robot-stage]")).toHaveLength(1);
+  });
+
+  it("'Ask REVA for help' after a sprint check-in opens Study in Study Mode", async () => {
+    vi.useFakeTimers();
+    pendingGreetingAndMemories();
+    vi.mocked(api.startFocus).mockResolvedValue({
+      focus_id: "foc_1",
+      session_id: "student_default",
+      status: "in_progress",
+      duration_sec: 15,
+      topic: "Eigenvalues",
+      started_at: "2026-12-20T10:00:00Z",
+    });
+    vi.mocked(api.completeFocus).mockResolvedValue({
+      focus_id: "foc_1",
+      status: "completed",
+      completed_sprints_total: 1,
+      memory_updates: [],
+    });
+    vi.mocked(api.checkinFocus).mockResolvedValue({ focus_id: "foc_1", achieved: false, memory_updates: [] });
+    vi.mocked(api.streamChat).mockImplementation(async function* (): AsyncGenerator<ChatStreamEvent> {
+      yield { event: "done", data: { run_id: "run_1", status: "completed" } };
+    });
+    render(<Harness />);
+    await act(async () => {});
+
+    await act(async () => navLink("Focus").click());
+    await act(async () => byTestId("focus-preset-15s")!.click());
+    const topic = byTestId("focus-topic") as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(topic, "Eigenvalues");
+      topic.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => byTestId("focus-start")!.click());
+    await act(async () => vi.advanceTimersByTime(15_000));
+    await act(async () => byTestId("focus-checkin-no")!.click());
+    await act(async () => byTestId("focus-ask-help")!.click());
+
+    expect(navLink("Study").getAttribute("aria-current")).toBe("page");
+    expect(document.activeElement).toBe(navLink("Study"));
+    expect(viewOf("chat-input").hasAttribute("hidden")).toBe(false);
+    expect(byTestId("study-mode-toggle")!.getAttribute("aria-pressed")).toBe("true");
+    expect(vi.mocked(api.streamChat).mock.calls[0][0]).toMatchObject({
+      message: "I'm stuck on Eigenvalues. Can you help me understand it step by step?",
+      context: { study_mode: "socratic" },
+    });
+    expect(document.body.textContent).toContain("I'm stuck on Eigenvalues.");
+  });
+
+  it("Wardrobe: leaving it cancels the preview, and opening it reloads the wallet", async () => {
+    pendingGreetingAndMemories();
+    vi.mocked(api.getStoreCatalog).mockResolvedValue(CATALOG);
+    vi.mocked(api.getStoreState).mockResolvedValue(storeState({ coins: 20 }));
+    render(<Harness />);
+    await act(async () => {});
+    expect(api.getStoreState).toHaveBeenCalledTimes(1);
+
+    // Coins earned elsewhere (e.g. a focus sprint) show up when the Wardrobe opens.
+    vi.mocked(api.getStoreState).mockResolvedValue(storeState({ coins: 68 }));
+    await act(async () => navLink("Wardrobe").click());
+    expect(api.getStoreState).toHaveBeenCalledTimes(2);
+    expect(byTestId("store-coins")!.textContent).toContain("68 coins");
+    expect(byTestId("topbar-coins")!.textContent).toBe("68");
+
+    await act(async () => byTestId("store-preview-helm_star")!.click());
+    expect(byTestId("preview-pill")).not.toBeNull();
+
+    await act(async () => navLink("Study").click());
+    expect(byTestId("preview-pill")).toBeNull();
+    expect(document.querySelector("[data-testid=reva-robot]")!.getAttribute("data-wearing")).toBeNull();
+    // Switching between other pages does not reload the Store.
+    await act(async () => navLink("Studio").click());
+    expect(api.getStoreState).toHaveBeenCalledTimes(2);
+  });
+
+  it("Focus: opening it reloads the streak, in case a new day started", async () => {
+    pendingGreetingAndMemories();
+    render(<Harness />);
+    await act(async () => {});
+    expect(api.getStreakStatus).toHaveBeenCalledTimes(1);
+    await act(async () => navLink("Focus").click());
+    expect(api.getStreakStatus).toHaveBeenCalledTimes(2);
+    expect(document.querySelector("[data-testid=streak-widget]")).not.toBeNull();
+    await act(async () => navLink("Study").click());
+    expect(api.getStreakStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("the streak chip opens the streak widget as a popover", async () => {
+    pendingGreetingAndMemories();
+    render(<Harness />);
+    await act(async () => {});
+    const chip = [...document.querySelectorAll<HTMLButtonElement>("header button")].find((b) =>
+      b.textContent!.startsWith("6 days"),
+    )!;
+    const panel = document.getElementById(chip.getAttribute("aria-controls")!)!;
+    expect(panel.hidden).toBe(true);
+    expect(panel.querySelector("[data-testid=streak-widget]")).not.toBeNull();
+    await act(async () => chip.click());
+    expect(chip.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hidden).toBe(false);
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(panel.hidden).toBe(true);
+  });
+});
+
+const fact = (key: string, value: string): MemoryFact => ({
+  id: `m_${key}`,
+  session_id: "student_default",
+  category: "subject",
+  key,
+  value,
+  confidence: 1,
+  updated_at: "2026-12-20T10:00:00Z",
+});
+
+describe("Today", () => {
+  function withMemories() {
+    vi.mocked(api.getProactiveGreeting).mockReturnValue(new Promise<ProactiveResponse>(() => {}));
+    vi.mocked(api.listMemories).mockResolvedValue({
+      session_id: "student_default",
+      memories: [
+        fact("name", "Aarav"),
+        fact("current_subject", "Linear Algebra"),
+        fact("exam_date", "2026-12-25"),
+        fact("weak_topic", "Eigenvalues"),
+        fact("simon_high_score", "5"),
+      ],
+      personality_state: {} as MemoryListResponse["personality_state"],
+    });
+    vi.mocked(api.getStreakStatus).mockResolvedValue(
+      streakStatus({ current_streak: 3, today_minutes: 38, next_milestone: { days: 7, bonus_coins: 120, days_remaining: 4 } }),
+    );
+    vi.mocked(api.getStoreCatalog).mockResolvedValue(CATALOG);
+    vi.mocked(api.getStoreState).mockResolvedValue(storeState({ coins: 745 }));
+  }
+
+  it("shows the subject, minutes, streak and the up-next list from real data", async () => {
+    withMemories();
+    render(<Harness />);
+    await act(async () => {});
+    const page = byTestId("today-page")!;
+    expect(page.textContent).toContain("Linear Algebra, exam on Friday");
+    expect(byTestId("today-minutes")!.textContent).toContain("of 60 min");
+    expect(page.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow")).toBe("38");
+    expect(byTestId("today-streak")!.textContent).toBe("3-day streak. 4 more days to your 7-day badge.");
+    expect(byTestId("today-next-sprint")!.getAttribute("aria-label")).toBe("Start: Eigenvalues practice");
+    expect(byTestId("today-next-simon")!.getAttribute("aria-label")).toBe("Play: Simon Says break, beat your 5");
+    expect(byTestId("today-next-store")!.getAttribute("aria-label")).toBe("Try on: Cyber Focus Glasses is 40 coins");
+    expect(document.querySelector("header")!.textContent).toContain("Monday, 21 December");
+    expect(document.querySelector('header [role="img"]')!.textContent).toBe("A");
+  });
+
+  it("'Start a 25-minute sprint' opens Focus with the weak topic filled in", async () => {
+    withMemories();
+    render(<Harness />);
+    await act(async () => {});
+    await act(async () => byTestId("today-start-sprint")!.click());
+    expect(navLink("Focus").getAttribute("aria-current")).toBe("page");
+    expect((byTestId("focus-topic") as HTMLInputElement).value).toBe("Eigenvalues");
+    expect(byTestId("focus-preset-25m")!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("'Try on' opens the Wardrobe with the item previewed", async () => {
+    withMemories();
+    render(<Harness />);
+    await act(async () => {});
+    await act(async () => byTestId("today-next-store")!.click());
+    expect(navLink("Wardrobe").getAttribute("aria-current")).toBe("page");
+    expect(byTestId("preview-pill")).not.toBeNull();
+    expect(document.querySelector("[data-testid=reva-robot]")!.getAttribute("data-wearing")).toBe(
+      "face:focus_glasses",
+    );
+  });
+});

@@ -92,3 +92,14 @@
   --color-desk-ink: var(--desk-ink);
   --color-desk-pencil: var(--desk-pencil);
 }
+
+@keyframes today-pop {
+  from {
+    opacity: 0;
+    transform: translateX(-1.5rem) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-1.5rem) scale(1);
+  }
+}

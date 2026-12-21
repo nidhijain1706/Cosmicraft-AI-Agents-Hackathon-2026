@@ -117,11 +117,22 @@ export interface FocusTimerProps {
   onActiveChange?: (active: boolean) => void;
   /** Shown during a break as a shortcut to Simon Says, when provided. */
   onPlaySimon?: () => void;
+  /**
+   * Fill in the topic and pick the 25-minute preset, e.g. from Today's
+   * "Start a 25-minute sprint". Applied once per `nonce`, and only while no
+   * timer is running, so it never interrupts a sprint.
+   */
+  initialTopic?: { text: string; nonce: number } | null;
 }
 
 const SERVER_AUDIO_SNAPSHOT = { muted: false, status: "locked" } as const;
 
-export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }: FocusTimerProps) {
+export function FocusTimer({
+  blockedReason = null,
+  onActiveChange,
+  onPlaySimon,
+  initialTopic = null,
+}: FocusTimerProps) {
   const {
     sessionId,
     busy,
@@ -149,6 +160,7 @@ export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }
   const [checkin, setCheckin] = useState<Checkin | null>(null);
   const [ambientOn, setAmbientOn] = useState(false);
   const [reward, setReward] = useState<Reward | null>(null);
+  const [appliedPrefill, setAppliedPrefill] = useState<number | null>(null);
 
   const preset = FOCUS_PRESETS.find((p) => p.id === presetId) ?? FOCUS_PRESETS[0];
   const focusMs = preset.seconds * 1000;
@@ -157,6 +169,16 @@ export function FocusTimer({ blockedReason = null, onActiveChange, onPlaySimon }
   const timerActive = phase === "running" || phase === "paused";
   /** A focus sprint is running or paused (a break doesn't count). */
   const active = timerActive && mode === "focus";
+
+  // Prefill from Today (adjusting state during render, once per nonce).
+  if (initialTopic && initialTopic.nonce !== appliedPrefill && !timerActive) {
+    setAppliedPrefill(initialTopic.nonce);
+    setTopic(initialTopic.text.slice(0, FOCUS_TOPIC_MAX_LENGTH));
+    if (mode === "focus") {
+      setPresetId("25m");
+      setRemainingMs((FOCUS_PRESETS.find((p) => p.id === "25m") ?? FOCUS_PRESETS[0]).seconds * 1000);
+    }
+  }
 
   /** When the running sprint ends, in `Date.now()` time. */
   const endsAtRef = useRef(0);
