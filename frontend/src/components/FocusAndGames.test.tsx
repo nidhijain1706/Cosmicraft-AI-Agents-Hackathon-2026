@@ -888,59 +888,46 @@ describe("Focus -> Break -> Focus", () => {
 });
 
 describe("Ambient focus sound", () => {
-  it("plays only while a focus sprint runs and stops on pause, finish, break and unmount", async () => {
+  it("plays as soon as it is turned on and keeps playing until it is turned off", async () => {
     const start = vi.spyOn(soundSynth, "startAmbient");
     const stop = vi.spyOn(soundSynth, "stopAmbient");
-    const view = await renderPanel();
+    await renderPanel();
     const toggle = byTestId("focus-ambient");
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
 
+    // No sprint needed: on means it plays.
     await click("focus-ambient");
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    expect(start).not.toHaveBeenCalled(); // nothing plays before a sprint
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenLastCalledWith("brown_noise");
+    await advance(60_000);
+    expect(stop).not.toHaveBeenCalled();
 
+    // A sprint, a pause, finishing and a break don't interrupt it.
     startFocus.mockResolvedValueOnce(focusStarted(60));
     completeFocus.mockResolvedValueOnce(focusCompleted(1));
     await click("focus-preset-1m");
     await click("focus-start");
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(start).toHaveBeenLastCalledWith("brown_noise");
-
     await click("focus-pause");
-    expect(stop).toHaveBeenCalledTimes(1);
     await click("focus-resume");
-    expect(start).toHaveBeenCalledTimes(2);
-
     await advance(60_000);
-    expect(stop).toHaveBeenCalledTimes(2);
-
     await click("focus-break");
-    expect(start).toHaveBeenCalledTimes(2); // silent during the break
+    await advance(BREAK_SECONDS * 1000);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(stop).not.toHaveBeenCalled();
 
-    startFocus.mockResolvedValueOnce(focusStarted(60, "foc_2"));
-    await click("focus-reset");
-    await click("focus-start");
-    expect(start).toHaveBeenCalledTimes(3);
-    view.unmount();
-    expect(stop).toHaveBeenCalledTimes(3);
+    // Turning it off stops it.
+    await click("focus-ambient");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 
-  it("turning the toggle off mid-sprint stops it, and reset stops it", async () => {
-    const start = vi.spyOn(soundSynth, "startAmbient");
+  it("stops when the panel goes away", async () => {
     const stop = vi.spyOn(soundSynth, "stopAmbient");
-    await renderPanel();
-    startFocus.mockResolvedValue(focusStarted(60));
-    completeFocus.mockResolvedValue(focusCompleted(0, "cancelled"));
-    await click("focus-preset-1m");
-    await click("focus-start");
+    const view = await renderPanel();
     await click("focus-ambient");
-    expect(start).toHaveBeenCalledTimes(1);
-    await click("focus-ambient");
+    view.unmount();
     expect(stop).toHaveBeenCalledTimes(1);
-
-    await click("focus-ambient");
-    await click("focus-reset");
-    expect(stop).toHaveBeenCalledTimes(2);
   });
 
   it("says so when sound is muted", async () => {
