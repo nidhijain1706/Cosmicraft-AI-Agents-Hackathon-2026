@@ -401,6 +401,78 @@ export interface SimonResultResponse {
   memory_updates: MemoryFact[];
 }
 
+/** A small flat metadata value for a game result (docs/API_CONTRACTS.md §10.2). */
+export type GameMetadataValue = string | number | boolean | null;
+
+/** Request of `POST /v1/games/result` (§10.2): any registered mini-game except Simon Says. */
+export interface GameResultRequest {
+  session_id: string;
+  /** Lowercase slug, `^[a-z0-9_]{1,40}$` (e.g. `star_match`, `quiz_dash`). */
+  game_type: string;
+  won: boolean;
+  /** Higher is better; the backend keeps the highest as the high score. */
+  score: number;
+  rounds: number;
+  /** At most 8 keys, scalar values, strings up to 64 characters. */
+  metadata?: Record<string, GameMetadataValue> | null;
+  local_date?: string | null;
+  timezone_offset_min?: number | null;
+}
+
+/** Response of `POST /v1/games/result` (`201`). `coins_earned` is 0 once the daily game cap is reached. */
+export interface GameResultResponse {
+  game_id: string;
+  session_id: string;
+  game_type: string;
+  recorded: boolean;
+  high_score: number;
+  best_metric: Record<string, GameMetadataValue> | null;
+  coins_earned: number;
+  total_coins: number;
+  memory_updates: MemoryFact[];
+}
+
+/** One game's line in `GET /v1/games/high-scores` (§10.3). */
+export interface GameHighScore {
+  game_type: string;
+  high_score: number;
+  plays: number;
+  wins: number;
+  best_metric: Record<string, GameMetadataValue> | null;
+  last_played_at: string;
+}
+
+/** Response of `GET /v1/games/high-scores`; `scores` is `{}` before any game. */
+export interface GameHighScoresResponse {
+  session_id: string;
+  scores: Record<string, GameHighScore>;
+}
+
+/** One multiple-choice question for Quick Quiz Dash (§10.4). */
+export interface QuizQuestion {
+  id: string;
+  prompt: string;
+  /** 3 or 4 answers. */
+  options: string[];
+  correct_index: number;
+  /** One friendly line, shown after a wrong answer. */
+  explanation: string;
+}
+
+/** Request of `POST /v1/games/quiz/generate` (§10.4, optional; built in PR-32). */
+export interface QuizGenerateRequest {
+  session_id: string;
+  topic: string;
+  count?: number;
+  difficulty?: "easy" | "medium" | "mixed";
+}
+
+export interface QuizGenerateResponse {
+  topic: string;
+  source: "llm" | "mock" | "fallback";
+  questions: QuizQuestion[];
+}
+
 // ---------------------------------------------------------------------------
 // 1.7 Store, wardrobe and dress-up (docs/API_CONTRACTS.md §7, §9)
 // ---------------------------------------------------------------------------

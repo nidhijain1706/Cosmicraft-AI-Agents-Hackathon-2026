@@ -48,8 +48,11 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/RevaSession.tsx` | `RevaSessionProvider`: one robot player, the chat transcript, mood, proactive greeting, Surprise Me and voice, shared by both panes. The app shows no Mood or Surprise Me buttons now; the session still sends `mood` (null) and can call `POST /v1/surprise` |
 | `src/components/ChatPanel.tsx` | Chat tab: streamed replies with live agent progress, composer, optional dictation |
 | `src/components/FocusPanel.tsx` | Focus page: `FocusTimer` with REVA beside it, then the streak pill and `StreakWidget` |
-| `src/components/GamesPanel.tsx` | Games page: `SimonSaysGame` with a big live REVA that coaches you in a bubble and nods, hops and waves |
-| `src/components/activityLock.tsx` | Lets only one of a focus sprint and a Simon Says game run at a time (they share the robot) |
+| `src/components/GamesPanel.tsx` | Games page: a card per game in the registry (best score, Play), and the open game beside a big live REVA that coaches you in a bubble and nods, hops and waves |
+| `src/lib/gamesRegistry.ts` | The games registry: id (backend `game_type`), name, description, how to play, icon, component and best-score storage key for every game |
+| `src/components/games/` | Star Match (`StarMatchGame.tsx`, rules in `src/lib/starMatch.ts`), Quick Quiz Dash (`QuizDashGame.tsx`, offline bank in `src/lib/quizBank.ts`), the Simon Says entry and the card art |
+| `src/lib/gameResults.ts` | Saves a finished game: best on this device, then `POST /v1/games/result` (coins, memories), then the wallet refreshes |
+| `src/components/activityLock.tsx` | Lets only one of a focus sprint and a game run at a time (they share the robot) |
 | `src/components/FocusTimer.tsx` | Focus sprint countdown with Pomodoro options (25/5, 45/5, 50/10, 90/15 minutes of focus/break, from `GET /v1/focus/presets`) that holds REVA in focused eyes and shows what each sprint earned |
 | `src/components/FocusReward.tsx` | A completed sprint's coins, Store goal, minutes, and milestone or comeback celebration (confetti skipped for reduced motion) |
 | `src/components/StreakWidget.tsx` | Daily 60-minute bar, streak/longest/freezes, next milestone, the 3 to 100 day ladder, and the Weekly Rest Day |
@@ -147,12 +150,23 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
   opens, after Reset All, and when the page is shown again on a new day. Streak counts always
   come from the server (`GET /v1/streaks`); the milestone ladder copies the backend's table,
   as no endpoint serves it.
-- **Simon Says** has its own Games page. REVA shows a growing sequence (eyes, aura, tone); repeat
-  it with the pads or keys 1 to 4. Reach round 5 to win. Results go to `/v1/games/simon/result`;
-  Stop records nothing. The big REVA beside the pads is the same robot: it flashes each pad's
-  face, coaches you in a speech bubble, nods at the start, hops after each round and waves when
-  you win. A game and a focus sprint can't run at the same time, even on different pages.
-  Focus and Simon Says can't run at the same time because both drive the robot.
+- **Games** page: one card per game in `gamesRegistry.ts` (icon, name, one line, best score,
+  Play). Bests come from `GET /v1/games/high-scores`, merged with the best kept in localStorage,
+  so they show offline too. A game opens beside the big REVA (the same robot) with "Back to
+  games"; opened from a focus break or Today's card it also has "Back to studying". Every
+  finished game is saved to `POST /v1/games/result` (5 coins a game, at most 25 a day), then
+  the wallet and memories refresh. While the page is hidden, timers pause. A game and a focus
+  sprint can't run at the same time, even on different pages, because both drive the robot.
+  - **Simon Says**: REVA shows a growing sequence (eyes, aura, tone); repeat it with the pads or
+    keys 1 to 4. Reach round 5 to win. Results go to `/v1/games/simon/result`; Stop records
+    nothing. REVA flashes each pad's face, coaches you, nods at the start, hops after each round
+    and waves when you win. Simon keeps running on another page (it holds the robot).
+  - **Star Match**: 4×3 or 4×4 face-down space cards; flip two at a time, pairs stay open.
+    Moves and time count; fewer moves score higher. Mouse, touch, Tab or arrow keys.
+  - **Quick Quiz Dash**: 8 questions, 10 seconds each, keys 1 to 4. Starts on the topic of the
+    remembered subject. Uses `POST /v1/games/quiz/generate` when the backend has it, otherwise
+    the 36-question offline bank (Science, Maths, General Knowledge). 3 right in a row doubles
+    the points, 6 triples them; a wrong answer shows a one-line explanation.
 - **Memory Dashboard** reloads whenever a chat turn, sprint or game reports new memories
   (`memoryVersion`). Edits can't be blank; Reset All asks for confirmation first.
 - **Store**: every REVA on the site (Today, Study, Focus, the sidebar, the Wardrobe) wears

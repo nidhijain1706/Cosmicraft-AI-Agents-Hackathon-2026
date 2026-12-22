@@ -47,6 +47,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
     checkinFocus: vi.fn(),
     streamChat: vi.fn(),
     recordSimonResult: vi.fn(),
+    // The Games page cards read best scores; nobody has played yet.
+    getGameHighScores: vi.fn(() => Promise.resolve({ session_id: "student_default", scores: {} })),
   };
 });
 
@@ -95,7 +97,10 @@ function SessionProbe() {
   return null;
 }
 
-/** Render the robot and the panel. The greeting never arrives, so REVA starts idle. */
+/**
+ * Render the robot and both panels, with Simon Says opened from its card on
+ * the Games page. The greeting never arrives, so REVA starts idle.
+ */
 async function renderPanel() {
   getProactiveGreeting.mockReturnValue(new Promise<ProactiveResponse>(() => {}));
   const view = render(
@@ -109,6 +114,7 @@ async function renderPanel() {
     </RevaSessionProvider>,
   );
   await act(async () => {});
+  await click("games-play-simon_says");
   return view;
 }
 

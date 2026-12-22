@@ -43,6 +43,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
     completeFocus: vi.fn(),
     checkinFocus: vi.fn(),
     streamChat: vi.fn(),
+    // The Games page: best scores per game, and saving a finished game.
+    getGameHighScores: vi.fn(() => Promise.resolve({ session_id: "student_default", scores: {} })),
+    recordGameResult: vi.fn(),
+    generateQuizQuestions: vi.fn(() => Promise.reject(new Error("not built yet"))),
   };
 });
 
@@ -311,13 +315,21 @@ describe("Today", () => {
     await act(async () => {});
     // Focus is only the timer and the streak now.
     expect(viewOf("focus-panel").querySelector('[data-testid="simon-says"]')).toBeNull();
-    expect(viewOf("games-panel").querySelector('[data-testid="simon-says"]')).not.toBeNull();
-    expect(viewOf("games-panel").querySelector('[data-testid="games-reva"]')).not.toBeNull();
+    // The Games page starts on its cards, Simon Says first, with REVA beside them.
+    const games = viewOf("games-panel");
+    expect(games.querySelector('[data-testid="games-grid"] li')?.getAttribute("data-testid")).toBe("games-card-simon_says");
+    expect(games.querySelector('[data-testid="simon-says"]')).toBeNull();
+    expect(games.querySelector('[data-testid="games-reva"]')).not.toBeNull();
 
+    // Today's card opens Simon itself, ready to start, with a way back to studying.
     await act(async () => byTestId("today-next-simon")!.click());
     expect(navLink("Games").getAttribute("aria-current")).toBe("page");
     expect((viewOf("games-panel") as HTMLElement).hidden).toBe(false);
     expect(document.activeElement).toBe(byTestId("simon-start"));
+
+    await act(async () => byTestId("games-back-to-study")!.click());
+    expect(navLink("Study").getAttribute("aria-current")).toBe("page");
+    expect(viewOf("games-panel").querySelector('[data-testid="simon-says"]')).toBeNull();
   });
 
   it("'Start a 25-minute sprint' opens Focus with the weak topic filled in", async () => {
@@ -445,6 +457,71 @@ describe("Today", () => {
     for (const id of ["today-reva", "games-reva"]) {
       expect(document.querySelector(`[data-testid=${id}]`)!.getAttribute("data-wearing")).toBeNull();
     }
+  });
+});
+
+describe("Games page in the app", () => {
+  function sprintMocks() {
+    vi.mocked(api.getProactiveGreeting).mockReturnValue(new Promise<ProactiveResponse>(() => {}));
+    vi.mocked(api.listMemories).mockResolvedValue({
+      session_id: "student_default",
+      memories: [],
+      personality_state: {} as MemoryListResponse["personality_state"],
+    });
+    vi.mocked(api.startFocus).mockResolvedValue({
+      focus_id: "foc_1",
+      session_id: "student_default",
+      status: "in_progress",
+      duration_sec: 1500,
+      topic: null,
+      started_at: "2026-12-20T10:00:00Z",
+    });
+    vi.mocked(api.completeFocus).mockResolvedValue({
+      focus_id: "foc_1",
+      status: "completed",
+      completed_sprints_total: 1,
+      memory_updates: [],
+    });
+  }
+
+  it("a focus break's 'Play Simon Says' opens Simon, and Back to studying returns to Focus", async () => {
+    vi.useFakeTimers();
+    sprintMocks();
+    render(<Harness />);
+    await act(async () => {});
+    await act(async () => navLink("Focus").click());
+    await act(async () => byTestId("focus-preset-25-5")!.click());
+    await act(async () => byTestId("focus-start")!.click());
+    await act(async () => vi.advanceTimersByTime(25 * 60_000));
+    await act(async () => byTestId("focus-break")!.click());
+
+    await act(async () => byTestId("focus-break-simon")!.click());
+    expect(navLink("Games").getAttribute("aria-current")).toBe("page");
+    expect(document.activeElement).toBe(byTestId("simon-start"));
+
+    await act(async () => byTestId("games-back-to-study")!.click());
+    expect(navLink("Focus").getAttribute("aria-current")).toBe("page");
+    // The break is still on, and focus lands on the Focus page, not <body>.
+    expect(viewOf("focus-panel").contains(document.activeElement)).toBe(true);
+    expect(byTestId("focus-break-simon")).not.toBeNull();
+  });
+
+  it("pauses a game while another page is showing", async () => {
+    vi.useFakeTimers();
+    sprintMocks();
+    render(<Harness initial="games" />);
+    await act(async () => {});
+    await act(async () => byTestId("games-play-star_match")!.click());
+    await act(async () => byTestId("star-match-start")!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="star-card-0"]')!.click());
+    await act(async () => vi.advanceTimersByTime(4000));
+
+    await act(async () => navLink("Today").click());
+    await act(async () => vi.advanceTimersByTime(120_000));
+    await act(async () => navLink("Games").click());
+    expect(byTestId("star-match-time")!.textContent).toBe("Time: 0:04");
+    // The board waited where it was.
+    expect(byTestId("star-card-0")!.dataset.face).not.toBe("down");
   });
 });
 
