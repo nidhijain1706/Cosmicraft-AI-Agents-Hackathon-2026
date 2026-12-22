@@ -22,6 +22,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type R
 
 import { QUICK_REPLIES } from "@/components/ChatPanel";
 import { useSoundSettings } from "@/components/MuteToggle";
+import { useOptionalActivityLock } from "@/components/activityLock";
 import { useRevaRobot, useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
 import { BreakWindow } from "@/components/app/BreakWindow";
 import { revaStatus } from "@/components/app/revaStatus";
@@ -65,12 +66,33 @@ export function StudyBuddy({
   const [nod, setNod] = useState(0);
   const [breakOpen, setBreakOpen] = useState(false);
   const [dancing, setDancing] = useState(false);
+  /** A break a Focus Cam check-in asked for: opens the window already counting down. */
+  const [autoBreak, setAutoBreak] = useState<{ minutes: number; nonce: number } | null>(null);
+  const [appliedBreak, setAppliedBreak] = useState<number | null>(null);
   const breakButton = useRef<HTMLButtonElement>(null);
   const closeBreak = useCallback(() => {
     setBreakOpen(false);
     setDancing(false);
+    setAutoBreak(null);
     breakButton.current?.focus();
   }, []);
+
+  // Breaks pause Focus Cam check-ins, and a check-in can ask for one.
+  const lock = useOptionalActivityLock();
+  const setStudyBreakActive = lock?.setStudyBreakActive;
+  const breakRequest = lock?.breakRequest ?? null;
+  useEffect(() => {
+    setStudyBreakActive?.(breakOpen);
+  }, [breakOpen, setStudyBreakActive]);
+  useEffect(() => () => setStudyBreakActive?.(false), [setStudyBreakActive]);
+  // Adjusting state during render, once per request. A break already open is left alone.
+  if (breakRequest && breakRequest.nonce !== appliedBreak) {
+    setAppliedBreak(breakRequest.nonce);
+    if (!breakOpen) {
+      setBreakOpen(true);
+      setAutoBreak(breakRequest);
+    }
+  }
   const titleId = useId();
   const missionId = useId();
   const status = revaStatus({ busy, speaking, aloud: speech.speaking, eyes: pose.eyes });
@@ -249,7 +271,14 @@ export function StudyBuddy({
           </ActionChip>
         </div>
       </div>
-      {breakOpen && <BreakWindow onClose={closeBreak} onDancingChange={setDancing} />}
+      {breakOpen && (
+        <BreakWindow
+          key={autoBreak?.nonce ?? "picked"}
+          onClose={closeBreak}
+          onDancingChange={setDancing}
+          startMinutes={autoBreak?.minutes}
+        />
+      )}
     </aside>
   );
 }

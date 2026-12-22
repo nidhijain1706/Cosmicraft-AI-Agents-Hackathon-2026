@@ -285,6 +285,63 @@ describe("Focus coin rewards", () => {
   });
 });
 
+describe("FocusTimer and Focus Cam", () => {
+  async function renderWith(props: { focusCamOn?: boolean; onBreakChange?: (onBreak: boolean) => void }) {
+    vi.mocked(api.getProactiveGreeting).mockReturnValue(new Promise<ProactiveResponse>(() => {}));
+    vi.mocked(api.getStoreCatalog).mockResolvedValue(CATALOG);
+    vi.mocked(api.getStoreState).mockResolvedValue(storeState({ coins: 0, owned: [] }));
+    vi.mocked(api.getStreakStatus).mockResolvedValue(streakStatus({ today_minutes: 0, coins: 0 }));
+    const ui = (next: typeof props) => (
+      <RevaSessionProvider>
+        <FocusTimer {...next} />
+      </RevaSessionProvider>
+    );
+    const view = render(ui(props));
+    await act(async () => {});
+    return { rerender: (next: typeof props) => view.rerender(ui(next)) };
+  }
+
+  it("tells the backend Focus Cam was on during the sprint (a possible bonus, never a penalty)", async () => {
+    await renderWith({ focusCamOn: true });
+    await runSprint(completed(rewardSummary({ coins_earned: 20 })));
+    expect(api.completeFocus).toHaveBeenCalledWith(expect.objectContaining({ completed: true, focus_cam_active: true }));
+  });
+
+  it("counts Focus Cam turned on partway through the sprint, and says nothing about it otherwise", async () => {
+    const { rerender } = await renderWith({ focusCamOn: false });
+    await runSprint(completed(rewardSummary({ coins_earned: 20 })));
+    expect(vi.mocked(api.completeFocus).mock.calls[0][0]).not.toHaveProperty("focus_cam_active");
+
+    vi.mocked(api.startFocus).mockResolvedValueOnce({
+      focus_id: "foc_2",
+      session_id: "student_default",
+      status: "in_progress",
+      duration_sec: 1500,
+      topic: null,
+      started_at: "2026-12-20T10:00:00Z",
+    });
+    vi.mocked(api.completeFocus).mockResolvedValueOnce(completed(rewardSummary({ coins_earned: 20 })));
+    await click("focus-reset");
+    await click("focus-start");
+    await advance(10 * 60_000);
+    await act(async () => rerender({ focusCamOn: true }));
+    await act(async () => rerender({ focusCamOn: false })); // turned off again before the end
+    await advance(15 * 60_000);
+    expect(vi.mocked(api.completeFocus).mock.calls[1][0]).toMatchObject({ focus_id: "foc_2", focus_cam_active: true });
+  });
+
+  it("reports its break so Focus Cam can pause", async () => {
+    const onBreakChange = vi.fn();
+    await renderWith({ onBreakChange });
+    await runSprint(completed(rewardSummary({ coins_earned: 20 })));
+    expect(onBreakChange).toHaveBeenLastCalledWith(false); // a sprint is not a break
+    await click("focus-break");
+    expect(onBreakChange).toHaveBeenLastCalledWith(true);
+    await click("focus-reset");
+    expect(onBreakChange).toHaveBeenLastCalledWith(false);
+  });
+});
+
 describe("Focus reward helpers", () => {
   it("picks the next Store goal", () => {
     expect(storeGoalNudge(CATALOG.items, [], 20)).toBe("You're 20 coins away from the Cyber Focus Glasses.");

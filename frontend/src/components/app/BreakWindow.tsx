@@ -46,17 +46,27 @@ export function formatCountdown(ms: number): string {
 export function BreakWindow({
   onClose,
   onDancingChange,
+  startMinutes,
 }: {
   /** Ends the break (stops the timer and the music) and closes the window. */
   onClose: () => void;
   /** REVA should dance while this is true. */
   onDancingChange: (dancing: boolean) => void;
+  /**
+   * Start this many minutes at once instead of asking (a Focus Cam check-in's
+   * "Short rest" or "Just a break"). Read once, when the window opens.
+   */
+  startMinutes?: number;
 }) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
   const [config, setConfig] = useState<BreakConfigResponse>(DEFAULT_BREAK_CONFIG);
-  const [phase, setPhase] = useState<Phase>({ kind: "pick" });
   const [now, setNow] = useState(() => Date.now());
+  const [phase, setPhase] = useState<Phase>(() =>
+    startMinutes && startMinutes > 0
+      ? { kind: "running", endsAt: Date.now() + startMinutes * 60_000, minutes: startMinutes }
+      : { kind: "pick" },
+  );
   const [music, setMusic] = useState<Music>("loading");
 
   // Lengths and song from the server; the built-in defaults stand in until then.
@@ -68,6 +78,12 @@ export function BreakWindow({
       })
       .catch(() => {});
     return () => controller.abort();
+  }, []);
+
+  // A break that started by itself still needs the player ready for the end.
+  const startedByItself = useRef(phase.kind === "running");
+  useEffect(() => {
+    if (startedByItself.current) loadYouTubeApi().catch(() => {});
   }, []);
 
   // Focus the window when it opens, so the keyboard lands on the choices.

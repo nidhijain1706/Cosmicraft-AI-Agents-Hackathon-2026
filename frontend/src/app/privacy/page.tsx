@@ -35,6 +35,37 @@ export default function PrivacyPage() {
           set up with (Google, OpenAI or Anthropic). In mock mode
           nothing leaves the backend.
         </p>
+        <h2 id="focus-cam" className="scroll-mt-8 font-display text-[28px] tracking-[-0.02em]">
+          Focus Cam (optional, off by default)
+        </h2>
+        <p className="text-desk-pencil">
+          On the Focus page you can turn on Focus Cam. It lets REVA notice when you seem away from your desk, look
+          sleepy (eyes closing or head drooping), yawn a few times, keep your head turned away, or use your phone with
+          your head down, and then check in kindly. Nothing starts until you agree to a short explanation and press
+          the button.
+        </p>
+        <p className="text-desk-pencil">
+          <strong className="font-medium text-desk-ink">Your video never leaves your device.</strong> The camera is
+          analysed in your browser with Google&rsquo;s MediaPipe (<code>@mediapipe/tasks-vision</code>), about two to
+          three frames a second. No video, photo or face data is recorded, saved or uploaded. When REVA checks in,
+          the backend gets only what kind of check-in it is (like &ldquo;sleepy&rdquo; or &ldquo;away&rdquo;) and for
+          how long. The first time, your browser downloads the face and phone models from Google and jsDelivr; no
+          video goes with that.
+        </p>
+        <p className="text-desk-pencil">
+          While it&rsquo;s on, a &ldquo;Camera on&rdquo; light shows, and Pause or Turn off stops the camera in one
+          click. It pauses itself during breaks and games. It never takes coins or breaks your streak; a sprint done
+          with Focus Cam on may earn a small bonus. If REVA guesses wrong, &ldquo;That&rsquo;s not right&rdquo; makes
+          her back off and can save a short note like &ldquo;often reads with head down&rdquo;.
+        </p>
+        <p className="text-desk-pencil">
+          The backend keeps only whether Focus Cam is on, how many check-ins happened today and that optional note.
+          &ldquo;Forget everything&rdquo; on the Memory page clears them.
+        </p>
+        <p className="text-desk-pencil">
+          <strong className="font-medium text-desk-ink">Under 18, or on a school or family device?</strong> Please
+          check with a parent, guardian or teacher before you turn on the camera.
+        </p>
         <h2 className="font-display text-[28px] tracking-[-0.02em]">Changing your mind</h2>
         <p className="text-desk-pencil">
           The <Link href="/app/memory" className={LINK}>Memory</Link> page shows everything REVA remembers. Edit or

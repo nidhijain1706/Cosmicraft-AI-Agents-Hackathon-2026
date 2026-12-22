@@ -35,6 +35,23 @@ export const SAFE_FALLBACK_BEHAVIOR: BehaviorJSON = {
   ],
 };
 
+/**
+ * A gentle, curious look for a Focus Cam check-in when the backend can't be
+ * reached (REVA's offline line). Never alarmed or stern.
+ */
+export const FOCUS_CHECKIN_BEHAVIOR: BehaviorJSON = {
+  behavior_id: "beh_focus_checkin_offline_01",
+  name: "gentle_focus_checkin",
+  version: "1.0",
+  trigger: { type: "focus_timer", condition: "awareness_checkin" },
+  mood_tag: "curious",
+  dialogue: "Everything okay? Take your time, I'll be here.",
+  keyframes: [
+    { eyes: "curious", tilt_deg: -8, color: "#38BDF8", sound: "chirp", duration_ms: 500 },
+    { eyes: "happy", tilt_deg: 0, color: "#60A5FA", sound: "none", duration_ms: 500 },
+  ],
+};
+
 /** Walks through several expressions, tilts, colors and sounds. */
 export const EXPRESSION_TOUR_BEHAVIOR: BehaviorJSON = {
   behavior_id: "beh_expression_tour_01",

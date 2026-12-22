@@ -52,7 +52,13 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/lib/gamesRegistry.ts` | The games registry: id (backend `game_type`), name, description, how to play, icon, component and best-score storage key for every game |
 | `src/components/games/` | Star Match (`StarMatchGame.tsx`, rules in `src/lib/starMatch.ts`), Quick Quiz Dash (`QuizDashGame.tsx`, offline bank in `src/lib/quizBank.ts`), the Simon Says entry and the card art |
 | `src/lib/gameResults.ts` | Saves a finished game: best on this device, then `POST /v1/games/result` (coins, memories), then the wallet refreshes |
-| `src/components/activityLock.tsx` | Lets only one of a focus sprint and a game run at a time (they share the robot) |
+| `src/components/activityLock.tsx` | Lets only one of a focus sprint and a game run at a time (they share the robot); also shares break state and asks the Study card for a break |
+| `src/components/FocusCameraControl.tsx` | Focus Cam card on Focus: off by default, consent dialog (with a guardian note), `Camera on` light, Pause / Turn off |
+| `src/components/FocusAwareness.tsx` | `FocusAwarenessProvider` (runs check-ins on every page) and REVA's check-in card (beside her on Focus, in a corner elsewhere) |
+| `src/lib/useFocusAwareness.ts` | Focus Cam -> engine -> REVA: asks via `POST /v1/focus/awareness/checkin` (offline lines as fallback) and acts on the buttons |
+| `src/lib/checkInEngine.ts` | The pure check-in engine: 80% sliding windows, priority, one at a time, cooldowns, paper-study suppression, pause |
+| `src/lib/focusCamDetector.ts` | On-device MediaPipe face + phone detection at 2.5 frames a second; emits text signals only |
+| `src/lib/awarenessConfig.ts` | Every check-in threshold, cooldown and priority in one place (overridden by `GET /v1/focus/awareness/settings`) |
 | `src/components/FocusTimer.tsx` | Focus sprint countdown with Pomodoro options (25/5, 45/5, 50/10, 90/15 minutes of focus/break, from `GET /v1/focus/presets`) that holds REVA in focused eyes and shows what each sprint earned |
 | `src/components/FocusReward.tsx` | A completed sprint's coins, Store goal, minutes, and milestone or comeback celebration (confetti skipped for reduced motion) |
 | `src/components/StreakWidget.tsx` | Daily 60-minute bar, streak/longest/freezes, next milestone, the 3 to 100 day ladder, and the Weekly Rest Day |
@@ -167,6 +173,28 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
     remembered subject. Uses `POST /v1/games/quiz/generate` when the backend has it, otherwise
     the 36-question offline bank (Science, Maths, General Knowledge). 3 right in a row doubles
     the points, 6 triples them; a wrong answer shows a one-line explanation.
+- **Focus Cam** (opt-in, #61) on the Focus page. Off by default; the first time, a dialog explains
+  what it notices, that video never leaves the device, and asks minors to check with a parent,
+  guardian or teacher. `@mediapipe/tasks-vision` loads only after that (the WASM from jsDelivr,
+  the models from Google) and reads 2.5 frames a second from a detached `<video>`: no canvas,
+  no snapshot, no upload. Only text signals reach the check-in engine (`away`, `eyes_closed`,
+  `yawn`, `head_turned`, `head_down`, `phone`). Pause and Turn off stop every camera track.
+  - **Check-ins**: when a signal holds for its window (drowsy 90 s, others 180 s, 3 yawns in 10
+    minutes) at 80% or more, REVA asks once: the line comes from
+    `POST /v1/focus/awareness/checkin` (offline lines after 8 s). It goes into the Study chat
+    with its buttons, beside REVA on Focus, and as a small card on other pages, and is read aloud
+    if Voice is on. Drowsy > phone > site > head turned > away; one at a time; 12 minutes quiet
+    after any answer, 25 for that kind after "Studying" / "I'm fine", 24 after "That's not
+    right" (which also saves a tuning hint), and "Not now" asks once more later. Head down with
+    a still screen and no phone (reading on paper) never counts as drowsy.
+  - **Buttons**: "Play a game" opens Games and REVA says "Fresh brain! Ready to continue?" when
+    the game ends; "Short rest" (10 minutes), "Just a break" (5) and "Stretch break" (2) open
+    the Study card's Break window already counting down, and REVA welcomes the student back
+    afterwards. An away check-in closes with "Welcome back!" once they return.
+  - Breaks (the Focus timer's and the Study card's) and games pause check-ins and turn the camera
+    off until they end. A sprint finished with Focus Cam on sends `focus_cam_active` (a small
+    bonus, never a penalty). Thresholds come from `GET /v1/focus/awareness/settings`, cached in
+    localStorage for offline visits; the switch is saved with `PUT`.
 - **Memory Dashboard** reloads whenever a chat turn, sprint or game reports new memories
   (`memoryVersion`). Edits can't be blank; Reset All asks for confirmation first.
 - **Store**: every REVA on the site (Today, Study, Focus, the sidebar, the Wardrobe) wears
