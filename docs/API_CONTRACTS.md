@@ -1785,12 +1785,14 @@ Receives tiny text/event context, invokes `RevaService.generate_focus_checkin()`
   - Allowlist promotion (when `offer_allowlist: true`): `[Yes, allowlist it] [Just this once]`.
   - Sending `action: "allowlist_yes"` with `host` adds that host to the session's `allowlist` (idempotent, at most `100` hosts) and removes it from the `blocklist`, so a site the student confirmed as study is never both. `"allowlist_no"` changes nothing.
   - Any guess check-in may also include `[That's not right]` (`action: "false_alarm"`).
+- `dialogue` when `action` is set: REVA replies to the student's answer (e.g. `short_rest` -> "I'll be right here when you're back.") and never repeats the check-in question; when `offer_allowlist` is `true` it asks about the allowlist, matching the buttons.
 - `validation_status`: `"passed"` | `"fallback"` (never returns a shaming or `TesterAgent`-unsafe behavior).
 - **Zero-penalty guarantee:** Calling this endpoint never alters `student_wallet` coins or `streak_state`.
 
 #### Pure-Python Agent Contract (`agents/src/orchestrator.py` — PR-30)
 - `run_focus_checkin_reaction(event, memories=None, personality_state=None, *, llm_client=None, deadline_sec=PIPELINE_DEADLINE_SEC)`
-- `event` contains only sanitized text metadata (`signal`, `duration_sec`, `host`, `action`, `checkins_today`, `minutes_studied_today`, `drift_count`, `study_confirmations_for_host`).
+- `event` contains only sanitized text metadata (`signal`, `duration_sec`, `host`, `action`, `checkins_today`, `minutes_studied_today`, `drift_count`, `study_confirmations_for_host`, and `offer_allowlist: true` when the service is offering the allowlist).
+- A known `action` sets the Author's intent to answering that button (thank / wish a good break / give space) instead of the signal's question.
 - Runs `AuthorAgent` (injecting `agents/prompts/focus_checkin.md`) -> `TesterAgent` (max 3 retries + `SAFE_FALLBACK_BEHAVIOR`).
 - Uses current page names only (`"Today"`, `"Study"`, `"Focus"`, `"Games"`, `"Wardrobe"`, `"Memory"` — never `"Studio"` or `"Focus & Games"`).
 - Never produces shaming/accusatory phrases (`"wasting time"`, `"stop using"`, `"you were sleeping"`, `"lazy"`).

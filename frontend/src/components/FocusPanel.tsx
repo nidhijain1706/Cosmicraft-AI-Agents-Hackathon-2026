@@ -7,13 +7,19 @@
  * Simon Says lives on the Games page. The two share the robot, so a sprint
  * and a game can't run at the same time (`activityLock`). The break's "Play
  * Simon Says" shortcut opens Games.
+ *
+ * Below the timer is the opt-in Focus Cam card (#61). When REVA checks in,
+ * her question and its buttons show beside her here (and in the Study chat).
  */
 
+import { FocusCheckInCard } from "@/components/FocusAwareness";
+import { FocusCameraControl } from "@/components/FocusCameraControl";
 import { FocusTimer } from "@/components/FocusTimer";
 import { FOCUS_BLOCKED_BY_GAME, useActivityLock } from "@/components/activityLock";
 import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
 import { useRevaRobot, useRevaStore } from "@/components/RevaSession";
 import { StreakPill, StreakWidget } from "@/components/StreakWidget";
+import { useFocusAwareness } from "@/lib/useFocusAwareness";
 
 export interface FocusPanelProps {
   /** Prefill the sprint topic (see `FocusTimer`). */
@@ -30,7 +36,8 @@ function focusSimonStart() {
 }
 
 export function FocusPanel({ initialTopic = null, onPlaySimon = focusSimonStart }: FocusPanelProps = {}) {
-  const { focusActive, gameActive, setFocusActive } = useActivityLock();
+  const { focusActive, gameActive, setFocusActive, setFocusBreakActive } = useActivityLock();
+  const camOn = useFocusAwareness()?.camState === "on";
 
   return (
     <div data-testid="focus-panel" className="flex flex-col gap-12">
@@ -38,11 +45,15 @@ export function FocusPanel({ initialTopic = null, onPlaySimon = focusSimonStart 
         <FocusTimer
           blockedReason={gameActive ? FOCUS_BLOCKED_BY_GAME : null}
           onActiveChange={setFocusActive}
+          onBreakChange={setFocusBreakActive}
+          focusCamOn={camOn}
           onPlaySimon={onPlaySimon}
           initialTopic={initialTopic}
         />
         <FocusCompanion active={focusActive} />
       </div>
+
+      <FocusCameraControl />
 
       <div className="flex flex-col gap-4 border-t border-tb-cloud-floor pt-10">
         <StreakPill />
@@ -56,9 +67,15 @@ export function FocusPanel({ initialTopic = null, onPlaySimon = focusSimonStart 
 function FocusCompanion({ active }: { active: boolean }) {
   const { pose, speaking } = useRevaRobot();
   const { wornWearables } = useRevaStore();
+  // On narrow screens only the check-in shows here (REVA's picture needs the room).
+  const asking = useFocusAwareness()?.checkIn != null;
   return (
-    <aside aria-label="REVA during your sprint" className="flex flex-col items-center gap-6 max-xl:hidden">
-      <div className="relative aspect-square w-full">
+    <aside
+      aria-label="REVA during your sprint"
+      className={`flex flex-col items-center gap-6 ${asking ? "" : "max-xl:hidden"}`}
+    >
+      <FocusCheckInCard />
+      <div className="relative aspect-square w-full max-xl:hidden">
         <div aria-hidden="true" className="absolute inset-[6%] rounded-full bg-tb-sunflower" />
         <RevaAvatar
           eyes={pose.eyes}
@@ -74,7 +91,7 @@ function FocusCompanion({ active }: { active: boolean }) {
           className="absolute inset-0"
         />
       </div>
-      <p className="max-w-[340px] text-center text-[16.5px] leading-relaxed text-tb-muted">
+      <p className="max-w-[340px] text-center text-[16.5px] leading-relaxed text-tb-muted max-xl:hidden">
         {active
           ? "REVA keeps focused eyes while the timer runs and celebrates when you finish."
           : "Pick a length, name what you're working on, and press Start."}

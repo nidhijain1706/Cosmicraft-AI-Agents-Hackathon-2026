@@ -61,6 +61,14 @@ Computer-vision detectors are systematically less reliable under real-world stud
 - **False-alarm learning:** Clicking `"That's not right"` apologizes warmly, extends cooldown, and optionally saves a non-sensitive preference memory (`category: "preference"`, `key: "focus_tuning_hint"`, e.g. `"often reads with head down"`).
 - **Self-presentation note:** Focus Cam runs without showing a mandatory mirror feed or storing screenshots; any optional alignment preview stays strictly ephemeral in a local `<video>` element and is cleared on Off.
 
+### Implementation Notes (PR-33, built)
+- **Where:** `frontend/src/lib/focusCamDetector.ts` (camera + models), `checkInEngine.ts` (the pure engine), `awarenessConfig.ts` (every threshold), `useFocusAwareness.ts` (wiring), `components/FocusCameraControl.tsx` (card + consent dialog).
+- **Assets:** the WASM runtime loads from jsDelivr pinned to the installed `@mediapipe/tasks-vision` version (a test keeps them equal); the Face Landmarker (`float16`) and EfficientDet-Lite0 (`int8`, `categoryAllowlist: ["cell phone"]`) models load from Google's `storage.googleapis.com/mediapipe-models`. GPU delegate first, CPU fallback. Nothing downloads before consent.
+- **Signals:** eyes closed = mean EAR `< 0.18` **and** (when present) the `eyeBlink*` blendshapes `>= 0.5`; yawn = `jawOpen >= 0.6` held `>= 1.2 s`; head turned = nose `> 25%` of face width off centre; head down = nose `> 68%` of the eye-to-chin distance; phone = a `cell phone` detection **with** head down; away = no face. Frames with incomplete landmarks are skipped, not counted. These are first-pass values from geometry and need tuning with real students and webcams.
+- **Window rule:** a check-in needs the signal on now, a run lasting the full window, and `>= 80%` "on" inside it; a gap longer than the other 20% of the window restarts the run.
+- **Still screen** (paper-study suppression) means no active Screen Awareness signal (`site` / `tab_left`); until PR-34 ships, the screen counts as still.
+- **Camera during pauses:** breaks, games and Pause stop the `MediaStream` tracks (the camera light goes off), and the camera reopens afterwards only if Focus Cam is still switched on.
+
 ---
 
 ## 3. ADR-2: Screen Awareness Spike & Tradeoffs (Chrome MV3 vs. Page Visibility Fallback)

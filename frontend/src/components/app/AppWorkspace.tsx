@@ -28,6 +28,7 @@ import {
 import { ChatPanel } from "@/components/ChatPanel";
 import { StudyBuddy } from "@/components/app/StudyBuddy";
 import { ActivityLockProvider } from "@/components/activityLock";
+import { CheckInToast, FocusAwarenessProvider } from "@/components/FocusAwareness";
 import { FocusPanel } from "@/components/FocusPanel";
 import { GamesPanel, type GameLaunch, type GameReturnTo } from "@/components/GamesPanel";
 import { MemoryDashboard } from "@/components/MemoryDashboard";
@@ -225,6 +226,8 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
     <WorkspaceNavContext.Provider value={openTab}>
       {/* A focus sprint and a Simon Says game share the robot: one at a time. */}
       <ActivityLockProvider>
+      {/* Focus Cam check-ins run for every page (pages stay mounted). */}
+      <FocusAwarenessProvider>
       <div
         data-testid="split-pane"
         data-nav={navCollapsed ? "collapsed" : "expanded"}
@@ -271,6 +274,9 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
           </div>
         </main>
       </div>
+      {/* Focus and Study show REVA's check-in already; elsewhere it pops up in the corner. */}
+      <CheckInToast hidden={active === "focus" || active === "chat"} />
+      </FocusAwarenessProvider>
       </ActivityLockProvider>
     </WorkspaceNavContext.Provider>
   );

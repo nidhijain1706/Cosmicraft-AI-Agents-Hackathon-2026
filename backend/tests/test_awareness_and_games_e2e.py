@@ -885,3 +885,54 @@ def test_checkin_counters_are_bounded(client: TestClient, field: str, limit: int
     assert rejected.status_code == 422
     settings = client.get("/v1/focus/awareness/settings", params={"session_id": sid}).json()
     assert settings["checkins_today"] == 1  # only the accepted call counted
+
+
+def test_checkin_button_reply_acknowledges_the_answer(client: TestClient) -> None:
+    """The reply to "Short rest" / "I'm fine" isn't the check-in question again (#61)."""
+    sid = "e2e_checkin_button_reply"
+    asked = client.post("/v1/focus/awareness/checkin", json={"session_id": sid, "signal": "away"})
+    assert asked.status_code == 200
+    question = asked.json()["dialogue"]
+    assert [q["id"] for q in asked.json()["quick_replies"]] == [
+        "im_fine",
+        "short_rest",
+        "not_now",
+        "false_alarm",
+    ]
+
+    rest = client.post(
+        "/v1/focus/awareness/checkin",
+        json={"session_id": sid, "signal": "away", "action": "short_rest"},
+    )
+    assert rest.status_code == 200
+    body = rest.json()
+    assert body["dialogue"] != question
+    assert "?" not in body["dialogue"]
+    assert "back" in body["dialogue"]
+    assert body["quick_replies"] == []
+
+    fine = client.post(
+        "/v1/focus/awareness/checkin",
+        json={"session_id": sid, "signal": "drowsy", "action": "im_fine"},
+    )
+    assert "quiet" in fine.json()["dialogue"]
+    # Answers don't count as new check-ins.
+    assert fine.json()["checkins_today"] == asked.json()["checkins_today"]
+
+
+def test_allowlist_offer_line_matches_its_buttons(client: TestClient) -> None:
+    """When the buttons offer the allowlist, REVA's line asks about it too."""
+    response = client.post(
+        "/v1/focus/awareness/checkin",
+        json={
+            "session_id": "e2e_offer_line",
+            "signal": "site_check",
+            "host": "youtube.com",
+            "action": "studying",
+            "study_confirmations_for_host": 2,
+        },
+    )
+    body = response.json()
+    assert body["offer_allowlist"] is True
+    assert [q["id"] for q in body["quick_replies"]] == ["allowlist_yes", "allowlist_no"]
+    assert "allowlist" in body["dialogue"]

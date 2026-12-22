@@ -1,0 +1,324 @@
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_AWARENESS_THRESHOLDS, engineConfigFor } from "@/lib/awarenessConfig";
+import { CheckInEngine, type EngineSignal, type EngineEvent } from "@/lib/checkInEngine";
+
+const S = 1000;
+const MIN = 60 * S;
+
+function setup() {
+  const engine = new CheckInEngine(engineConfigFor(DEFAULT_AWARENESS_THRESHOLDS));
+  const cam = (signal: EngineSignal, active: boolean, at: number) =>
+    engine.ingest({ source: "camera", signal, active, timestamp: at });
+  const screen = (signal: EngineSignal, active: boolean, at: number, hostname?: string) =>
+    engine.ingest({ source: "screen", signal, active, timestamp: at, hostname });
+  /** Evaluate every second over `[from, to]`, the way the app does; the first event wins. */
+  const run = (from: number, to: number): { event: EngineEvent; at: number } | null => {
+    for (let t = from; t <= to; t += S) {
+      const event = engine.evaluate(t);
+      if (event) return { event, at: t };
+    }
+    return null;
+  };
+  return { engine, cam, screen, run };
+}
+
+describe("checkInEngine: the 80% sliding window", () => {
+  it("asks about drowsiness once eyes stay closed for the full 90 s, not at 80% of it", () => {
+    const { cam, run } = setup();
+    cam("eyes_closed", true, 0);
+    const hit = run(0, 200 * S);
+    expect(hit?.at).toBe(90 * S);
+    expect(hit?.event).toMatchObject({ kind: "check_in", checkIn: { family: "drowsy", signal: "drowsy", durationSec: 90 } });
+  });
+
+  it("keeps counting through a brief interruption (a blink or a glance)", () => {
+    const { cam, run } = setup();
+    cam("eyes_closed", true, 0);
+    cam("eyes_closed", false, 40 * S);
+    cam("eyes_closed", true, 45 * S); // 5 s open: well inside the 20% allowance (18 s)
+    const hit = run(0, 200 * S);
+    expect(hit?.at).toBe(90 * S);
+    expect(hit?.event.kind).toBe("check_in");
+  });
+
+  it("still counts a run whose start was forgotten, when a short gap straddles the history cut", () => {
+    const { engine, cam, run } = setup();
+    cam("away", true, 0);
+    expect(run(0, 180 * S)?.at).toBe(180 * S);
+    engine.respond("not_now", 181 * S); // away goes quiet for a while
+    const quietEnds = engine.quietUntilFor("away");
+    // A 15 s blip (inside the 36 s allowance) just as the oldest history is dropped.
+    const blipOn = quietEnds - 186 * S;
+    cam("away", false, blipOn);
+    cam("away", true, blipOn + 15 * S);
+    const hit = run(181 * S, quietEnds + 30 * S);
+    expect(hit?.event.kind).toBe("check_in");
+    expect(hit?.at).toBe(quietEnds); // not delayed until the blip is 180 s old
+  });
+
+  it("starts over after the signal clearly stops", () => {
+    const { cam, run } = setup();
+    cam("eyes_closed", true, 0);
+    cam("eyes_closed", false, 60 * S);
+    cam("eyes_closed", true, 85 * S); // 25 s open: longer than the 18 s allowance
+    expect(run(0, 174 * S)).toBeNull();
+    expect(run(175 * S, 175 * S)?.event.kind).toBe("check_in"); // 85 s + 90 s
+  });
+
+  it("never asks while the signal flickers below 80%", () => {
+    const { cam, run } = setup();
+    for (let t = 0; t < 400 * S; t += 20 * S) {
+      cam("eyes_closed", true, t);
+      cam("eyes_closed", false, t + 10 * S); // on half the time, 10 s gaps
+    }
+    expect(run(0, 400 * S)).toBeNull();
+  });
+
+  it("doesn't ask once the signal is off, even if the window was mostly on", () => {
+    const { cam, run } = setup();
+    cam("away", true, 0);
+    cam("away", false, 179 * S);
+    expect(run(179 * S, 182 * S)).toBeNull();
+  });
+
+  it("uses the 180 s window for phone, head turned and away", () => {
+    for (const signal of ["phone", "head_turned", "away"] as const) {
+      const { cam, run } = setup();
+      cam(signal, true, 0);
+      const hit = run(0, 300 * S);
+      expect(hit?.at, signal).toBe(180 * S);
+      expect(hit?.event, signal).toMatchObject({ kind: "check_in", checkIn: { family: signal, signal } });
+    }
+  });
+
+  it("asks after 3 yawns within 10 minutes, but not 3 spread wider", () => {
+    const spread = setup();
+    for (const t of [0, 6 * MIN, 12 * MIN]) {
+      spread.cam("yawn", true, t);
+      spread.cam("yawn", false, t + 3 * S);
+      expect(spread.run(t, t + 6 * MIN - S)).toBeNull();
+    }
+
+    const close = setup();
+    for (const t of [0, 2 * MIN, 4 * MIN]) {
+      close.cam("yawn", true, t);
+      close.cam("yawn", false, t + 3 * S);
+    }
+    const hit = close.run(4 * MIN, 5 * MIN);
+    expect(hit?.event).toMatchObject({ kind: "check_in", checkIn: { family: "drowsy", signal: "yawning" } });
+  });
+
+  it("follows the thresholds from settings", () => {
+    const engine = new CheckInEngine(engineConfigFor({ ...DEFAULT_AWARENESS_THRESHOLDS, drowsy_threshold_sec: 60 }));
+    engine.ingest({ source: "camera", signal: "eyes_closed", active: true, timestamp: 0 });
+    expect(engine.evaluate(59 * S)).toBeNull();
+    expect(engine.evaluate(60 * S)?.kind).toBe("check_in");
+  });
+});
+
+describe("checkInEngine: priority and one at a time", () => {
+  it("asks about the most important signal when several hold (drowsy > phone > site)", () => {
+    const { cam, screen, run } = setup();
+    screen("site", true, 0, "youtube.com");
+    cam("phone", true, 0);
+    cam("eyes_closed", true, 90 * S); // drowsy reaches its 90 s at 180 s, with the others
+    expect(run(0, 200 * S)?.event).toMatchObject({ kind: "check_in", checkIn: { family: "drowsy" } });
+  });
+
+  it("puts phone before site, and carries the site's hostname", () => {
+    const first = setup();
+    first.screen("site", true, 0, "youtube.com");
+    first.cam("phone", true, 0);
+    expect(first.run(0, 200 * S)?.event).toMatchObject({ checkIn: { family: "phone" } });
+
+    const siteOnly = setup();
+    siteOnly.screen("site", true, 0, "youtube.com");
+    expect(siteOnly.run(0, 200 * S)?.event).toMatchObject({
+      checkIn: { family: "site", signal: "site_check", host: "youtube.com" },
+    });
+  });
+
+  it("has only one check-in open at a time", () => {
+    const { engine, cam, run } = setup();
+    cam("eyes_closed", true, 0);
+    cam("phone", true, 0);
+    expect(run(0, 200 * S)?.event.kind).toBe("check_in");
+    expect(engine.openCheckIn?.family).toBe("drowsy");
+    expect(run(91 * S, 290 * S)).toBeNull(); // phone holds too, but one is already open
+  });
+});
+
+describe("checkInEngine: paper study", () => {
+  it("doesn't call a student reading on paper drowsy (head down, screen still, no phone)", () => {
+    const { cam, run } = setup();
+    cam("head_down", true, 0);
+    cam("eyes_closed", true, 0);
+    expect(run(0, 400 * S)).toBeNull();
+  });
+
+  it("does count closed eyes with the head down once a phone is in sight", () => {
+    const { cam, run } = setup();
+    cam("head_down", true, 0);
+    cam("eyes_closed", true, 0);
+    cam("phone", true, 0);
+    expect(run(0, 200 * S)?.event).toMatchObject({ checkIn: { family: "drowsy" } });
+  });
+
+  it("does count them when the screen isn't still (a site is open)", () => {
+    const { cam, screen, run } = setup();
+    cam("head_down", true, 0);
+    cam("eyes_closed", true, 0);
+    screen("site", true, 0, "youtube.com");
+    expect(run(0, 200 * S)?.event).toMatchObject({ checkIn: { family: "drowsy" } });
+  });
+
+  it("starts the drowsy count fresh when the head comes up from paper", () => {
+    const { cam, run } = setup();
+    cam("head_down", true, 0);
+    cam("eyes_closed", true, 0);
+    cam("head_down", false, 300 * S); // reading for 5 minutes did not count
+    expect(run(300 * S, 389 * S)).toBeNull();
+    expect(run(390 * S, 390 * S)?.event.kind).toBe("check_in");
+  });
+});
+
+describe("checkInEngine: cooldowns", () => {
+  /** Open a drowsy check-in at 90 s and keep the eyes closed. */
+  function drowsyOpen() {
+    const ctx = setup();
+    ctx.cam("eyes_closed", true, 0);
+    expect(ctx.run(0, 90 * S)?.event.kind).toBe("check_in");
+    return ctx;
+  }
+
+  it("stays quiet 12 minutes after any answer (10 to 15 minutes)", () => {
+    const { engine, cam, run } = drowsyOpen();
+    engine.respond("stretch", 100 * S);
+    cam("eyes_closed", false, 100 * S);
+    cam("phone", true, 100 * S);
+    expect(run(100 * S, 100 * S + 12 * MIN - S)).toBeNull();
+    expect(run(100 * S + 12 * MIN, 100 * S + 13 * MIN)?.event).toMatchObject({ checkIn: { family: "phone" } });
+  });
+
+  it("keeps that kind quiet 25 minutes after \"I'm fine\" (20 to 30 minutes)", () => {
+    const { engine, run } = drowsyOpen();
+    engine.respond("im_fine", 100 * S);
+    expect(engine.quietUntilFor("drowsy")).toBe(100 * S + 25 * MIN);
+    expect(engine.quietUntilFor("phone")).toBe(100 * S + 12 * MIN);
+    expect(run(100 * S, 100 * S + 25 * MIN - S)).toBeNull(); // eyes still closed the whole time
+    expect(run(100 * S + 25 * MIN, 100 * S + 26 * MIN)?.event.kind).toBe("check_in");
+  });
+
+  it("silences phone check-ins 25 minutes after \"Studying\"", () => {
+    const { engine, cam, run } = setup();
+    cam("phone", true, 0);
+    expect(run(0, 180 * S)?.event).toMatchObject({ checkIn: { family: "phone" } });
+    engine.respond("studying", 200 * S);
+    expect(run(200 * S, 200 * S + 25 * MIN - S)).toBeNull();
+    expect(run(200 * S + 25 * MIN, 200 * S + 26 * MIN)?.event).toMatchObject({ checkIn: { family: "phone" } });
+  });
+
+  it("extends the cooldown after \"That's not right\" (24 minutes for that kind)", () => {
+    const { engine } = drowsyOpen();
+    engine.respond("false_alarm", 100 * S);
+    expect(engine.quietUntilFor("drowsy")).toBe(100 * S + 24 * MIN);
+    expect(engine.quietUntilFor("drowsy")).toBeGreaterThan(engine.quietUntilFor("phone"));
+  });
+
+  it("backs off after \"Not now\", asks once more, then stays quiet the long way", () => {
+    const { engine, run } = drowsyOpen();
+    engine.respond("not_now", 100 * S);
+    expect(engine.quietUntilFor("drowsy")).toBe(100 * S + 12 * MIN);
+    const retry = run(100 * S, 100 * S + 13 * MIN);
+    expect(retry?.event.kind).toBe("check_in");
+    engine.respond("not_now", retry!.at);
+    expect(engine.quietUntilFor("drowsy")).toBe(retry!.at + 25 * MIN);
+  });
+
+  it("lets an unanswered check-in go after 5 minutes, then cools down", () => {
+    const { engine, run } = drowsyOpen();
+    const expired = run(91 * S, 90 * S + 5 * MIN);
+    expect(expired).toMatchObject({ at: 90 * S + 5 * MIN, event: { kind: "expired" } });
+    expect(engine.openCheckIn).toBeNull();
+    expect(engine.quietUntilFor("drowsy")).toBe(90 * S + 17 * MIN);
+  });
+});
+
+describe("checkInEngine: away and welcome back", () => {
+  it("welcomes the student back once they've been present 5 s, closing the open check-in", () => {
+    const { engine, cam, run } = setup();
+    cam("away", true, 0);
+    expect(run(0, 180 * S)?.event).toMatchObject({ checkIn: { family: "away" } });
+    cam("away", false, 300 * S);
+    expect(run(300 * S, 304 * S)).toBeNull();
+    expect(run(305 * S, 305 * S)?.event).toMatchObject({ kind: "welcome_back", family: "away" });
+    expect(engine.openCheckIn).toBeNull();
+    expect(run(306 * S, 400 * S)).toBeNull(); // only once
+  });
+
+  it("still welcomes them back after the check-in expired unanswered", () => {
+    const { cam, run } = setup();
+    cam("head_turned", true, 0);
+    expect(run(0, 180 * S)?.event.kind).toBe("check_in");
+    expect(run(181 * S, 480 * S)?.event.kind).toBe("expired");
+    cam("head_turned", false, 600 * S);
+    expect(run(600 * S, 610 * S)?.event).toMatchObject({ kind: "welcome_back", family: "head_turned" });
+  });
+
+  it("doesn't welcome back an empty chair when a head-turned student walks away", () => {
+    const { engine, cam, run } = setup();
+    cam("head_turned", true, 0);
+    expect(run(0, 180 * S)?.event).toMatchObject({ kind: "check_in", checkIn: { family: "head_turned" } });
+    // They stand up and leave: no face, so head_turned goes off and away comes on.
+    cam("head_turned", false, 200 * S);
+    cam("away", true, 200 * S);
+    expect(run(200 * S, 260 * S)?.event.kind).not.toBe("welcome_back");
+    expect(engine.openCheckIn).toMatchObject({ family: "head_turned" });
+    // Back at the desk: welcomed once they've been present 5 s.
+    cam("away", false, 270 * S);
+    expect(run(270 * S, 274 * S)).toBeNull();
+    expect(run(275 * S, 275 * S)?.event).toMatchObject({ kind: "welcome_back", family: "head_turned" });
+  });
+
+  it("doesn't welcome back after an answer (they were at the screen to click it)", () => {
+    const { engine, cam, run } = setup();
+    cam("away", true, 0);
+    run(0, 180 * S);
+    engine.respond("im_fine", 190 * S);
+    cam("away", false, 200 * S);
+    expect(run(200 * S, 260 * S)).toBeNull();
+  });
+});
+
+describe("checkInEngine: pause for breaks and games", () => {
+  it("ignores signals while paused and starts fresh afterwards", () => {
+    const { engine, cam, run } = setup();
+    cam("eyes_closed", true, 0);
+    engine.pause();
+    expect(run(0, 200 * S)).toBeNull();
+    cam("eyes_closed", true, 100 * S); // ignored while paused
+    engine.resume();
+    expect(run(200 * S, 300 * S)).toBeNull(); // what was seen before the break is gone
+    cam("eyes_closed", true, 300 * S);
+    expect(run(300 * S, 390 * S)?.at).toBe(390 * S);
+  });
+
+  it("drops a pending welcome back when a break starts", () => {
+    const { engine, cam, run } = setup();
+    cam("away", true, 0);
+    run(0, 180 * S);
+    engine.pause();
+    engine.resume();
+    cam("away", false, 300 * S);
+    expect(run(300 * S, 400 * S)?.event.kind).not.toBe("welcome_back");
+  });
+
+  it("ignores unknown signals and screen signals posing as camera ones", () => {
+    const { engine, run } = setup();
+    engine.ingest({ source: "camera", signal: "site", active: true, timestamp: 0, hostname: "youtube.com" });
+    engine.ingest({ source: "screen", signal: "phone", active: true, timestamp: 0 });
+    engine.ingest({ source: "camera", signal: "selfie" as EngineSignal, active: true, timestamp: 0 });
+    expect(run(0, 400 * S)).toBeNull();
+  });
+});

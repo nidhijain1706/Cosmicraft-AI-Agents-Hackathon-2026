@@ -6,7 +6,9 @@ import { AppWorkspace } from "@/components/app/AppWorkspace";
 import { APP_VIEWS, type AppViewId } from "@/components/app/appViews";
 import * as api from "@/lib/api";
 import { REMATCH_INVITE_BEHAVIOR } from "@/lib/sampleBehaviors";
+import { FOCUS_CAM_CONSENT_KEY } from "@/lib/useFocusAwareness";
 import { installFakeSpeech } from "@/test/fakeSpeech";
+import { installMemoryStorage } from "@/test/memoryStorage";
 import { render } from "@/test/render";
 import { CATALOG, storeState } from "@/test/store";
 import { streakStatus } from "@/test/streaks";
@@ -47,6 +49,48 @@ vi.mock("@/lib/api", async (importOriginal) => {
     getGameHighScores: vi.fn(() => Promise.resolve({ session_id: "student_default", scores: {} })),
     recordGameResult: vi.fn(),
     generateQuizQuestions: vi.fn(() => Promise.reject(new Error("not built yet"))),
+    // Focus Cam: the backend is down here, so REVA uses her offline lines.
+    getAwarenessSettings: vi.fn(() => Promise.reject(new Error("offline"))),
+    updateAwarenessSettings: vi.fn(() => Promise.reject(new Error("offline"))),
+    requestAwarenessCheckin: vi.fn(() => Promise.reject(new Error("offline"))),
+    logAwarenessCheckin: vi.fn(() => Promise.reject(new Error("offline"))),
+  };
+});
+
+// The Break window loads YouTube's player script; happy-dom can't, so it never arrives here.
+vi.mock("@/lib/youtube", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/youtube")>()),
+  loadYouTubeApi: () => new Promise(() => {}),
+}));
+
+/** A camera the tests drive by hand: they send its signals directly. */
+const fakeCam = vi.hoisted(() => ({
+  onSignal: null as null | ((event: import("@/lib/checkInEngine").AwarenessSignalEvent) => void),
+  running: false,
+  starts: 0,
+}));
+vi.mock("@/lib/focusCamDetector", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/focusCamDetector")>();
+  return {
+    ...actual,
+    createFocusCamDetector: vi.fn(({ onSignal }: { onSignal: NonNullable<typeof fakeCam.onSignal> }) => {
+      fakeCam.onSignal = onSignal;
+      return {
+        get running() {
+          return fakeCam.running;
+        },
+        start: async () => {
+          fakeCam.running = true;
+          fakeCam.starts += 1;
+        },
+        stop: () => {
+          fakeCam.running = false;
+        },
+        dispose: () => {
+          fakeCam.running = false;
+        },
+      };
+    }),
   };
 });
 
@@ -522,6 +566,114 @@ describe("Games page in the app", () => {
     expect(byTestId("star-match-time")!.textContent).toBe("Time: 0:04");
     // The board waited where it was.
     expect(byTestId("star-card-0")!.dataset.face).not.toBe("down");
+  });
+});
+
+describe("Focus Cam check-ins across pages", () => {
+  let storage: ReturnType<typeof installMemoryStorage>;
+  beforeEach(() => {
+    storage = installMemoryStorage();
+    storage.store.set(FOCUS_CAM_CONSENT_KEY, "v1"); // agreed on an earlier visit
+    fakeCam.running = false;
+    fakeCam.starts = 0;
+    pendingGreetingAndMemories();
+    vi.useFakeTimers({ now: MONDAY });
+  });
+  afterEach(() => storage.uninstall());
+
+  const sees = (signal: "away" | "eyes_closed", active: boolean) =>
+    act(async () => fakeCam.onSignal?.({ source: "camera", signal, active, timestamp: Date.now() }));
+  const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const shown = (testId: string) => {
+    const element = byTestId(testId);
+    return !!element && !element.closest("[hidden]");
+  };
+
+  async function camOnFromFocus() {
+    render(<Harness initial="focus" />);
+    await act(async () => {});
+    await act(async () => byTestId("focus-cam-on")!.click());
+    await act(async () => {});
+    expect(fakeCam.running).toBe(true);
+  }
+
+  it("reaches the student on any page: a card on Wardrobe, beside REVA on Focus, and in the Study chat", async () => {
+    await camOnFromFocus();
+    await act(async () => navLink("Wardrobe").click());
+    await sees("away", true);
+    await advance(181_000);
+
+    const question = "Everything okay? Take your time, I'll be here.";
+    expect(shown("checkin-toast")).toBe(true);
+    expect(byTestId("checkin-toast-text")?.textContent).toBe(question);
+    // The same question waits beside REVA on Focus and under her message in the Study chat.
+    expect(byTestId("checkin-focus-text")?.textContent).toBe(question);
+    expect(byTestId("checkin-replies")).not.toBeNull();
+
+    await act(async () => navLink("Focus").click());
+    expect(byTestId("checkin-toast")).toBeNull(); // Focus shows it beside REVA instead
+    expect(shown("checkin-focus")).toBe(true);
+    await act(async () => navLink("Wardrobe").click());
+
+    await act(async () => byTestId("checkin-toast-reply-im_fine")!.click());
+    await act(async () => {});
+    expect(byTestId("checkin-toast")).toBeNull();
+    expect(byTestId("checkin-focus")).toBeNull();
+    expect(byTestId("checkin-replies")).toBeNull();
+    const chat = viewOf("chat-log").textContent ?? "";
+    expect(chat).toContain("I'm fine");
+    expect(chat).toContain("Awesome, thanks for letting me know!");
+  });
+
+  it("brings the check-in beside REVA into view when the student has scrolled down Focus", async () => {
+    const scrolls: Array<{ testId: string | undefined; options: unknown }> = [];
+    const scrollIntoView = vi.fn(function (this: HTMLElement, options?: unknown) {
+      scrolls.push({ testId: this.dataset.testid, options });
+    });
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      await camOnFromFocus();
+      await sees("away", true);
+      await advance(181_000);
+      expect(shown("checkin-focus")).toBe(true);
+      expect(scrolls).toEqual([{ testId: "checkin-focus", options: { block: "nearest", behavior: "smooth" } }]);
+      // Re-rendering the same check-in doesn't scroll again.
+      await advance(5_000);
+      expect(scrolls).toHaveLength(1);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it("\"Short rest\" opens the Study card's Break window already counting down; the camera waits for the break", async () => {
+    await camOnFromFocus();
+    await sees("eyes_closed", true);
+    await advance(91_000);
+    await act(async () => byTestId("checkin-focus-reply-short_rest")!.click());
+    await act(async () => {});
+
+    expect(navLink("Study").getAttribute("aria-current")).toBe("page");
+    expect(byTestId("break-countdown")?.textContent).toBe("10:00");
+    expect(fakeCam.running).toBe(false);
+    expect(byTestId("focus-cam-card")?.dataset.state).toBe("auto_paused");
+
+    await advance(60_000);
+    expect(byTestId("break-countdown")?.textContent).toBe("9:00");
+    await act(async () => byTestId("break-close")!.click());
+    await act(async () => {});
+    expect(fakeCam.running).toBe(true);
+    expect(fakeCam.starts).toBe(2);
+    expect(viewOf("chat-log").textContent).toContain("Welcome back! Ready to jump in?");
+  });
+
+  it("\"Play a game\" opens the Games page", async () => {
+    await camOnFromFocus();
+    await sees("eyes_closed", true);
+    await advance(91_000);
+    await act(async () => byTestId("checkin-focus-reply-play_game")!.click());
+    await act(async () => {});
+    expect(navLink("Games").getAttribute("aria-current")).toBe("page");
+    expect(viewOf("chat-log").textContent).toContain("Have fun resetting in Games!");
   });
 });
 

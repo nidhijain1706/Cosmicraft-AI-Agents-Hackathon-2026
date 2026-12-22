@@ -126,6 +126,13 @@ export interface FocusTimerProps {
   blockedReason?: string | null;
   /** Called with `true` while a focus sprint (not a break) is running or paused. */
   onActiveChange?: (active: boolean) => void;
+  /** Called with `true` while the break between sprints is running or paused (Focus Cam pauses then). */
+  onBreakChange?: (onBreak: boolean) => void;
+  /**
+   * Focus Cam is on. If it was on at any point of a sprint, finishing that
+   * sprint says so (`focus_cam_active`): a possible bonus, never a penalty.
+   */
+  focusCamOn?: boolean;
   /** Shown during a break as a shortcut to Simon Says, when provided. */
   onPlaySimon?: () => void;
   /**
@@ -141,6 +148,8 @@ const SERVER_AUDIO_SNAPSHOT = { muted: false, status: "locked" } as const;
 export function FocusTimer({
   blockedReason = null,
   onActiveChange,
+  onBreakChange,
+  focusCamOn = false,
   onPlaySimon,
   initialTopic = null,
 }: FocusTimerProps) {
@@ -238,6 +247,19 @@ export function FocusTimer({
     reportActive(active);
   }, [active]);
 
+  const onBreak = timerActive && mode === "break";
+  const reportBreak = useEffectEvent((value: boolean) => onBreakChange?.(value));
+  useEffect(() => {
+    reportBreak(onBreak);
+  }, [onBreak]);
+  useEffect(() => () => reportBreak(false), []);
+
+  /** Focus Cam was on at some point of the current sprint. */
+  const camUsedRef = useRef(false);
+  useEffect(() => {
+    if (active && focusCamOn) camUsedRef.current = true;
+  }, [active, focusCamOn]);
+
   // Leaving mid-sprint: give the robot back its normal idle pose and cancel
   // the sprint on the server (best effort).
   useEffect(
@@ -293,6 +315,8 @@ export function FocusTimer({
         session_id: sessionId,
         focus_id: focusId,
         completed: true,
+        // Sent only when true, so a sprint without Focus Cam looks exactly as before.
+        ...(camUsedRef.current ? { focus_cam_active: true } : {}),
         ...localDay(),
       });
       const summary = result.reward_summary ?? null;
@@ -357,6 +381,7 @@ export function FocusTimer({
     setMode("focus");
     clearCheckin();
     setReward(null);
+    camUsedRef.current = focusCamOn;
     endsAtRef.current = Date.now() + focusMs;
     setRemainingMs(focusMs);
     setPhase("running");

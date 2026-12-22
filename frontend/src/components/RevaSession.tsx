@@ -53,6 +53,7 @@ import { useWebSpeech, type WebSpeech } from "@/lib/useWebSpeech";
 import {
   DEFAULT_SESSION_ID,
   type AgentTraceStep,
+  type AwarenessQuickReply,
   type BehaviorJSON,
   type ChatContext,
   type ConversationTurn,
@@ -77,7 +78,7 @@ export interface ChatMessage {
    * What started this message. `"history"` is a turn from an earlier visit,
    * loaded from `GET /v1/turns`.
    */
-  kind: "chat" | "greeting" | "surprise" | "history";
+  kind: "chat" | "greeting" | "surprise" | "history" | "checkin";
   /** REVA's reply text; empty while still pending. */
   text: string;
   status: "pending" | "done" | "error";
@@ -89,6 +90,15 @@ export interface ChatMessage {
   socratic?: boolean;
   /** Greeting only: the study topic it refers to (`weak_topic`, else `current_subject`). */
   topic?: string;
+  /** A Focus Cam check-in question: its buttons, while it is still open. */
+  checkIn?: ChatCheckIn;
+}
+
+/** A Focus Cam check-in in the Study chat (see `useFocusAwareness`). */
+export interface ChatCheckIn {
+  replies: AwarenessQuickReply[];
+  /** Buttons show only while `"open"`; an answer, a timeout or a return closes it. */
+  status: "open" | "closed";
 }
 
 /** Memory keys a greeting's quick-reply chips can name, most useful first. */
@@ -153,6 +163,13 @@ export interface RevaSessionValue {
    * robot so nothing hides the sequence. The holder must release it.
    */
   holdRobot: (held: boolean) => void;
+  /**
+   * Add a message to the transcript that isn't a chat turn (Focus Cam
+   * check-ins). Doesn't take the turn slot. Returns its id.
+   */
+  addMessage: (message: Omit<ChatMessage, "id">) => string;
+  /** Change a message in place, by id. */
+  editMessage: (id: string, update: (message: ChatMessage) => ChatMessage) => void;
   /** Bumped whenever stored memories may have changed. */
   memoryVersion: number;
   notifyMemoryChanged: () => void;
@@ -270,6 +287,12 @@ export function RevaSessionProvider({
   );
 
   const notifyMemoryChanged = useCallback(() => setMemoryVersion((version) => version + 1), []);
+
+  const addMessage = useCallback((message: Omit<ChatMessage, "id">) => {
+    const id = newMessageId(message.role);
+    setMessages((all) => [...all, { ...message, id }]);
+    return id;
+  }, []);
 
   const setVoiceReplies = useCallback(
     (on: boolean) => {
@@ -528,6 +551,8 @@ export function RevaSessionProvider({
       stopBehavior,
       setRestingPose,
       holdRobot,
+      addMessage,
+      editMessage: updateMessage,
       memoryVersion,
       notifyMemoryChanged,
     }),
@@ -547,6 +572,8 @@ export function RevaSessionProvider({
       playBehavior,
       stopBehavior,
       holdRobot,
+      addMessage,
+      updateMessage,
       memoryVersion,
       notifyMemoryChanged,
     ],

@@ -347,6 +347,8 @@ export interface FocusCompleteRequest {
   session_id: string;
   focus_id: string;
   completed: boolean;
+  /** Focus Cam was on during the sprint: may add a small bonus, never a penalty (§11). */
+  focus_cam_active?: boolean;
   /** The student's local calendar day, `YYYY-MM-DD` (§8.2). */
   local_date?: string | null;
   /** Minutes east of UTC (e.g. 330 for IST); used only without `local_date`. */
@@ -471,6 +473,131 @@ export interface QuizGenerateResponse {
   topic: string;
   source: "llm" | "mock" | "fallback";
   questions: QuizQuestion[];
+}
+
+// ---------------------------------------------------------------------------
+// 1.6b Focus Awareness: Focus Cam check-ins (docs/API_CONTRACTS.md §11)
+// ---------------------------------------------------------------------------
+
+/** What a check-in is about (§11.2). Text only: never images, URLs or titles. */
+export type AwarenessSignal =
+  | "drowsy"
+  | "eyes_closed"
+  | "yawning"
+  | "phone"
+  | "site_check"
+  | "tab_left"
+  | "head_turned"
+  | "away"
+  | "cam_enabled"
+  | "welcome_back"
+  | "drift_escalate"
+  | "false_alarm"
+  | "distress_care";
+
+/** A check-in quick reply the student picked. */
+export type AwarenessAction =
+  | "stretch"
+  | "play_game"
+  | "short_rest"
+  | "im_fine"
+  | "studying"
+  | "just_a_break"
+  | "not_now"
+  | "false_alarm"
+  | "allowlist_yes"
+  | "allowlist_no";
+
+/** Check-in timing (§11.4). The backend validates each range. */
+export interface AwarenessThresholds {
+  drowsy_threshold_sec: number;
+  phone_threshold_sec: number;
+  head_turned_threshold_sec: number;
+  away_threshold_sec: number;
+  site_threshold_sec: number;
+  yawn_count_threshold: number;
+  yawn_window_sec: number;
+  window_presence_ratio: number;
+  signal_cooldown_sec: number;
+  studying_silence_sec: number;
+}
+
+/** Response of `GET`/`PUT /v1/focus/awareness/settings` (§11.4). */
+export interface AwarenessSettingsResponse {
+  session_id: string;
+  focus_cam_enabled: boolean;
+  screen_watch_enabled: boolean;
+  thresholds: AwarenessThresholds;
+  allowlist: string[];
+  blocklist: string[];
+  checkins_today: number;
+  checkins_date: string | null;
+  updated_at: string;
+}
+
+/** Request of `PUT /v1/focus/awareness/settings` (§11.5): partial, unknown fields rejected. */
+export interface AwarenessSettingsUpdateRequest {
+  session_id: string;
+  focus_cam_enabled?: boolean;
+  screen_watch_enabled?: boolean;
+  thresholds?: Partial<AwarenessThresholds>;
+  allowlist?: string[];
+  blocklist?: string[];
+  local_date?: string | null;
+  timezone_offset_min?: number | null;
+}
+
+/** Request of `POST /v1/focus/awareness/log` (§11.6): counts a local fallback check-in. */
+export interface AwarenessLogRequest {
+  session_id: string;
+  increment_checkin?: boolean;
+  tuning_hint?: string | null;
+  local_date?: string | null;
+  timezone_offset_min?: number | null;
+}
+
+export interface AwarenessLogResponse {
+  session_id: string;
+  checkins_today: number;
+  checkins_date: string;
+  tuning_hint_saved: boolean;
+}
+
+/** Request of `POST /v1/focus/awareness/checkin` (§11.7). */
+export interface AwarenessCheckinRequest {
+  session_id: string;
+  signal: AwarenessSignal;
+  duration_sec?: number;
+  /** A bare hostname (e.g. `youtube.com`), never a URL. */
+  host?: string | null;
+  action?: AwarenessAction | null;
+  checkins_today?: number;
+  minutes_studied_today?: number;
+  tuning_hint?: string | null;
+  drift_count?: number;
+  study_confirmations_for_host?: number;
+  local_date?: string | null;
+  timezone_offset_min?: number | null;
+}
+
+/** One check-in button, shown in the Study chat and beside REVA on Focus. */
+export interface AwarenessQuickReply {
+  id: string;
+  label: string;
+  action: AwarenessAction;
+  /** Break length for `short_rest` / `just_a_break`. */
+  duration_minutes?: number;
+  host?: string;
+}
+
+export interface AwarenessCheckinResponse {
+  dialogue: string;
+  validation_status: ValidationStatus;
+  behavior: BehaviorJSON;
+  quick_replies: AwarenessQuickReply[];
+  checkins_today: number;
+  tuning_hint_saved: boolean;
+  offer_allowlist: boolean;
 }
 
 // ---------------------------------------------------------------------------

@@ -2075,6 +2075,9 @@ class RevaService:
             event["host"] = host
         if action is not None:
             event["action"] = action
+        if offer_allowlist:
+            # The buttons ask about the allowlist, so REVA's line must too.
+            event["offer_allowlist"] = True
         if tuning_hint_to_save is not None:
             event["tuning_hint"] = tuning_hint_to_save
 

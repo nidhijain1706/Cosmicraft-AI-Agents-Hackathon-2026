@@ -217,6 +217,53 @@ _FOCUS_CHECKIN_SIGNALS = {
     "false_alarm",
     "distress_care",
 }
+# What REVA should do when the student answered a check-in with a button (#61).
+# Without this the Author was only told about the signal and asked the same question again.
+_FOCUS_CHECKIN_ACTION_INTENTS: dict[str, tuple[str, str]] = {
+    "studying": (
+        "Student confirmed they are studying. Thank them warmly and promise to stay quiet for a "
+        "while. Do not ask another question.",
+        "encouraging",
+    ),
+    "im_fine": (
+        "Student said they are fine. Thank them warmly and promise to stay quiet for a while. "
+        "Do not ask another question.",
+        "encouraging",
+    ),
+    "just_a_break": (
+        "Student chose to take a short break. Wish them a good break and say REVA will be here "
+        "when they are back. Do not ask another question.",
+        "calm",
+    ),
+    "short_rest": (
+        "Student chose a short rest. Wish them a restful break and say REVA will be here when "
+        "they are back. Do not ask another question.",
+        "calm",
+    ),
+    "stretch": (
+        "Student chose a stretch break. Cheer them on for a quick stretch and say REVA will be "
+        "here when they are back. Do not ask another question.",
+        "calm",
+    ),
+    "play_game": (
+        "Student chose a quick game in Games. Wish them fun and say check-ins pause while they "
+        "play. Do not ask another question.",
+        "excited",
+    ),
+    "not_now": (
+        "Student said not now. Accept it kindly and give them space without asking again.",
+        "calm",
+    ),
+    "allowlist_yes": (
+        "Student asked REVA to treat this site as a study site. Confirm warmly in one sentence.",
+        "neutral",
+    ),
+    "allowlist_no": (
+        "Student wants to allow this site just this once. Accept it kindly in one sentence.",
+        "neutral",
+    ),
+}
+
 _SAFE_CHECKIN_INT_KEYS = (
     "duration_sec",
     "checkins_today",
@@ -293,12 +340,24 @@ def _normalize_focus_checkin_event(
     if mood:
         normalized["mood"] = mood[:32]
 
+    offer_allowlist = event.get("offer_allowlist") is True and bool(host)
+    if offer_allowlist:
+        normalized["offer_allowlist"] = True
+
     if action == "false_alarm" or signal == "false_alarm":
         intent = (
             "Student marked the focus check-in as a false alarm. Give a light, warm apology "
             "without blaming them and acknowledge any tuning preference."
         )
         mood_hint = "neutral"
+    elif offer_allowlist:
+        intent = (
+            f"Student has said '{host}' is for studying several times. Kindly ask whether REVA "
+            "should add it to their allowlist so she won't check in there."
+        )
+        mood_hint = "curious"
+    elif action in _FOCUS_CHECKIN_ACTION_INTENTS:
+        intent, mood_hint = _FOCUS_CHECKIN_ACTION_INTENTS[action]
     elif signal == "cam_enabled":
         intent = "Focus camera just turned on cleanly. Reassure the student warmly."
         mood_hint = "neutral"

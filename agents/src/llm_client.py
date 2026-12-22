@@ -673,6 +673,60 @@ def _pretty_host_label(host: Any) -> str:
     return _HOST_LABELS.get(raw, raw)
 
 
+# Mock replies to a check-in button: (name, mood_tag, first eyes, line).
+_CHECKIN_ACTION_REPLIES: dict[str, tuple[str, str, str, str]] = {
+    "studying": (
+        "checkin_reply_studying",
+        "encouraging",
+        "happy",
+        "Awesome, thanks for letting me know! I'll keep things quiet for a while.",
+    ),
+    "im_fine": (
+        "checkin_reply_im_fine",
+        "encouraging",
+        "happy",
+        "Awesome, thanks for letting me know! I'll keep things quiet for a while.",
+    ),
+    "just_a_break": (
+        "checkin_reply_break",
+        "calm",
+        "happy",
+        "Sounds good—enjoy your breather, and I'll be right here when you're back.",
+    ),
+    "short_rest": (
+        "checkin_reply_rest",
+        "calm",
+        "sleepy",
+        "Good call—rest your eyes for a bit. I'll be right here when you're back.",
+    ),
+    "stretch": (
+        "checkin_reply_stretch",
+        "calm",
+        "happy",
+        "Stretch time! Reach up high, roll your shoulders, and I'll be here when you're back.",
+    ),
+    "play_game": (
+        "checkin_reply_play_game",
+        "excited",
+        "excited",
+        "Have fun resetting in Games! I'll pause check-ins while you play.",
+    ),
+    "not_now": (
+        "checkin_reply_not_now",
+        "calm",
+        "happy",
+        "No worries at all—I'll give you space. Carry on whenever you're ready.",
+    ),
+    "allowlist_yes": ("checkin_reply_allowlist_yes", "neutral", "happy", ""),
+    "allowlist_no": (
+        "checkin_reply_allowlist_no",
+        "neutral",
+        "happy",
+        "No problem—just for this session, carry on!",
+    ),
+}
+
+
 def _mock_focus_checkin_reaction(
     event: dict[str, Any],
     *,
@@ -715,6 +769,45 @@ def _mock_focus_checkin_reaction(
             keyframes=[
                 _kf("wink", -6, "#34D399", "chirp", 450),
                 _kf("happy", 0, "#38BDF8", "none", 500),
+            ],
+        )
+
+    if event.get("offer_allowlist") is True and event.get("host"):
+        return _make_mock_behavior(
+            behavior_id="beh_mock_checkin_offer_allowlist_01",
+            name="checkin_offer_allowlist",
+            trigger_type=trigger_type,
+            condition="awareness_offer_allowlist",
+            mood_tag="curious",
+            dialogue=(
+                f"{greeting_prefix}You've used {host_label} for studying a few times now—want me "
+                "to add it to your allowlist so I don't interrupt you there?"
+            ),
+            keyframes=[
+                _kf("curious", -6, "#38BDF8", "chirp", 500),
+                _kf("happy", 0, "#60A5FA", "none", 500),
+            ],
+        )
+
+    if action in _CHECKIN_ACTION_REPLIES:
+        # The student answered with a button: reply to it, never ask the question again.
+        reply_name, reply_mood, reply_eyes, reply_line = _CHECKIN_ACTION_REPLIES[action]
+        if action == "allowlist_yes":
+            reply_line = (
+                f"Got it! I'll treat {host_label} as a study site for you."
+                if event.get("host")
+                else "Got it! Just let me know which site you'd like me to treat as a study site."
+            )
+        return _make_mock_behavior(
+            behavior_id=f"beh_mock_checkin_reply_{action}_01",
+            name=reply_name,
+            trigger_type=trigger_type,
+            condition=f"awareness_reply_{action}",
+            mood_tag=reply_mood,
+            dialogue=f"{greeting_prefix}{reply_line}",
+            keyframes=[
+                _kf(reply_eyes, -4, "#34D399", "chime", 450),
+                _kf("happy", 0, "#60A5FA", "none", 500),
             ],
         )
 

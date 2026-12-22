@@ -9,6 +9,12 @@
 import { parseSseStream } from "@/lib/sse";
 import {
   DEFAULT_SESSION_ID,
+  type AwarenessCheckinRequest,
+  type AwarenessCheckinResponse,
+  type AwarenessLogRequest,
+  type AwarenessLogResponse,
+  type AwarenessSettingsResponse,
+  type AwarenessSettingsUpdateRequest,
   type BreakConfigResponse,
   type WelcomeResponse,
   type FocusPresetsResponse,
@@ -85,7 +91,7 @@ export class ApiError extends Error {
 type QueryValue = string | number | boolean | null | undefined;
 
 export interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** Serialized as JSON when present. */
   body?: unknown;
   /** `null` and `undefined` values are skipped. */
@@ -317,6 +323,30 @@ export const getGameHighScores = (sessionId = DEFAULT_SESSION_ID, signal?: Abort
 /** Fresh quiz questions on a topic. Optional: Quick Quiz Dash falls back to its own bank. */
 export const generateQuizQuestions = (request: QuizGenerateRequest, signal?: AbortSignal) =>
   apiFetch<QuizGenerateResponse>("/v1/games/quiz/generate", { method: "POST", body: request, signal });
+
+// ---------------------------------------------------------------------------
+// Focus Awareness: Focus Cam check-ins (docs/API_CONTRACTS.md §11)
+// Only text crosses these calls: signal names, seconds, hostnames. Never images.
+// ---------------------------------------------------------------------------
+
+/** Opt-in flags, check-in timing and today's check-in count. */
+export const getAwarenessSettings = (sessionId = DEFAULT_SESSION_ID, day?: LocalDay, signal?: AbortSignal) =>
+  apiFetch<AwarenessSettingsResponse>("/v1/focus/awareness/settings", {
+    query: { session_id: sessionId, local_date: day?.local_date, timezone_offset_min: day?.timezone_offset_min },
+    signal,
+  });
+
+/** Save the Focus Cam switch (or other settings); omitted fields keep their values. */
+export const updateAwarenessSettings = (request: AwarenessSettingsUpdateRequest, signal?: AbortSignal) =>
+  apiFetch<AwarenessSettingsResponse>("/v1/focus/awareness/settings", { method: "PUT", body: request, signal });
+
+/** REVA's check-in line, behavior and buttons for a signal, or her reply to a button. */
+export const requestAwarenessCheckin = (request: AwarenessCheckinRequest, signal?: AbortSignal) =>
+  apiFetch<AwarenessCheckinResponse>("/v1/focus/awareness/checkin", { method: "POST", body: request, signal });
+
+/** Count a check-in REVA showed from her offline lines, so today's total stays right. */
+export const logAwarenessCheckin = (request: AwarenessLogRequest, signal?: AbortSignal) =>
+  apiFetch<AwarenessLogResponse>("/v1/focus/awareness/log", { method: "POST", body: request, signal });
 
 // ---------------------------------------------------------------------------
 // Store and wardrobe (docs/API_CONTRACTS.md §7)

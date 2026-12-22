@@ -15,8 +15,10 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
+import { CheckInButtons } from "@/components/FocusAwareness";
 import { useRevaSession, type ChatMessage } from "@/components/RevaSession";
-import type { AgentStepStatus, AgentTraceStep } from "@/types/reva";
+import { useFocusAwareness } from "@/lib/useFocusAwareness";
+import type { AgentStepStatus, AgentTraceStep, AwarenessQuickReply } from "@/types/reva";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 
@@ -109,6 +111,23 @@ export function quickRepliesFor(message: ChatMessage | undefined): readonly Quic
   if (message.kind === "greeting") return QUICK_REPLIES.filter((reply) => reply.id !== "simpler");
   if (message.kind === "chat" && message.socratic) return QUICK_REPLIES;
   return [];
+}
+
+/** A Focus Cam check-in's buttons, under REVA's question while it is still open. */
+export function checkInRepliesFor(message: ChatMessage | undefined): readonly AwarenessQuickReply[] {
+  if (!message || message.role !== "reva" || message.kind !== "checkin") return [];
+  return message.checkIn?.status === "open" ? message.checkIn.replies : [];
+}
+
+function CheckInReplies({ message }: { message: ChatMessage }) {
+  const awareness = useFocusAwareness();
+  const replies = checkInRepliesFor(message);
+  if (!awareness || replies.length === 0) return null;
+  return (
+    <div className="sm:pl-14" data-testid="checkin-replies">
+      <CheckInButtons replies={replies} onPick={awareness.respond} testIdPrefix="checkin-chat-reply" />
+    </div>
+  );
 }
 
 function QuickReplies({
@@ -331,6 +350,8 @@ export function ChatPanel() {
           messages.map((message, index) => (
             <Fragment key={message.id}>
               <MessageBubble message={message} />
+              {/* A check-in's buttons stay under it while it is open, even if chat continues. */}
+              <CheckInReplies message={message} />
               {index === messages.length - 1 && (
                 <QuickReplies message={message} disabled={busy !== null} onPick={pickQuickReply} />
               )}

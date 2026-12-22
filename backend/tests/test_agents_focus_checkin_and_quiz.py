@@ -16,6 +16,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from agents.src.llm_client import LLMClient, LLMConfig  # noqa: E402
 from agents.src.orchestrator import (  # noqa: E402
+    _normalize_focus_checkin_event,
     _sanitize_hostname,
     run_focus_checkin_reaction,
     run_quiz_questions_generate,
@@ -153,6 +154,92 @@ def test_all_focus_checkin_signals_pass_tester_without_shaming(signal: str) -> N
     lowered = res.behavior.dialogue.lower()
     for bad in SHAMING_PHRASES:
         assert bad not in lowered
+
+
+# Each button the student can press on a check-in, with words its reply must contain (#61).
+CHECKIN_ACTION_REPLIES = {
+    "studying": "quiet",
+    "im_fine": "quiet",
+    "just_a_break": "back",
+    "short_rest": "back",
+    "stretch": "stretch",
+    "play_game": "games",
+    "not_now": "space",
+    "allowlist_no": "this session",
+}
+
+
+@pytest.mark.parametrize("action", sorted(CHECKIN_ACTION_REPLIES))
+@pytest.mark.parametrize("signal", ["drowsy", "phone", "away"])
+def test_focus_checkin_replies_to_the_button_instead_of_asking_again(
+    signal: str, action: str
+) -> None:
+    """After a button, REVA acknowledges it; she used to repeat the signal's question."""
+    question = run_focus_checkin_reaction(
+        {"signal": signal, "checkins_today": 1}, llm_client=_mock_client()
+    ).behavior.dialogue
+    res = run_focus_checkin_reaction(
+        {"signal": signal, "action": action, "checkins_today": 1}, llm_client=_mock_client()
+    )
+    assert res.validation_status == "passed"
+    assert TesterAgent().validate(res.behavior).passed is True
+    reply = res.behavior.dialogue
+    assert reply != question
+    assert "?" not in reply
+    assert CHECKIN_ACTION_REPLIES[action] in reply.lower()
+    for bad in SHAMING_PHRASES:
+        assert bad not in reply.lower()
+
+
+def test_focus_checkin_tells_the_author_about_the_button_and_the_allowlist_offer() -> None:
+    """A real LLM gets the student's answer as the intent, not the original signal's question."""
+    _, intent, _ = _normalize_focus_checkin_event({"signal": "away", "action": "short_rest"})
+    assert "short rest" in intent and "Do not ask another question" in intent
+    _, signal_intent, _ = _normalize_focus_checkin_event({"signal": "away"})
+    assert "Check in softly" in signal_intent
+
+    normalized, offer_intent, _ = _normalize_focus_checkin_event(
+        {
+            "signal": "site_check",
+            "action": "studying",
+            "host": "youtube.com",
+            "offer_allowlist": True,
+        }
+    )
+    assert normalized["offer_allowlist"] is True
+    assert "allowlist" in offer_intent
+    offer = run_focus_checkin_reaction(
+        {
+            "signal": "site_check",
+            "action": "studying",
+            "host": "youtube.com",
+            "offer_allowlist": True,
+        },
+        llm_client=_mock_client(),
+    )
+    assert "allowlist" in offer.behavior.dialogue and "YouTube" in offer.behavior.dialogue
+
+    # Only a real `True` with a valid host counts.
+    for event in (
+        {"signal": "site_check", "offer_allowlist": "yes", "host": "youtube.com"},
+        {"signal": "site_check", "offer_allowlist": True},
+    ):
+        assert "offer_allowlist" not in _normalize_focus_checkin_event(event)[0]
+
+
+def test_focus_checkin_prompt_explains_replying_to_buttons() -> None:
+    prompt = (REPO_ROOT / "agents" / "prompts" / "focus_checkin.md").read_text(encoding="utf-8")
+    assert "never ask the check-in question again" in prompt
+    for action in (
+        "studying",
+        "im_fine",
+        "just_a_break",
+        "short_rest",
+        "stretch",
+        "play_game",
+        "not_now",
+    ):
+        assert f"`{action}`" in prompt
 
 
 def test_focus_checkin_varies_phrasing_across_checkins_and_drift_steps() -> None:
