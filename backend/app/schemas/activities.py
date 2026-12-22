@@ -28,6 +28,9 @@ MAX_FOCUS_DURATION_SEC = 4 * 3600
 MAX_TOPIC_LENGTH = 120
 MAX_QUIZ_TOPIC_LENGTH = 80
 MAX_QUIZ_COUNT = 12
+# Check-in counters only shape REVA's wording; anything above these is not a real day.
+MAX_CHECKIN_MINUTES_TODAY = 24 * 60
+MAX_CHECKIN_COUNT = 1000
 MAX_GAME_METADATA_KEYS = 8
 MAX_GAME_METADATA_KEY_LEN = 40
 MAX_GAME_METADATA_STR_LEN = 64
@@ -458,11 +461,11 @@ class FocusAwarenessCheckinRequest(BaseModel):
     duration_sec: int = Field(default=0, ge=0, le=MAX_FOCUS_DURATION_SEC)
     host: OptionalHostname = None
     action: AwarenessAction | None = None
-    checkins_today: int = Field(default=0, ge=0)
-    minutes_studied_today: int = Field(default=0, ge=0)
+    checkins_today: int = Field(default=0, ge=0, le=MAX_CHECKIN_COUNT)
+    minutes_studied_today: int = Field(default=0, ge=0, le=MAX_CHECKIN_MINUTES_TODAY)
     tuning_hint: OptionalTuningHint = None
-    drift_count: int = Field(default=0, ge=0)
-    study_confirmations_for_host: int = Field(default=0, ge=0)
+    drift_count: int = Field(default=0, ge=0, le=MAX_CHECKIN_COUNT)
+    study_confirmations_for_host: int = Field(default=0, ge=0, le=MAX_CHECKIN_COUNT)
     local_date: OptionalLocalDateStr = None
     timezone_offset_min: TimezoneOffsetMin = None
 

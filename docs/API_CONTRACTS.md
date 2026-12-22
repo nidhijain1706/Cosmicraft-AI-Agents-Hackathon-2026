@@ -1730,11 +1730,11 @@ Receives tiny text/event context, invokes `RevaService.generate_focus_checkin()`
 - `duration_sec` (`int`, optional, default `0`): Non-negative seconds (`>= 0`, `<= 14400`).
 - `host` (`string | null`, optional): Validated hostname only (see §11.1); rejected with `422` if a URL/path/query/title is passed.
 - `action` (`string | null`, optional): Student quick-reply trigger (`"stretch"`, `"play_game"`, `"short_rest"`, `"im_fine"`, `"studying"`, `"just_a_break"`, `"not_now"`, `"false_alarm"`, `"allowlist_yes"`, `"allowlist_no"`, or `null`).
-- `checkins_today` (`int`, optional, default `0`): Non-negative count for phrasing variety (server uses `max(payload, stored)` when incrementing).
-- `minutes_studied_today` (`int`, optional, default `0`): Non-negative minutes (`RevaService` reads authoritative `today_minutes` from `StreaksRepository` when available).
+- `checkins_today` (`int`, optional, default `0`): Non-negative count (`<= 1000`) for phrasing variety (server uses `max(payload, stored)` when incrementing).
+- `minutes_studied_today` (`int`, optional, default `0`): Non-negative minutes, `<= 1440` (`RevaService` reads authoritative `today_minutes` from `StreaksRepository` when available).
 - `tuning_hint` (`string | null`, optional, max `120` chars): Optional benign preference hint persisted only when the student confirms `"false_alarm"`.
-- `drift_count` (`int`, optional, default `0`): Non-negative count used to pace gentle `drift_escalate` suggestions.
-- `study_confirmations_for_host` (`int`, optional, default `0`): Non-negative count used to offer allowlisting a dual-use site (e.g., `youtube.com`) after repeated `"Studying"` replies (`>= 2–3`).
+- `drift_count` (`int`, optional, default `0`): Non-negative count (`<= 1000`) used to pace gentle `drift_escalate` suggestions.
+- `study_confirmations_for_host` (`int`, optional, default `0`): Non-negative count (`<= 1000`) used to offer allowlisting a dual-use site (e.g., `youtube.com`) after repeated `"Studying"` replies (`>= 2–3`).
 - `local_date` / `timezone_offset_min` (optional): Same rules as Section 8.2.
 
 **Response (`200 OK`):**

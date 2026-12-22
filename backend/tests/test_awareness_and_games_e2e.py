@@ -863,3 +863,25 @@ def test_allowlisting_a_blocklisted_host_removes_it_from_the_blocklist(client: T
     again = client.get("/v1/focus/awareness/settings", params={"session_id": sid}).json()
     assert again["allowlist"] == settings_after["allowlist"]
     assert again["blocklist"] == settings_after["blocklist"]
+
+
+@pytest.mark.parametrize(
+    ("field", "limit"),
+    [
+        ("checkins_today", 1000),
+        ("minutes_studied_today", 1440),
+        ("drift_count", 1000),
+        ("study_confirmations_for_host", 1000),
+    ],
+)
+def test_checkin_counters_are_bounded(client: TestClient, field: str, limit: int) -> None:
+    """Counters accept a real day's values and reject absurd ones with 422 (nothing saved)."""
+    sid = f"e2e_bounds_{field}"
+    base = {"session_id": sid, "signal": "drowsy"}
+    assert (
+        client.post("/v1/focus/awareness/checkin", json={**base, field: limit}).status_code == 200
+    )
+    rejected = client.post("/v1/focus/awareness/checkin", json={**base, field: limit + 1})
+    assert rejected.status_code == 422
+    settings = client.get("/v1/focus/awareness/settings", params={"session_id": sid}).json()
+    assert settings["checkins_today"] == 1  # only the accepted call counted
