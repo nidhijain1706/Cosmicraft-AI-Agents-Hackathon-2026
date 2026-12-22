@@ -153,6 +153,18 @@ describe("StudyBuddy", () => {
     expect(sentMessages()[0].context?.study_mode).toBe("socratic");
   });
 
+  it("keeps the Voice and Sound buttons clickable on short windows", async () => {
+    // On a short window (a laptop at 125-150% display scaling) the strip
+    // reaches up into the bottom of REVA's see-through stage. It must sit above
+    // the stage, or the stage takes the buttons' clicks.
+    await mount();
+    const controls = byTestId("buddy-controls")!;
+    expect(controls.contains(byTestId("buddy-voice"))).toBe(true);
+    expect(controls.contains(byTestId("buddy-mute"))).toBe(true);
+    const classes = controls.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(["relative", "z-10"]));
+  });
+
   it("mutes and unmutes REVA's sounds", async () => {
     await mount();
     expect(byTestId("buddy-mute")!.getAttribute("aria-pressed")).toBe("false");

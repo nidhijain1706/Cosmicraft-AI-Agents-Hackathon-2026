@@ -132,8 +132,13 @@ export function StudyBuddy({
         </div>
       </div>
 
-      {/* About 30%: a compact strip of what to do next. */}
-      <div className="flex shrink-0 flex-col justify-end gap-3 lg:min-h-0 lg:flex-[3_1_0%]">
+      {/* About 30%: a compact strip of what to do next. On a short window it can
+          reach up into the bottom of REVA's stage, which is see-through there; it
+          sits above the stage so its buttons, not the stage, get the clicks. */}
+      <div
+        data-testid="buddy-controls"
+        className="relative z-10 flex shrink-0 flex-col justify-end gap-3 lg:min-h-0 lg:flex-[3_1_0%]"
+      >
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1" data-testid="buddy-status">
             <h2 id={titleId} className="font-display text-[22px] leading-tight tracking-[-0.02em] text-tb-ink">
