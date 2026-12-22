@@ -13,6 +13,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from agents.src.quiz_bank import (
+    build_offline_quiz_questions,
+    clamp_quiz_count,
+    normalize_quiz_difficulty,
+    normalize_quiz_topic,
+)
 from agents.src.schemas import SAFE_FALLBACK_BEHAVIOR
 
 logger = logging.getLogger(__name__)
@@ -648,6 +654,329 @@ def _format_ambient_reward_hint(
     return "; ".join(hints)
 
 
+_HOST_LABELS: dict[str, str] = {
+    "youtube.com": "YouTube",
+    "instagram.com": "Instagram",
+    "tiktok.com": "TikTok",
+    "twitch.tv": "Twitch",
+    "reddit.com": "Reddit",
+    "netflix.com": "Netflix",
+}
+
+
+def _pretty_host_label(host: Any) -> str:
+    raw = str(host or "").strip().lower()
+    if raw.startswith("www."):
+        raw = raw[4:]
+    if not raw:
+        return "another site"
+    return _HOST_LABELS.get(raw, raw)
+
+
+def _mock_focus_checkin_reaction(
+    event: dict[str, Any],
+    *,
+    greeting_prefix: str,
+    trigger_type: str,
+    mood: str,
+) -> dict[str, Any]:
+    """Generate a warm, varied, non-judgmental BehaviorJSON for a Focus Check-In event."""
+    signal = str(event.get("signal") or event.get("kind") or "away").strip().lower()
+    action = str(event.get("action") or "").strip().lower()
+    checkins = _as_int(event.get("checkins_today"))
+    minutes = _as_int(event.get("minutes_studied_today"))
+    drift_count = _as_int(event.get("drift_count"))
+    host_label = _pretty_host_label(event.get("host"))
+    tuning_hint = str(event.get("tuning_hint") or "").strip()
+
+    # Keep variations distinct across consecutive checkins_today values.
+    variant = checkins % 3
+    study_note = f" (you've already put in {minutes}m today)" if minutes >= 10 else ""
+    event_mood = str(event.get("mood") or mood).strip().lower()
+    mood_note = " Take it super gently." if event_mood in {"tired", "stressed"} else ""
+
+    if action == "false_alarm" or signal == "false_alarm":
+        hint_ack = " Got it, I'll tune my check-ins around that!" if tuning_hint else ""
+        dialogues = (
+            f"{greeting_prefix}Oops, my bad! Thanks for letting me know—carrying on!{hint_ack}",
+            (
+                f"{greeting_prefix}Aha, totally my mistake! Appreciate the heads-up—"
+                f"keep right on going.{hint_ack}"
+            ),
+            f"{greeting_prefix}Got it, false alarm on my end! Back to quiet study mode.{hint_ack}",
+        )
+        return _make_mock_behavior(
+            behavior_id=f"beh_mock_checkin_false_alarm_{variant:02d}",
+            name="checkin_false_alarm_apology",
+            trigger_type=trigger_type,
+            condition="awareness_false_alarm",
+            mood_tag="playful",
+            dialogue=dialogues[variant],
+            keyframes=[
+                _kf("wink", -6, "#34D399", "chirp", 450),
+                _kf("happy", 0, "#38BDF8", "none", 500),
+            ],
+        )
+
+    if signal == "cam_enabled":
+        return _make_mock_behavior(
+            behavior_id="beh_mock_checkin_cam_enabled_01",
+            name="checkin_cam_enabled",
+            trigger_type=trigger_type,
+            condition="awareness_cam_enabled",
+            mood_tag="calm",
+            dialogue=(
+                f"{greeting_prefix}I'm here with you. I'll only nudge you if you look like you "
+                "need a quick breather."
+            ),
+            keyframes=[
+                _kf("happy", -5, "#34D399", "chime", 500),
+                _kf("neutral", 0, "#60A5FA", "none", 500),
+            ],
+        )
+
+    if signal in {"drowsy", "eyes_closed", "yawning"}:
+        dialogues = (
+            (
+                f"{greeting_prefix}You look sleepy{study_note}. Want a quick stretch, "
+                f"a 2-minute game in Games, or a short rest?{mood_note}"
+            ),
+            (
+                f"{greeting_prefix}Low-energy moment? Totally normal{study_note}—want to "
+                "stand up for a stretch, try Games, or rest your eyes?"
+            ),
+            (
+                f"{greeting_prefix}Energy dipping a bit{study_note}? Happy to pause while "
+                "you grab water, play in Games, or take a breather."
+            ),
+        )
+        return _make_mock_behavior(
+            behavior_id=f"beh_mock_checkin_drowsy_{variant:02d}",
+            name=f"checkin_gentle_{signal}",
+            trigger_type=trigger_type,
+            condition=f"awareness_{signal}",
+            mood_tag="calm",
+            dialogue=dialogues[variant],
+            keyframes=[
+                _kf("sleepy", -6, "#60A5FA", "chime", 550),
+                _kf("happy", 0, "#34D399", "none", 500),
+            ],
+        )
+
+    if signal == "phone":
+        dialogues = (
+            (
+                f"{greeting_prefix}Looks like you're on your phone for a bit. "
+                f"Studying, or a little break?{mood_note}"
+            ),
+            (
+                f"{greeting_prefix}Checking notes on your phone, or taking a quick breather"
+                f"{study_note}? No rush either way!"
+            ),
+            (
+                f"{greeting_prefix}Quick check-in—are we using the phone for Study, "
+                "or taking a 5-minute pause?"
+            ),
+        )
+        return _make_mock_behavior(
+            behavior_id=f"beh_mock_checkin_phone_{variant:02d}",
+            name="checkin_gentle_phone",
+            trigger_type=trigger_type,
+            condition="awareness_phone",
+            mood_tag="curious",
+            dialogue=dialogues[variant],
+            keyframes=[
+                _kf("curious", -8, "#38BDF8", "chirp", 500),
+                _kf("happy", 0, "#60A5FA", "none", 500),
+            ],
+        )
+
+    if signal == "site_check":
+        dialogues = (
+            (
+                f"{greeting_prefix}I see you're on {host_label}. "
+                "Is this for studying, or a little break?"
+            ),
+            (
+                f"{greeting_prefix}Hanging out on {host_label} for a bit{study_note}—"
+                "is this a study video, or break time?"
+            ),
+            (
+                f"{greeting_prefix}Quick friendly check from Focus: still studying on "
+                f"{host_label}, or taking a short rest?"
+            ),
+        )
+        return _make_mock_behavior(
+            behavior_id=f"beh_mock_checkin_site_{variant:02d}",
+            name="checkin_gentle_site",
+            trigger_type=trigger_type,
+            condition="awareness_site_check",
+            mood_tag="curious",
+            dialogue=dialogues[variant],
+            keyframes=[
+                _kf("curious", -8, "#38BDF8", "chirp", 500),
+                _kf("happy", 0, "#60A5FA", "none", 500),
+            ],
+        )
+
+    if signal == "tab_left":
+        dialogues = (
+            f"{greeting_prefix}Looks like you stepped away from this tab, all good?",
+            (
+                f"{greeting_prefix}Checking in quietly{study_note}—looking something up "
+                "in another tab, or taking a mini break?"
+            ),
+            (
+                f"{greeting_prefix}Just waving from your Focus tab—"
+                "are we studying elsewhere or resting for a moment?"
+            ),
+        )
+        return _make_mock_behavior(
+            behavior_id=f"beh_mock_checkin_tab_left_{variant:02d}",
+            name="checkin_gentle_tab_left",
+            trigger_type=trigger_type,
+            condition="awareness_tab_left",
+            mood_tag="curious",
+            dialogue=dialogues[variant],
+            keyframes=[
+                _kf("curious", -6, "#38BDF8", "chime", 500),
+                _kf("happy", 0, "#34D399", "none", 500),
+            ],
+        )
+
+    if signal in {"away", "head_turned"}:
+        dialogues = (
+            f"{greeting_prefix}Everything okay? Take your time, I'll be here.",
+            (
+                f"{greeting_prefix}Checking in gently{study_note}—still working nearby, "
+                "or stepping away for a bit?"
+            ),
+            (
+                f"{greeting_prefix}No hurry at all—whenever you're ready, we can pick "
+                "right back up in Study or Focus."
+            ),
+        )
+        return _make_mock_behavior(
+            behavior_id=f"beh_mock_checkin_{signal}_{variant:02d}",
+            name=f"checkin_gentle_{signal}",
+            trigger_type=trigger_type,
+            condition=f"awareness_{signal}",
+            mood_tag="calm",
+            dialogue=dialogues[variant],
+            keyframes=[
+                _kf("curious", -5, "#60A5FA", "chime", 500),
+                _kf("neutral", 0, "#34D399", "none", 500),
+            ],
+        )
+
+    if signal == "welcome_back":
+        dialogues = (
+            f"{greeting_prefix}Welcome back! Ready to jump in?",
+            (
+                f"{greeting_prefix}Good to see you back{study_note}! Want to pick up in "
+                "Focus or review in Study?"
+            ),
+            f"{greeting_prefix}Welcome back to your desk—ready when you are, no pressure!",
+        )
+        return _make_mock_behavior(
+            behavior_id=f"beh_mock_checkin_welcome_{variant:02d}",
+            name="checkin_welcome_back",
+            trigger_type=trigger_type,
+            condition="awareness_welcome_back",
+            mood_tag="encouraging",
+            dialogue=dialogues[variant],
+            keyframes=[
+                _kf("happy", -6, "#34D399", "chirp", 450),
+                _kf("curious", 4, "#38BDF8", "none", 500),
+            ],
+        )
+
+    if signal == "drift_escalate":
+        step = drift_count % 3 if drift_count > 0 else variant
+        if step == 0:
+            dialogue = (
+                f"{greeting_prefix}You've already done a lot today{study_note}! "
+                "Want to ease back in together, or take a short breather?"
+            )
+        elif step == 1:
+            dialogue = (
+                f"{greeting_prefix}Brain feeling a bit scattered? A quick 2-minute round in Games "
+                "might help reset!"
+            )
+        else:
+            dialogue = (
+                f"{greeting_prefix}Totally okay to switch gears—want a lighter topic in Study, "
+                "or should we call it a real rest for now?"
+            )
+        return _make_mock_behavior(
+            behavior_id=f"beh_mock_checkin_drift_{step:02d}",
+            name="checkin_drift_escalate",
+            trigger_type=trigger_type,
+            condition="awareness_drift_escalate",
+            mood_tag="encouraging",
+            dialogue=dialogue,
+            keyframes=[
+                _kf("happy", -5, "#34D399", "chime", 550),
+                _kf("curious", 4, "#A78BFA", "none", 500),
+            ],
+        )
+
+    if signal == "distress_care":
+        dialogues = (
+            (
+                f"{greeting_prefix}I'm really sorry things feel heavy right now. "
+                "Please take real care—talking with a trusted adult or friend can help."
+            ),
+            (
+                f"{greeting_prefix}Your wellbeing matters way more than any study timer. "
+                "Step away, breathe, and consider reaching out to someone you trust."
+            ),
+            (
+                f"{greeting_prefix}I'm right here with you, and it's completely okay to pause "
+                "everything and talk with a trusted adult or counselor."
+            ),
+        )
+        return _make_mock_behavior(
+            behavior_id=f"beh_mock_checkin_distress_{variant:02d}",
+            name="checkin_distress_care",
+            trigger_type=trigger_type,
+            condition="awareness_distress_care",
+            mood_tag="calm",
+            dialogue=dialogues[variant],
+            keyframes=[
+                _kf("happy", -4, "#60A5FA", "chime", 600),
+                _kf("neutral", 0, "#34D399", "none", 600),
+            ],
+        )
+
+    return _make_mock_behavior(
+        behavior_id=f"beh_mock_checkin_general_{variant:02d}",
+        name="checkin_gentle_general",
+        trigger_type=trigger_type,
+        condition=f"awareness_{signal}",
+        mood_tag="calm",
+        dialogue=(
+            f"{greeting_prefix}Checking in gently{study_note}—everything feeling okay right now?"
+        ),
+        keyframes=[
+            _kf("curious", -5, "#60A5FA", "chime", 500),
+            _kf("happy", 0, "#34D399", "none", 500),
+        ],
+    )
+
+
+def _default_mock_quiz_generate(context: dict[str, Any]) -> dict[str, Any]:
+    """Build deterministic offline quiz payload for Quick Quiz Dash."""
+    topic = normalize_quiz_topic(context.get("topic"))
+    count = clamp_quiz_count(context.get("count", 8))
+    difficulty = normalize_quiz_difficulty(context.get("difficulty"))
+    return {
+        "topic": topic,
+        "source": "mock",
+        "questions": build_offline_quiz_questions(topic, count, difficulty),
+    }
+
+
 def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
     """Generate a deterministic, memory- and feedback-aware BehaviorJSON dict."""
     intent = str(context.get("intent", "")).strip()
@@ -659,6 +988,7 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
     tester_feedback = context.get("tester_feedback")
     store_event = context.get("store_event")
     streak_event = context.get("streak_event")
+    focus_checkin_event = context.get("focus_checkin_event")
     store_context = context.get("store_context")
     streak_context = context.get("streak_context")
 
@@ -738,6 +1068,14 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
             streak_event,
             greeting_prefix=greeting_prefix,
             trigger_type=trigger_type,
+        )
+
+    if isinstance(focus_checkin_event, dict) and focus_checkin_event:
+        return _mock_focus_checkin_reaction(
+            focus_checkin_event,
+            greeting_prefix=greeting_prefix,
+            trigger_type=trigger_type,
+            mood=mood,
         )
 
     ambient_hint = _format_ambient_reward_hint(store_context, streak_context)
@@ -1026,6 +1364,7 @@ class LLMClient:
         self.config = config or LLMConfig.from_env()
         self.mock_responder = mock_responder
         self.last_error: str | None = None
+        self._task_local = threading.local()
 
     @property
     def is_mock(self) -> bool:
@@ -1048,6 +1387,7 @@ class LLMClient:
             return self._run_mock(task, system_prompt, user_prompt, ctx)
 
         try:
+            self._task_local.task = task
             raw_text = self._call_provider(system_prompt, user_prompt)
             return extract_json_object(raw_text)
         except (
@@ -1071,7 +1411,11 @@ class LLMClient:
                 raise
             if task == "memory_extract":
                 return {"upserts": []}
+            if task == "quiz_generate":
+                return _default_mock_quiz_generate(ctx)
             return SAFE_FALLBACK_BEHAVIOR.model_dump(mode="json")
+        finally:
+            self._task_local.task = "author"
 
     def _run_mock(
         self,
@@ -1084,6 +1428,8 @@ class LLMClient:
             return self.mock_responder(task, system_prompt, user_prompt, context)
         if task == "memory_extract":
             return _default_mock_memory_extract(context)
+        if task == "quiz_generate":
+            return _default_mock_quiz_generate(context)
         return _default_mock_behavior(context)
 
     def _call_provider(self, system_prompt: str, user_prompt: str) -> str:
@@ -1145,9 +1491,11 @@ class LLMClient:
 
     def _call_anthropic(self, system_prompt: str, user_prompt: str) -> str:
         url = "https://api.anthropic.com/v1/messages"
+        active_task = getattr(self._task_local, "task", "author")
+        max_tokens = 2400 if active_task == "quiz_generate" else 1024
         payload = {
             "model": self.config.model,
-            "max_tokens": 1024,
+            "max_tokens": max_tokens,
             "system": system_prompt,
             "messages": [{"role": "user", "content": user_prompt}],
         }
