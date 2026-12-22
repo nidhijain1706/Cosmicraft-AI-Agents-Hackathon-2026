@@ -21,9 +21,10 @@ services:
     environment:
       # Always on the named volume, whatever .env says.
       SQLITE_DB_PATH: /app/backend/data/reva.db
-      # Economy & streak flags (REVA_DAILY_GOAL_MINUTES, REVA_COINS_PER_25M,
-      # REVA_ALLOW_DEMO_FAST_COINS, REVA_MAX_LOCAL_DATE_SKEW_DAYS) are loaded from
-      # ../.env via env_file above; code defaults match .env.example.
+      # Economy, games & Focus Awareness flags (REVA_DAILY_GOAL_MINUTES, REVA_COINS_PER_25M,
+      # REVA_ALLOW_DEMO_FAST_COINS, REVA_MAX_LOCAL_DATE_SKEW_DAYS, GAME_COMPLETION_COINS,
+      # FOCUS_CAM_BONUS_COINS) are loaded from ../.env via env_file above; code defaults
+      # match .env.example. Focus Cam and Screen Watch remain OFF by default per session.
       # Do NOT list them as empty keys here, as empty entries override env_file with null.
     volumes:
       - reva_data:/app/backend/data
@@ -46,10 +47,13 @@ services:
       args:
         # Where the browser reaches the backend; baked in at build time.
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+        # Optional Chrome MV3 extension ID for hostname-only Screen Watch (blank = fallback).
+        NEXT_PUBLIC_REVA_EXTENSION_ID: ${NEXT_PUBLIC_REVA_EXTENSION_ID:-}
     ports:
       - "127.0.0.1:3000:3000"
     environment:
       NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+      NEXT_PUBLIC_REVA_EXTENSION_ID: ${NEXT_PUBLIC_REVA_EXTENSION_ID:-}
     depends_on:
       backend:
         condition: service_healthy
