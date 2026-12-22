@@ -104,6 +104,7 @@ class MemoryRepository:
         "equipped_items",
         "streak_state",
         "coin_transactions",
+        "focus_awareness_settings",
     )
 
     def __init__(self, db_path: str | Path | None = None, *, initialize: bool = True) -> None:

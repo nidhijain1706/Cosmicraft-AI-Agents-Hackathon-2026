@@ -212,6 +212,7 @@ def record_study_progress_on_conn(
     minutes_added: int,
     coins_earned: int,
     target_date: date,
+    focus_cam_bonus_coins: int = 0,
 ) -> RewardSummary:
     """Apply active focus minutes, coins, daily goal completion, and milestones atomically."""
     now = utc_now_iso()
@@ -317,6 +318,7 @@ def record_study_progress_on_conn(
         ),
     )
 
+    safe_focus_cam_bonus = max(0, focus_cam_bonus_coins)
     total_coins = ensure_wallet_on_conn(conn, session_id)
     if coins_earned > 0:
         total_coins = credit_coins_on_conn(
@@ -324,6 +326,14 @@ def record_study_progress_on_conn(
             session_id=session_id,
             delta=coins_earned,
             reason="focus_sprint",
+            reference_id=focus_id,
+        )
+    if safe_focus_cam_bonus > 0:
+        total_coins = credit_coins_on_conn(
+            conn,
+            session_id=session_id,
+            delta=safe_focus_cam_bonus,
+            reason="focus_cam_bonus",
             reference_id=focus_id,
         )
     if milestone_bonus_coins > 0 and milestone_reached is not None:
@@ -346,7 +356,7 @@ def record_study_progress_on_conn(
     next_milestone = _compute_next_milestone(current_streak, claimed_milestones)
 
     return RewardSummary(
-        coins_earned=coins_earned,
+        coins_earned=coins_earned + safe_focus_cam_bonus,
         total_coins=total_coins,
         minutes_added=minutes_added,
         today_minutes=today_minutes,
