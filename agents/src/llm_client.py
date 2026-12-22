@@ -692,7 +692,8 @@ def _mock_focus_checkin_reaction(
     # Keep variations distinct across consecutive checkins_today values.
     variant = checkins % 3
     study_note = f" (you've already put in {minutes}m today)" if minutes >= 10 else ""
-    mood_note = " Take it super gently." if mood in {"tired", "stressed"} else ""
+    event_mood = str(event.get("mood") or mood).strip().lower()
+    mood_note = " Take it super gently." if event_mood in {"tired", "stressed"} else ""
 
     if action == "false_alarm" or signal == "false_alarm":
         hint_ack = " Got it, I'll tune my check-ins around that!" if tuning_hint else ""
@@ -1363,6 +1364,7 @@ class LLMClient:
         self.config = config or LLMConfig.from_env()
         self.mock_responder = mock_responder
         self.last_error: str | None = None
+        self._task_local = threading.local()
 
     @property
     def is_mock(self) -> bool:
@@ -1385,6 +1387,7 @@ class LLMClient:
             return self._run_mock(task, system_prompt, user_prompt, ctx)
 
         try:
+            self._task_local.task = task
             raw_text = self._call_provider(system_prompt, user_prompt)
             return extract_json_object(raw_text)
         except (
@@ -1411,6 +1414,8 @@ class LLMClient:
             if task == "quiz_generate":
                 return _default_mock_quiz_generate(ctx)
             return SAFE_FALLBACK_BEHAVIOR.model_dump(mode="json")
+        finally:
+            self._task_local.task = "author"
 
     def _run_mock(
         self,
@@ -1486,9 +1491,11 @@ class LLMClient:
 
     def _call_anthropic(self, system_prompt: str, user_prompt: str) -> str:
         url = "https://api.anthropic.com/v1/messages"
+        active_task = getattr(self._task_local, "task", "author")
+        max_tokens = 2400 if active_task == "quiz_generate" else 1024
         payload = {
             "model": self.config.model,
-            "max_tokens": 1024,
+            "max_tokens": max_tokens,
             "system": system_prompt,
             "messages": [{"role": "user", "content": user_prompt}],
         }

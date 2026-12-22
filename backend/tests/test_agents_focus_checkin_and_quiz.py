@@ -16,6 +16,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from agents.src.llm_client import LLMClient, LLMConfig  # noqa: E402
 from agents.src.orchestrator import (  # noqa: E402
+    _sanitize_hostname,
     run_focus_checkin_reaction,
     run_quiz_questions_generate,
 )
@@ -275,6 +276,7 @@ def test_quiz_generate_bounds_and_resilience() -> None:
 
     clamped_high = run_quiz_questions_generate("Science", count=99, llm_client=_mock_client())
     assert len(clamped_high["questions"]) == 12
+    assert {q["correct_index"] for q in clamped_high["questions"]} == {0, 1, 2, 3}
 
     def partial_bad_responder(
         _task: str, _sys: str, _user: str, _ctx: dict[str, Any]
@@ -283,11 +285,28 @@ def test_quiz_generate_bounds_and_resilience() -> None:
             "topic": "Custom Physics",
             "questions": [
                 {
-                    "id": "custom_1",
+                    "id": "q_02",
                     "prompt": "What unit measures electrical resistance?",
                     "options": ["Volt", "Ampere", "Ohm", "Watt"],
                     "correct_index": 2,
                     "explanation": "",
+                },
+                {
+                    "id": "q_02",
+                    "prompt": "Duplicate id stays unique after repair",
+                    "options": ["Joule", "Newton", "Pascal", "Watt"],
+                    "correct_index": 1,
+                    "explanation": "Force is measured in newtons.",
+                },
+                {
+                    "prompt": "Broken blank option shifts index",
+                    "options": ["", "Venus", "Mars", "Jupiter"],
+                    "correct_index": 2,
+                },
+                {
+                    "prompt": "Broken duplicate options",
+                    "options": ["Mars", "mars", "Venus", "Jupiter"],
+                    "correct_index": 0,
                 },
                 {
                     "prompt": "Broken too few options",
@@ -306,9 +325,14 @@ def test_quiz_generate_bounds_and_resilience() -> None:
         config=LLMConfig(provider="mock", model="mock-reva-v1", api_key="mock-key"),
         mock_responder=partial_bad_responder,
     )
-    repaired = run_quiz_questions_generate("Custom Physics", count=3, llm_client=live_style_client)
-    assert len(repaired["questions"]) == 3
-    assert repaired["questions"][0]["id"] == "custom_1"
+    repaired = run_quiz_questions_generate("Custom Physics", count=4, llm_client=live_style_client)
+    assert len(repaired["questions"]) == 4
+    prompts = [q["prompt"] for q in repaired["questions"]]
+    assert "Broken blank option shifts index" not in prompts
+    assert "Broken duplicate options" not in prompts
+    ids = [q["id"] for q in repaired["questions"]]
+    assert len(ids) == len(set(ids))
+    assert repaired["questions"][0]["id"] == "q_02"
     assert repaired["questions"][0]["explanation"]  # Missing explanation repaired cleanly.
     for q in repaired["questions"]:
         assert 3 <= len(q["options"]) <= 4
@@ -326,6 +350,37 @@ def test_quiz_generate_bounds_and_resilience() -> None:
     fallback = run_quiz_questions_generate("Computer Science", count=4, llm_client=failing_client)
     assert fallback["source"] == "fallback"
     assert len(fallback["questions"]) == 4
+
+
+def test_focus_checkin_sanitizes_credentials_schemes_and_honors_event_mood() -> None:
+    """Reject credential leaks/non-HTTP schemes, case-insensitive blobs, and honor tired mood."""
+    assert _sanitize_hostname("https://secret_user:secret_pass@youtube.com/watch?v=123") == (
+        "youtube.com"
+    )
+    assert _sanitize_hostname("mailto:alice@example.com") is None
+    assert _sanitize_hostname("javascript:alert(1)") is None
+    assert _sanitize_hostname("*.youtube.com") is None
+    assert _sanitize_hostname("localhost:3000") == "localhost"
+
+    res_tired = run_focus_checkin_reaction(
+        {
+            "signal": "drowsy",
+            "mood": "tired",
+            "tuning_hint": "DATA:text/plain;BASE64,AAAA",
+            "checkins_today": 0,
+        },
+        llm_client=_mock_client(),
+    )
+    assert "take it super gently" in res_tired.behavior.dialogue.lower()
+
+    cam_res = run_focus_checkin_reaction({"signal": "cam_enabled"}, llm_client=_mock_client())
+    assert cam_res.personality_state.mood != "excited"
+    false_alarm_res = run_focus_checkin_reaction(
+        {"signal": "false_alarm", "action": "false_alarm", "tuning_hint": "has BASE64 token"},
+        llm_client=_mock_client(),
+    )
+    assert false_alarm_res.personality_state.mood != "excited"
+    assert "tune my check-ins" not in false_alarm_res.behavior.dialogue.lower()
 
 
 def test_agents_src_remains_pure_python() -> None:

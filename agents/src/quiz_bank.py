@@ -665,16 +665,33 @@ def build_offline_quiz_questions(
 
     questions: list[dict[str, Any]] = []
     for idx, spec in enumerate(pool[:clamped], start=1):
+        opts = [str(opt) for opt in spec["options"]]
+        orig_idx = int(spec["correct_index"])
+        # Rotate options deterministically so A/B/C/D correct answers stay balanced offline.
+        target_idx = (idx - 1) % len(opts)
+        shift = (orig_idx - target_idx) % len(opts)
+        rotated_opts = opts[shift:] + opts[:shift]
         questions.append(
             {
                 "id": f"q_{idx:02d}",
                 "prompt": str(spec["prompt"]),
-                "options": [str(opt) for opt in spec["options"]],
-                "correct_index": int(spec["correct_index"]),
+                "options": rotated_opts,
+                "correct_index": target_idx,
                 "explanation": str(spec["explanation"]),
             }
         )
     return questions
+
+
+def _next_unique_id(seen_ids: set[str]) -> str:
+    """Return the next unused sequential question ID (`q_01`, `q_02`, ...)."""
+    idx = 1
+    while True:
+        candidate = f"q_{idx:02d}"
+        if candidate not in seen_ids:
+            seen_ids.add(candidate)
+            return candidate
+        idx += 1
 
 
 def sanitize_quiz_payload(
@@ -698,6 +715,7 @@ def sanitize_quiz_payload(
 
     valid_questions: list[dict[str, Any]] = []
     seen_prompts: set[str] = set()
+    seen_ids: set[str] = set()
     for item in candidates:
         if not isinstance(item, dict):
             continue
@@ -711,12 +729,13 @@ def sanitize_quiz_payload(
             or not isinstance(raw_index, int)
         ):
             continue
-        options = [str(opt).strip() for opt in raw_options if isinstance(opt, str) and opt.strip()]
-        if len(options) > 4:
-            if raw_index >= 4:
-                continue
-            options = options[:4]
-        if not (3 <= len(options) <= 4):
+        if not (3 <= len(raw_options) <= 4):
+            continue
+        options = [opt.strip() for opt in raw_options if isinstance(opt, str) and opt.strip()]
+        # Reject blank/non-string entries rather than shifting subsequent answer indices.
+        if len(options) != len(raw_options):
+            continue
+        if len({opt.casefold() for opt in options}) != len(options):
             continue
         if not (0 <= raw_index < len(options)):
             continue
@@ -729,7 +748,11 @@ def sanitize_quiz_payload(
         if not explanation:
             explanation = f"The correct answer is {options[raw_index]}."
         raw_id = str(item.get("id") or "").strip()
-        q_id = raw_id or f"q_{len(valid_questions) + 1:02d}"
+        if raw_id and raw_id not in seen_ids:
+            seen_ids.add(raw_id)
+            q_id = raw_id
+        else:
+            q_id = _next_unique_id(seen_ids)
         valid_questions.append(
             {
                 "id": q_id,
@@ -761,7 +784,7 @@ def sanitize_quiz_payload(
             seen_prompts.add(key)
             valid_questions.append(
                 {
-                    "id": f"q_{len(valid_questions) + 1:02d}",
+                    "id": _next_unique_id(seen_ids),
                     "prompt": fill["prompt"],
                     "options": fill["options"],
                     "correct_index": fill["correct_index"],

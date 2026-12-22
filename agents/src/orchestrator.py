@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
@@ -225,18 +226,34 @@ _SAFE_CHECKIN_INT_KEYS = (
 )
 
 
+_HOSTNAME_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+)
+
+
 def _sanitize_hostname(raw_host: Any) -> str | None:
-    """Extract a clean hostname token only; never forward URL paths, queries, or blobs."""
+    """Extract a strict §11.1 hostname token only; never leak credentials, URLs, or schemes."""
     if not isinstance(raw_host, str):
         return None
     text = raw_host.strip().lower()
-    if not text or text.startswith("data:") or "base64" in text:
+    if not text or any(ch.isspace() for ch in text) or text.startswith("data:") or "base64" in text:
         return None
     if "://" in text:
-        text = text.split("://", 1)[1]
-    text = text.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
-    text = text.split(":", 1)[0].strip()
-    if not text or len(text) > 100 or any(ch.isspace() for ch in text):
+        scheme, rest = text.split("://", 1)
+        if scheme not in {"http", "https"}:
+            return None
+        text = rest.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+        if "@" in text:
+            text = text.rsplit("@", 1)[-1]
+    elif "@" in text or "/" in text or "?" in text or "#" in text:
+        return None
+    if ":" in text:
+        host_part, port = text.split(":", 1)
+        if not port.isdigit():
+            return None
+        text = host_part
+    text = text.strip()
+    if not text or len(text) > 100 or not _HOSTNAME_RE.match(text):
         return None
     return text
 
@@ -263,7 +280,13 @@ def _normalize_focus_checkin_event(
         normalized["action"] = action[:40]
 
     tuning_hint = str(event.get("tuning_hint") or "").strip()
-    if tuning_hint and "://" not in tuning_hint and not tuning_hint.startswith("data:"):
+    lowered_hint = tuning_hint.lower()
+    if (
+        tuning_hint
+        and "://" not in lowered_hint
+        and not lowered_hint.startswith("data:")
+        and "base64" not in lowered_hint
+    ):
         normalized["tuning_hint"] = tuning_hint[:120]
 
     mood = str(event.get("mood") or "").strip().lower()
@@ -275,10 +298,10 @@ def _normalize_focus_checkin_event(
             "Student marked the focus check-in as a false alarm. Give a light, warm apology "
             "without blaming them and acknowledge any tuning preference."
         )
-        mood_hint = "happy"
+        mood_hint = "neutral"
     elif signal == "cam_enabled":
         intent = "Focus camera just turned on cleanly. Reassure the student warmly."
-        mood_hint = "happy"
+        mood_hint = "neutral"
     elif signal in {"drowsy", "eyes_closed", "yawning"}:
         intent = (
             "Student looks drowsy or sleepy. Gently offer a stretch, a 2-minute break in Games, "
@@ -302,7 +325,7 @@ def _normalize_focus_checkin_event(
         mood_hint = "curious"
     elif signal == "welcome_back":
         intent = "Student just returned to their desk. Welcome them back warmly."
-        mood_hint = "happy"
+        mood_hint = "neutral"
     elif signal == "drift_escalate":
         intent = (
             "Student has drifted repeatedly after breaks. Gently affirm today's effort, or offer "
