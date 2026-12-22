@@ -133,6 +133,8 @@ To keep `agents/`, `backend/`, and `frontend/` aligned without extra schema migr
 | `"focus_stat"` | `"last_completed_goal"` | `POST /v1/focus/checkin` | Latest achieved sprint goal (`achieved: true`) for encouraging follow-ups. |
 | `"game_result"` | `"last_simon_says"` | `POST /v1/games/simon/result` | Latest *Simon Says* outcome summary. |
 | `"game_result"` | `"simon_high_score"` | `POST /v1/games/simon/result` | Highest *Simon Says* score (`string` integer). |
+| `"game_result"` | `"last_<game_type>"` / `"<game_type>_high_score"` | `POST /v1/games/result` | Latest outcome summary and best score (`string` integer) for generic mini-games (e.g., `star_match`, `quiz_dash`; `simon_says` preserves the legacy keys above). |
+| `"preference"` | `"focus_tuning_hint"` | `POST /v1/focus/awareness/checkin` / `/log` | Optional non-sensitive false-alarm hint (e.g., `"often reads with head down"`). Never stores media, URLs, or history. |
 
 ---
 
@@ -1378,3 +1380,417 @@ Both entrypoints remain pure Python (zero FastAPI/HTTP/SQLite imports in `agents
 2. **`run_streak_reaction(event, memories, personality_state)`**
    - `event.kind`: `"daily_progress" | "goal_completed" | "milestone_reached" | "streak_comeback" | "rest_day"`
    - Optional `event` fields: `current_streak`, `today_minutes`, `daily_goal_minutes`, `coins_earned`, `milestone_days`, `milestone_bonus`, `freeze_earned`, `comeback_bonus`, `next_milestone_days`
+
+---
+
+## 10. Generic Games, High Scores, Quiz Generation & Coin Hook
+
+This section extends Section 5 to support a modular games registry (`simon_says`, `star_match`, `quiz_dash`, and future games) while keeping `POST /v1/games/simon/result` **100% backward-compatible**.
+
+### 10.1 Games Economy & Config Defaults (`backend/app/economy_config.py`)
+
+| Setting | Default | Rule / Guarantee |
+| :--- | :--- | :--- |
+| **`GAME_COMPLETION_COINS`** | `5` | Small positive-only reward for completing a mini-game, credited via `credit_coins_on_conn()` into `student_wallet` (same currency system as Focus/Wardrobe; **no parallel currency**). Subject to a non-farmable daily cap/rate guard defined in `economy_config.py` (e.g., capped daily game awards per session/local day) so games cannot be spammed to farm Wardrobe items. |
+| **`FOCUS_CAM_BONUS_COINS`** | `5` | Optional positive-only bonus for a completed Focus sprint when the student opted into Focus Camera (`focus_cam_active: true`). **Zero-penalty rule:** disabling Focus Cam or triggering check-ins never deducts coins or breaks streaks. |
+
+#### Optional Backward-Compatible Extension on `POST /v1/focus/complete`
+- Request may include optional `"focus_cam_active": false` (`bool`, default `false`).
+- When `completed: true` and `focus_cam_active: true`, the backend may add `FOCUS_CAM_BONUS_COINS` via `credit_coins_on_conn()` (included in `reward_summary.coins_earned` / `total_coins`). Cancelled sprints still earn `0`.
+
+### 10.2 `POST /v1/games/result`
+Records the result of any registered mini-game in `game_scores`, computes `high_score` and `best_metric`, optionally credits `GAME_COMPLETION_COINS` (respecting the non-farmable cap), and upserts `game_result` memories (`last_simon_says` / `simon_high_score` for `simon_says`, or `last_<game_type>` / `<game_type>_high_score` for other games).
+
+- **`POST /v1/games/simon/result` remains unchanged** and continues returning its exact Section 5 response for all existing callers and tests.
+- `game_type` validation: lowercase slug matching `^[a-z0-9_]{1,40}$` (e.g., `"simon_says"`, `"star_match"`, `"quiz_dash"`).
+- `metadata` validation: optional small flat JSON object (`max 8 keys`, scalar values only: `str <= 64`, `int`, `float`, `bool`, `null`). Reject URLs, base64 strings, blobs, or oversized payloads with `422`.
+- **SQLite migration note (PR-29):** `game_scores` currently has `(id, session_id, game_type, won, score, rounds, played_at)`. Add an idempotent `metadata_json TEXT` column migration in `init_db()` (matching the existing `_FOCUS_SESSION_MIGRATIONS` pattern in `backend/app/db.py`) to persist `metadata` / compute `best_metric`.
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "game_type": "star_match",
+  "won": true,
+  "score": 120,
+  "rounds": 14,
+  "metadata": {
+    "grid": "4x3",
+    "moves": 14,
+    "elapsed_sec": 38
+  },
+  "local_date": "2026-12-22",
+  "timezone_offset_min": 330
+}
+```
+- `session_id` (`string`, required): Non-blank session identifier.
+- `game_type` (`string`, required): Slug matching `^[a-z0-9_]{1,40}$`.
+- `won` (`bool`, required): Whether the student finished/won the game.
+- `score` (`int`, required): Must be `>= 0`.
+- `rounds` (`int`, required): Must be `>= 0` (moves/rounds/questions answered).
+- `metadata` (`object | null`, optional): Small flat game-specific metrics (e.g., `grid`, `moves`, `elapsed_sec`, `best_streak`, `topic`).
+- `local_date` (`string | null`, optional): `YYYY-MM-DD` for daily coin cap scoping (same rules as Section 8.2).
+- `timezone_offset_min` (`int | null`, optional): UTC offset in minutes when `local_date` is omitted.
+
+**Response (`201 Created`):**
+```json
+{
+  "game_id": "gam_01JStar",
+  "session_id": "student_default",
+  "game_type": "star_match",
+  "recorded": true,
+  "high_score": 120,
+  "best_metric": {
+    "moves": 14,
+    "elapsed_sec": 38
+  },
+  "coins_earned": 5,
+  "total_coins": 145,
+  "memory_updates": [
+    {
+      "id": "mem_01JStarLast",
+      "session_id": "student_default",
+      "category": "game_result",
+      "key": "last_star_match",
+      "value": "Student won (score 120, 14 rounds)",
+      "confidence": 1.0,
+      "updated_at": "2026-12-22T12:10:00Z"
+    }
+  ]
+}
+```
+- `coins_earned` is `0` if the daily game-coin cap has been reached (never negative).
+- `best_metric` is an optional summary object (`null` if no extra metrics are recorded).
+
+### 10.3 `GET /v1/games/high-scores`
+Returns per-game best scores and play counts for the Games page card grid.
+
+**Query Parameters:**
+- `session_id` (`string`, optional, default `"student_default"`).
+
+**Response (`200 OK`):**
+```json
+{
+  "session_id": "student_default",
+  "scores": {
+    "simon_says": {
+      "game_type": "simon_says",
+      "high_score": 6,
+      "plays": 4,
+      "wins": 2,
+      "best_metric": { "rounds": 6 },
+      "last_played_at": "2026-12-22T11:40:00Z"
+    },
+    "star_match": {
+      "game_type": "star_match",
+      "high_score": 120,
+      "plays": 2,
+      "wins": 2,
+      "best_metric": { "moves": 14, "elapsed_sec": 38 },
+      "last_played_at": "2026-12-22T12:10:00Z"
+    }
+  }
+}
+```
+- Returns `"scores": {}` when no games have been played yet.
+
+### 10.4 `POST /v1/games/quiz/generate` *(Optional Dynamic Quiz Bank with Offline Fallback)*
+Generates trivia questions for *Reva's Quick Quiz Dash* via `orchestrator.run_quiz_questions_generate()`. Always returns `200 OK` with schema-valid questions — if no LLM key is configured, the provider times out, or invalid JSON is returned, the backend falls back deterministically to the built-in offline bank.
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "topic": "Space & Planets",
+  "count": 8,
+  "difficulty": "mixed"
+}
+```
+- `session_id` (`string`, optional, default `"student_default"`).
+- `topic` (`string`, required): Non-blank topic, max `80` chars.
+- `count` (`int`, optional, default `8`): Clamped/validated in `[1, 12]`.
+- `difficulty` (`string`, optional, default `"mixed"`): One of `"easy"`, `"medium"`, `"mixed"`.
+
+**Response (`200 OK`):**
+```json
+{
+  "topic": "Space & Planets",
+  "source": "mock",
+  "questions": [
+    {
+      "id": "q_01",
+      "prompt": "Which planet is known as the Red Planet?",
+      "options": ["Venus", "Mars", "Jupiter", "Mercury"],
+      "correct_index": 1,
+      "explanation": "Iron oxide (rust) on Mars's surface gives it its reddish color."
+    }
+  ]
+}
+```
+- `source`: `"llm"` | `"mock"` | `"fallback"` (informational; frontend treats all identically).
+- `questions[i].options`: `3` to `4` non-blank strings.
+- `questions[i].correct_index`: integer in `[0, len(options) - 1]`.
+- `questions[i].explanation`: concise 1-line friendly explanation.
+
+#### Pure-Python Agent Contract (`agents/src/orchestrator.py` — PR-30)
+- `run_quiz_questions_generate(topic, count=8, difficulty="mixed", memories=None, *, llm_client=None)`
+- Must stay pure Python (zero FastAPI/HTTP/SQLite imports), validate all bounds (`count` 1–12, 3–4 options, valid `correct_index`), and fall back deterministically across Science, Math, History, CS, and General Knowledge when in `mock` mode or when LLM JSON fails validation.
+
+---
+
+## 11. Opt-In Focus Awareness Settings, Check-In Reaction & Privacy Guarantees
+
+Full privacy architecture, MediaPipe spike, Chrome MV3 vs. Page Visibility tradeoffs, and break-flow rules live in [`docs/FOCUS_AWARENESS_PRIVACY.md`](./FOCUS_AWARENESS_PRIVACY.md).
+
+### 11.1 Strict Privacy & Payload Rules (`extra="forbid"`)
+All `/v1/focus/awareness/*` request schemas **must** use `model_config = ConfigDict(extra="forbid")` so any unexpected field — including `image`, `frame`, `screenshot`, `blob`, `url`, `full_url`, `path`, `title`, `page_title`, or `history` — is immediately rejected with **`422 Unprocessable Entity`** without persisting anything.
+
+#### Hostname-Only Validation Rule
+Every entry in `allowlist`, `blocklist`, and `host` must pass strict hostname validation:
+- Lowercased, trimmed, non-empty, length `1..253`.
+- Matches a valid hostname (e.g., `youtube.com`, `docs.google.com`, `en.wikipedia.org`, `localhost`).
+- **Rejected with `422`:** schemes (`http://`, `https://`, `chrome://`), paths (`/`), queries (`?`), fragments (`#`), credentials (`@`), ports (`:`), whitespace, or wildcards (`*`).
+
+### 11.2 Check-In Signal Enum, Priority Order & Timing Bounds
+
+#### Canonical `AwarenessSignal` Values
+| Signal | Source / Category | Priority Group | Meaning / Flow |
+| :--- | :--- | :---: | :--- |
+| `"drowsy"` | `camera` | **1 (highest)** | Sustained sleepy eyes / head droop (`90s` default, configurable `60–120s`) |
+| `"eyes_closed"` | `camera` | **1 (`drowsy`)** | Sustained eye closure (EAR threshold); shares `drowsy` priority |
+| `"yawning"` | `camera` | **1 (`drowsy`)** | Repeated yawning (`3` yawns in `600s` default) |
+| `"phone"` | `camera` | **2** | Cell phone detected in sustained use (`180s` default) |
+| `"site_check"` | `screen` (MV3) | **3 (`site`)** | Blocklisted or ambiguous hostname (e.g., `youtube.com`) past `180s` default |
+| `"tab_left"` | `screen` (visibility) | **3 (`site`)** | Page Visibility fallback — student left REVA tab past `180s` default (no `host`) |
+| `"head_turned"` | `camera` | **4** | Head turned away from screen (`180s` default) |
+| `"away"` | `camera` | **5** | Student absent from frame (`180s` default) |
+| `"cam_enabled"` | lifecycle | — | First confirmation after Focus Cam consent (`"I'm here with you..."`) |
+| `"welcome_back"` | lifecycle | — | Student returned after `away`, `head_turned`, or `tab_left` |
+| `"drift_escalate"` | engine | — | Gentle post-break drift escalation (encouragement → game → lighter topic/rest) |
+| `"false_alarm"` | action | — | Student tapped `"That's not right"` (light apology + optional `tuning_hint`) |
+| `"distress_care"` | care | — | Empathetic support + gentle trusted-adult / real-care suggestion |
+
+**Priority invariant:** When multiple active signals cross threshold simultaneously, the shared check-in engine selects **only 1 check-in** following:
+
+```text
+drowsy (drowsy | eyes_closed | yawning)  >  phone  >  site (site_check | tab_left)  >  head_turned  >  away
+```
+
+#### Tunable Timing & Window Defaults (`economy_config.py` / `awarenessConfig.ts`)
+
+| Constant | Default | Allowed Bounds | Rule |
+| :--- | :---: | :---: | :--- |
+| `DROWSY_THRESHOLD_SEC` | `90` | `60–120` s | Sustained drowsy / eyes-closed trigger window |
+| `PHONE_THRESHOLD_SEC` | `180` | `60–180` s | Sustained phone-use trigger (max `3` min) |
+| `HEAD_TURNED_THRESHOLD_SEC` | `180` | `60–180` s | Sustained head-turned trigger (max `3` min) |
+| `AWAY_THRESHOLD_SEC` | `180` | `60–180` s | Sustained away-from-desk trigger (max `3` min) |
+| `SITE_THRESHOLD_SEC` | `180` | `60–180` s | Sustained blocklisted/ambiguous site or tab-left trigger (max `3` min) |
+| `YAWN_COUNT_THRESHOLD` | `3` | `2–6` | Number of yawns inside `YAWN_WINDOW_SEC` |
+| `YAWN_WINDOW_SEC` | `600` | `300–900` s | Sliding window for yawn counting (`10` min default) |
+| `WINDOW_PRESENCE_RATIO` | `0.8` | `0.6–1.0` | Signal must be active for `>= 80%` of the sliding window; resets cleanly if signal clearly stops |
+| `SIGNAL_COOLDOWN_SEC` | `720` | `600–900` s | Post-check-in cooldown (`10–15` min; default `12` min) |
+| `STUDYING_SILENCE_SEC` | `1500` | `1200–1800` s | Silence duration after `"Studying"` or `"I'm fine"` (`20–30` min; default `25` min) |
+
+- **Default `allowlist`:** `["docs.google.com", "en.wikipedia.org", "khanacademy.org", "scholar.google.com", "localhost"]`
+- **Default `blocklist`:** `["instagram.com", "tiktok.com", "twitch.tv", "reddit.com", "netflix.com"]`
+- **Ambiguous / dual-use hosts (e.g., `youtube.com`):** Intentionally left in **neither** default list so REVA asks kindly instead of assuming.
+- **Paper-study suppression:** `head_down` + still screen + no `phone` detected suppresses the check-in completely (`head_down` is an internal detector posture cue used only for suppression and drowsiness fusion, never sent as a standalone check-in signal).
+- **Break & game auto-pause:** Check-in engine pauses during **Focus Timer breaks**, the **Study card's Break window**, and **any active game**.
+
+### 11.3 `focus_awareness_settings` SQLite Persistence (`backend/app/db.py` — PR-29)
+Stores **only** per-session opt-in flags, JSON thresholds, JSON hostname lists, and aggregate daily counts:
+- `session_id` (`TEXT PRIMARY KEY`)
+- `focus_cam_enabled` (`INTEGER NOT NULL DEFAULT 0`)
+- `screen_watch_enabled` (`INTEGER NOT NULL DEFAULT 0`)
+- `thresholds_json` (`TEXT NOT NULL`)
+- `allowlist_json` (`TEXT NOT NULL`)
+- `blocklist_json` (`TEXT NOT NULL`)
+- `checkins_today` (`INTEGER NOT NULL DEFAULT 0`)
+- `checkins_date` (`TEXT`)
+- `updated_at` (`TEXT NOT NULL`)
+
+Zero video, image, URL, title, or browsing-history columns exist. `focus_awareness_settings` **must** be added to `MemoryRepository._SESSION_TABLES` so `DELETE /v1/memory?session_id=...` wipes it atomically.
+
+### 11.4 `GET /v1/focus/awareness/settings`
+Returns the session's opt-in toggles (both `false` by default), editable site lists, timing thresholds, and date-scoped `checkins_today`.
+
+**Query Parameters:**
+- `session_id` (`string`, optional, default `"student_default"`)
+- `local_date` (`string | null`, optional, `YYYY-MM-DD`; resets returned `checkins_today` to `0` when stored `checkins_date` differs)
+- `timezone_offset_min` (`int | null`, optional)
+
+**Response (`200 OK`):**
+```json
+{
+  "session_id": "student_default",
+  "focus_cam_enabled": false,
+  "screen_watch_enabled": false,
+  "thresholds": {
+    "drowsy_threshold_sec": 90,
+    "phone_threshold_sec": 180,
+    "head_turned_threshold_sec": 180,
+    "away_threshold_sec": 180,
+    "site_threshold_sec": 180,
+    "yawn_count_threshold": 3,
+    "yawn_window_sec": 600,
+    "window_presence_ratio": 0.8,
+    "signal_cooldown_sec": 720,
+    "studying_silence_sec": 1500
+  },
+  "allowlist": [
+    "docs.google.com",
+    "en.wikipedia.org",
+    "khanacademy.org",
+    "scholar.google.com",
+    "localhost"
+  ],
+  "blocklist": [
+    "instagram.com",
+    "tiktok.com",
+    "twitch.tv",
+    "reddit.com",
+    "netflix.com"
+  ],
+  "checkins_today": 0,
+  "checkins_date": "2026-12-22",
+  "updated_at": "2026-12-22T12:00:00Z"
+}
+```
+
+### 11.5 `PUT /v1/focus/awareness/settings`
+Updates opt-in toggles, student-edited hostname lists, and/or thresholds (partial updates allowed; omitted fields keep their persisted/default values). Uses `extra="forbid"`.
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "focus_cam_enabled": true,
+  "screen_watch_enabled": false,
+  "allowlist": ["docs.google.com", "khanacademy.org", "youtube.com"],
+  "blocklist": ["instagram.com", "tiktok.com"],
+  "thresholds": {
+    "drowsy_threshold_sec": 90,
+    "signal_cooldown_sec": 720
+  }
+}
+```
+- Returns `200 OK` with the full updated `GET /v1/focus/awareness/settings` payload.
+- Returns `422 Unprocessable Entity` for invalid hostnames (URLs, paths, queries, empty strings), out-of-range thresholds, or unexpected fields (e.g., images, URLs, titles).
+
+### 11.6 `POST /v1/focus/awareness/log` *(Persistence-Only Helper — PR-29)*
+Lightweight persistence endpoint used by Wave 1 (and as an offline fallback logger when a client displays a local fallback check-in). Increments `checkins_today` scoped to `local_date` and optionally stores a benign `focus_tuning_hint` `MemoryFact`. Uses `extra="forbid"`.
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "increment_checkin": true,
+  "tuning_hint": "often reads with head down",
+  "local_date": "2026-12-22",
+  "timezone_offset_min": 330
+}
+```
+- `increment_checkin` (`bool`, optional, default `true`).
+- `tuning_hint` (`string | null`, optional, max `120` chars): short non-sensitive preference note stored under `(category="preference", key="focus_tuning_hint")`. Reject unexpected URL/media keys via `extra="forbid"` and reject URL-like strings inside `tuning_hint` with `422`.
+
+**Response (`200 OK`):**
+```json
+{
+  "session_id": "student_default",
+  "checkins_today": 2,
+  "checkins_date": "2026-12-22",
+  "tuning_hint_saved": true
+}
+```
+
+### 11.7 `POST /v1/focus/awareness/checkin` *(Canonical Check-In Orchestration — PR-32)*
+Receives tiny text/event context, invokes `RevaService.generate_focus_checkin()` -> `orchestrator.run_focus_checkin_reaction()` (with `TesterAgent` safety validation and non-judgmental offline fallback), optionally increments date-scoped `checkins_today`, and optionally persists a benign `focus_tuning_hint` when `action` is `"false_alarm"`. Uses `extra="forbid"`.
+
+- **Extension-to-API mapping:** The Chrome MV3 extension emits `{ type: "REVA_ACTIVE_HOST", hostname, timestamp }`. The frontend maps `hostname` -> `host` when calling this endpoint (and omits `host` in Page Visibility fallback mode).
+
+**Request:**
+```json
+{
+  "session_id": "student_default",
+  "signal": "site_check",
+  "duration_sec": 185,
+  "host": "youtube.com",
+  "action": null,
+  "checkins_today": 1,
+  "minutes_studied_today": 35,
+  "tuning_hint": null,
+  "drift_count": 0,
+  "study_confirmations_for_host": 0,
+  "local_date": "2026-12-22",
+  "timezone_offset_min": 330
+}
+```
+- `session_id` (`string`, required): Non-blank session identifier.
+- `signal` (`AwarenessSignal`, required): One of the values in §11.2.
+- `duration_sec` (`int`, optional, default `0`): Non-negative seconds (`>= 0`, `<= 14400`).
+- `host` (`string | null`, optional): Validated hostname only (see §11.1); rejected with `422` if a URL/path/query/title is passed.
+- `action` (`string | null`, optional): Student quick-reply trigger (`"stretch"`, `"play_game"`, `"short_rest"`, `"im_fine"`, `"studying"`, `"just_a_break"`, `"not_now"`, `"false_alarm"`, `"allowlist_yes"`, `"allowlist_no"`, or `null`).
+- `checkins_today` (`int`, optional, default `0`): Non-negative count for phrasing variety (server uses `max(payload, stored)` when incrementing).
+- `minutes_studied_today` (`int`, optional, default `0`): Non-negative minutes (`RevaService` reads authoritative `today_minutes` from `StreaksRepository` when available).
+- `tuning_hint` (`string | null`, optional, max `120` chars): Optional benign preference hint persisted only when the student confirms `"false_alarm"`.
+- `drift_count` (`int`, optional, default `0`): Non-negative count used to pace gentle `drift_escalate` suggestions.
+- `study_confirmations_for_host` (`int`, optional, default `0`): Non-negative count used to offer allowlisting a dual-use site (e.g., `youtube.com`) after repeated `"Studying"` replies (`>= 2–3`).
+- `local_date` / `timezone_offset_min` (optional): Same rules as Section 8.2.
+
+**Response (`200 OK`):**
+```json
+{
+  "dialogue": "I see you're on YouTube. Is this for studying, or a little break?",
+  "validation_status": "passed",
+  "behavior": {
+    "behavior_id": "beh_checkin_site_01",
+    "name": "gentle_site_check",
+    "version": "1.0",
+    "trigger": {
+      "type": "focus_timer",
+      "condition": "awareness_site_check"
+    },
+    "mood_tag": "curious",
+    "dialogue": "I see you're on YouTube. Is this for studying, or a little break?",
+    "keyframes": [
+      {
+        "eyes": "curious",
+        "tilt_deg": -8,
+        "color": "#38BDF8",
+        "sound": "chirp",
+        "duration_ms": 500
+      },
+      {
+        "eyes": "happy",
+        "tilt_deg": 0,
+        "color": "#60A5FA",
+        "sound": "none",
+        "duration_ms": 500
+      }
+    ]
+  },
+  "quick_replies": [
+    { "id": "studying", "label": "Studying", "action": "studying" },
+    { "id": "just_a_break", "label": "Just a break", "action": "just_a_break", "duration_minutes": 5 },
+    { "id": "not_now", "label": "Not now", "action": "not_now" }
+  ],
+  "checkins_today": 2,
+  "tuning_hint_saved": false,
+  "offer_allowlist": false
+}
+```
+- `quick_replies`: list of `{ id, label, action, duration_minutes?, host? }` buttons rendered both in the Study chat (`ChatPanel`) and beside REVA on the Focus page.
+  - Drowsy / eyes closed / yawning: `[Stretch break] [Play a game] [Short rest] [I'm fine]` (`short_rest` carries `duration_minutes: 10`).
+  - Phone / `site_check`: `[Studying] [Just a break] [Not now]` (`just_a_break` carries `duration_minutes: 5`).
+  - Allowlist promotion (when `offer_allowlist: true`): `[Yes, allowlist it] [Just this once]`.
+  - Any guess check-in may also include `[That's not right]` (`action: "false_alarm"`).
+- `validation_status`: `"passed"` | `"fallback"` (never returns a shaming or `TesterAgent`-unsafe behavior).
+- **Zero-penalty guarantee:** Calling this endpoint never alters `student_wallet` coins or `streak_state`.
+
+#### Pure-Python Agent Contract (`agents/src/orchestrator.py` — PR-30)
+- `run_focus_checkin_reaction(event, memories=None, personality_state=None, *, llm_client=None, deadline_sec=PIPELINE_DEADLINE_SEC)`
+- `event` contains only sanitized text metadata (`signal`, `duration_sec`, `host`, `action`, `checkins_today`, `minutes_studied_today`, `drift_count`, `study_confirmations_for_host`).
+- Runs `AuthorAgent` (injecting `agents/prompts/focus_checkin.md`) -> `TesterAgent` (max 3 retries + `SAFE_FALLBACK_BEHAVIOR`).
+- Uses current page names only (`"Today"`, `"Study"`, `"Focus"`, `"Games"`, `"Wardrobe"`, `"Memory"` — never `"Studio"` or `"Focus & Games"`).
+- Never produces shaming/accusatory phrases (`"wasting time"`, `"stop using"`, `"you were sleeping"`, `"lazy"`).
+- Returns standard `OrchestratorResponse` (`BehaviorJSON`, `validation_status`, `retry_count`, `personality_state`, `trace`, `memory_updates`).
