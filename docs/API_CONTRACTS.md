@@ -1783,6 +1783,7 @@ Receives tiny text/event context, invokes `RevaService.generate_focus_checkin()`
   - Drowsy / eyes closed / yawning: `[Stretch break] [Play a game] [Short rest] [I'm fine]` (`short_rest` carries `duration_minutes: 10`).
   - Phone / `site_check`: `[Studying] [Just a break] [Not now]` (`just_a_break` carries `duration_minutes: 5`).
   - Allowlist promotion (when `offer_allowlist: true`): `[Yes, allowlist it] [Just this once]`.
+  - Sending `action: "allowlist_yes"` with `host` adds that host to the session's `allowlist` (idempotent, at most `100` hosts) and removes it from the `blocklist`, so a site the student confirmed as study is never both. `"allowlist_no"` changes nothing.
   - Any guess check-in may also include `[That's not right]` (`action: "false_alarm"`).
 - `validation_status`: `"passed"` | `"fallback"` (never returns a shaming or `TesterAgent`-unsafe behavior).
 - **Zero-penalty guarantee:** Calling this endpoint never alters `student_wallet` coins or `streak_state`.

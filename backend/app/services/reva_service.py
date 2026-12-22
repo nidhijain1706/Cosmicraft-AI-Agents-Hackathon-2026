@@ -1944,8 +1944,23 @@ class RevaService:
 
                 if allowlist_host_to_add:
                     existing_lower = {item.strip().lower() for item in allowlist}
-                    if allowlist_host_to_add not in existing_lower:
-                        updated_allowlist = [*allowlist, allowlist_host_to_add]
+                    raw_blocklist = getattr(settings, "blocklist", None)
+                    blocklist = (
+                        [str(item) for item in raw_blocklist]
+                        if isinstance(raw_blocklist, list)
+                        else []
+                    )
+                    # A study site can't stay blocked too, or REVA keeps checking in on it.
+                    updated_blocklist = [
+                        item for item in blocklist if item.strip().lower() != allowlist_host_to_add
+                    ]
+                    blocklist_changed = len(updated_blocklist) != len(blocklist)
+                    if allowlist_host_to_add not in existing_lower or blocklist_changed:
+                        updated_allowlist = (
+                            allowlist
+                            if allowlist_host_to_add in existing_lower
+                            else [*allowlist, allowlist_host_to_add]
+                        )
                         update_fn = getattr(
                             self._activities_repo, "update_awareness_settings", None
                         )
@@ -1954,6 +1969,7 @@ class RevaService:
                                 update_fn(
                                     session_id=session_id,
                                     allowlist=updated_allowlist,
+                                    blocklist=updated_blocklist if blocklist_changed else None,
                                     local_date=local_date,
                                     timezone_offset_min=timezone_offset_min,
                                 )

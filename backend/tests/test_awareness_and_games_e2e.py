@@ -822,3 +822,44 @@ def test_delete_memory_clears_awareness_games_and_hints(client: TestClient) -> N
     ).json()
     assert streaks_after["coins"] == 0
     assert streaks_after["today_minutes"] == 0
+
+
+def test_allowlisting_a_blocklisted_host_removes_it_from_the_blocklist(client: TestClient) -> None:
+    """After "Yes, allowlist it", a default-blocklisted site is a study site only."""
+    sid = "e2e_allowlist_blocked_host"
+    settings_before = client.get("/v1/focus/awareness/settings", params={"session_id": sid}).json()
+    assert "reddit.com" in settings_before["blocklist"]
+
+    res = client.post(
+        "/v1/focus/awareness/checkin",
+        json={
+            "session_id": sid,
+            "signal": "site_check",
+            "host": "reddit.com",
+            "action": "allowlist_yes",
+        },
+    )
+    assert res.status_code == 200
+    assert "Reddit" in res.json()["dialogue"]
+
+    settings_after = client.get("/v1/focus/awareness/settings", params={"session_id": sid}).json()
+    assert settings_after["allowlist"].count("reddit.com") == 1
+    assert "reddit.com" not in settings_after["blocklist"]
+    # The rest of the blocklist is untouched.
+    assert [h for h in settings_before["blocklist"] if h != "reddit.com"] == settings_after[
+        "blocklist"
+    ]
+
+    # Accepting again changes nothing.
+    client.post(
+        "/v1/focus/awareness/checkin",
+        json={
+            "session_id": sid,
+            "signal": "site_check",
+            "host": "reddit.com",
+            "action": "allowlist_yes",
+        },
+    )
+    again = client.get("/v1/focus/awareness/settings", params={"session_id": sid}).json()
+    assert again["allowlist"] == settings_after["allowlist"]
+    assert again["blocklist"] == settings_after["blocklist"]
