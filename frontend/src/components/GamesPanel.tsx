@@ -1,89 +1,249 @@
 "use client";
 
 /**
- * The Games page: Simon Says (PRD FR-12) with a big live REVA beside it.
+ * The Games page: a card for every game in the registry (`gamesRegistry`),
+ * and the open game with a big live REVA beside it.
  *
- * The game drives the session's robot (each pad flashes its expression, REVA
- * listens on your turn, cheers or consoles at the end), and this REVA shows
- * that robot. On top of that it coaches you in a speech bubble, nods when a
- * game starts, hops when you clear a round, and waves when you win.
+ * Each card shows the game's icon, name, one line and best score (the
+ * server's `GET /v1/games/high-scores`, merged with the best kept on this
+ * device so it shows offline too) and a Play button. A game opens on this
+ * page with "Back to games"; when REVA suggested it (a focus break, the Today
+ * card) there's also "Back to studying".
  *
- * A focus sprint and a game can't run at the same time (`activityLock`).
+ * REVA shows the session's robot (games play reactions on it), coaches in a
+ * speech bubble, and nods, hops and waves as the game asks. A focus sprint
+ * and a game can't run at the same time (`activityLock`). While the page is
+ * hidden, the open game is told to pause its timers.
  */
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { GAME_BLOCKED_BY_FOCUS, useActivityLock } from "@/components/activityLock";
+import type { RevaGameMove } from "@/components/games/types";
 import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
-import { useRevaRobot, useRevaStore } from "@/components/RevaSession";
-import { SimonSaysGame, type SimonProgress } from "@/components/SimonSaysGame";
-import { SIMON_WIN_ROUNDS } from "@/lib/simonSays";
+import { useRevaRobot, useRevaSession, useRevaStore } from "@/components/RevaSession";
+import { getGameHighScores } from "@/lib/api";
+import { bestFromServer, mergeBest, readLocalBest, type GameBest } from "@/lib/gameResults";
+import { GAMES_REGISTRY, findGame } from "@/lib/gamesRegistry";
+import type { GameHighScore } from "@/types/reva";
 
-const IDLE: SimonProgress = { phase: "idle", round: 0, repeated: 0 };
+export { gameBubble } from "@/components/games/SimonSaysEntry";
 
-/** What REVA says in its bubble at each point of the game. */
-export function gameBubble(progress: SimonProgress, blocked: boolean): string {
-  if (blocked && progress.phase !== "showing" && progress.phase !== "input") {
-    return "Let's finish your focus sprint first, then we can play!";
-  }
-  switch (progress.phase) {
-    case "showing":
-      return progress.round === 1 ? "Watch my face closely…" : `Round ${progress.round}! Watch closely…`;
-    case "input":
-      return progress.repeated === 0
-        ? "Your turn! Copy what I showed you."
-        : `Nice, ${progress.repeated} of ${progress.round}. Keep going!`;
-    case "won":
-      return `You beat all ${SIMON_WIN_ROUNDS} rounds! You've got a great memory.`;
-    case "lost":
-      return progress.round > 1 ? `You made it to round ${progress.round}! Want a rematch?` : "So close! Want to try again?";
-    default:
-      return "Ready when you are! Press Start game and watch my face.";
-  }
+/** Where "Back to studying" goes: the page that suggested the game. */
+export type GameReturnTo = "focus" | "chat";
+
+/** Open a game from elsewhere in the app. A new `nonce` opens it again. */
+export interface GameLaunch {
+  gameId: string;
+  returnTo: GameReturnTo | null;
+  nonce: number;
 }
 
-export function GamesPanel() {
+export interface GamesPanelProps {
+  /** False while the Games page is hidden: the open game pauses its timers. */
+  shown?: boolean;
+  /** The student's remembered subject (Quick Quiz Dash starts on it). */
+  subject?: string | null;
+  /** Open this game (Play Simon Says from a focus break or the Today card). */
+  launch?: GameLaunch | null;
+  /** "Back to studying": go back to the page that suggested the game. */
+  onReturn?: (to: GameReturnTo) => void;
+}
+
+const GRID_BUBBLE = "Pick a game! I'll play along with you.";
+const BLOCKED_BUBBLE = "Let's finish your focus sprint first, then we can play!";
+
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
+const BUTTON = "rounded-full px-5 py-2.5 text-[16.5px] font-medium transition-colors";
+
+export function GamesPanel({ shown = true, subject = null, launch = null, onReturn }: GamesPanelProps = {}) {
   const { focusActive, setGameActive } = useActivityLock();
   const { pose, speaking } = useRevaRobot();
   const { wornWearables } = useRevaStore();
-  const [progress, setProgress] = useState<SimonProgress>(IDLE);
-  const [moves, setMoves] = useState({ hop: 0, wave: 0, nod: 0 });
-  const last = useRef<SimonProgress>(IDLE);
+  const { sessionId, memoryVersion } = useRevaSession();
 
-  function onProgress(next: SimonProgress) {
-    const prev = last.current;
-    last.current = next;
-    setProgress(next);
-    // A new game: a little nod. A round cleared: a hop. A win: a wave.
-    if (next.phase === "showing" && next.round === 1 && prev.phase !== "showing") {
-      setMoves((m) => ({ ...m, nod: m.nod + 1 }));
-    } else if (next.phase === "showing" && next.round > prev.round && prev.phase === "input") {
-      setMoves((m) => ({ ...m, hop: m.hop + 1 }));
-    } else if (next.phase === "won" && prev.phase !== "won") {
-      setMoves((m) => ({ ...m, wave: m.wave + 1 }));
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [returnTo, setReturnTo] = useState<GameReturnTo | null>(null);
+  const [gameBubbleText, setGameBubbleText] = useState("");
+  const [moves, setMoves] = useState({ hop: 0, wave: 0, nod: 0 });
+  const [serverBests, setServerBests] = useState<Record<string, GameHighScore>>({});
+  const [localBests, setLocalBests] = useState<Record<string, GameBest | null>>({});
+
+  // A launch from another page opens its game straight away (during render,
+  // so the game is on screen by the time that page hands focus over).
+  const [seenLaunch, setSeenLaunch] = useState<number | null>(null);
+  if (launch && launch.nonce !== seenLaunch) {
+    setSeenLaunch(launch.nonce);
+    if (findGame(launch.gameId)) {
+      setOpenId(launch.gameId);
+      setReturnTo(launch.returnTo);
+      setGameBubbleText("");
     }
   }
 
-  const bubble = gameBubble(progress, focusActive);
+  const open = findGame(openId);
+  const cardsRef = useRef<HTMLUListElement>(null);
+  const lastOpened = useRef<string | null>(null);
+
+  // A game that closes (or is swapped for another) can't keep the lock.
+  useEffect(() => () => setGameActive(false), [openId, setGameActive]);
+
+  // Best scores: the server's, refreshed after every saved game.
+  useEffect(() => {
+    const controller = new AbortController();
+    getGameHighScores(sessionId, controller.signal)
+      .then((response) => setServerBests(response?.scores ?? {}))
+      .catch(() => {
+        // Offline: the device bests still show.
+      });
+    return () => controller.abort();
+  }, [sessionId, memoryVersion]);
+
+  // Device bests: read after mount and whenever the grid comes back.
+  useEffect(() => {
+    if (openId !== null) return;
+    // localStorage is only readable in the browser, after hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLocalBests(Object.fromEntries(GAMES_REGISTRY.map((game) => [game.id, readLocalBest(game.storageKey)])));
+  }, [openId]);
+
+  // Back on the grid, focus returns to the card of the game just closed.
+  useEffect(() => {
+    if (openId) {
+      lastOpened.current = openId;
+      return;
+    }
+    const id = lastOpened.current;
+    if (!id) return;
+    lastOpened.current = null;
+    cardsRef.current?.querySelector<HTMLButtonElement>(`[data-testid="games-play-${id}"]`)?.focus();
+  }, [openId]);
+
+  const onMove = useCallback((move: RevaGameMove) => setMoves((m) => ({ ...m, [move]: m[move] + 1 })), []);
+
+  function openGame(id: string) {
+    setGameBubbleText("");
+    setReturnTo(null);
+    setOpenId(id);
+  }
+
+  const backToGames = useCallback(() => {
+    setOpenId(null);
+    setReturnTo(null);
+  }, []);
+
+  function backToStudying() {
+    if (!returnTo) return;
+    const to = returnTo;
+    lastOpened.current = null;
+    setOpenId(null);
+    setReturnTo(null);
+    onReturn?.(to);
+  }
+
+  const bubble = open ? gameBubbleText || "…" : focusActive ? BLOCKED_BUBBLE : GRID_BUBBLE;
+  const Game = open?.component;
 
   return (
     <div
       data-testid="games-panel"
+      data-open={openId ?? undefined}
       className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(300px,420px)] xl:gap-10"
     >
       {/* On phones REVA comes first, so it's on screen while you play. */}
-      <div className="flex flex-col *:flex-1 max-xl:order-2">
-        <SimonSaysGame
-          blockedReason={focusActive ? GAME_BLOCKED_BY_FOCUS : null}
-          onActiveChange={setGameActive}
-          onProgress={onProgress}
-        />
+      <div className="flex flex-col gap-4 max-xl:order-2">
+        {open && Game ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={backToGames}
+                data-testid="games-back"
+                className={`${BUTTON} inline-flex items-center gap-1.5 bg-white text-tb-ink shadow-[inset_0_0_0_2px_var(--tb-cloud-floor)] hover:bg-tb-cloud ${FOCUS_RING}`}
+              >
+                <span aria-hidden="true">←</span> Back to games
+              </button>
+              {returnTo && (
+                <button
+                  type="button"
+                  onClick={backToStudying}
+                  data-testid="games-back-to-study"
+                  className={`${BUTTON} bg-tb-ink text-white hover:bg-tb-ink/90 ${FOCUS_RING}`}
+                >
+                  Back to studying
+                </button>
+              )}
+            </div>
+            <div className="flex flex-col *:flex-1">
+              <Game
+                key={open.id}
+                blockedReason={focusActive ? GAME_BLOCKED_BY_FOCUS : null}
+                paused={!shown}
+                onActiveChange={setGameActive}
+                onBack={backToGames}
+                onBubble={setGameBubbleText}
+                onMove={onMove}
+                subject={subject}
+                storageKey={open.storageKey}
+              />
+            </div>
+          </>
+        ) : (
+          <section aria-labelledby="games-grid-title" data-testid="games-grid" className="flex flex-col gap-5">
+            <div>
+              <h2 id="games-grid-title" className="font-display text-[28px] leading-tight tracking-[-0.02em] text-tb-ink">
+                Pick a game
+              </h2>
+              <p className="text-[16.5px] text-tb-muted">Quick brain breaks to play with REVA. Each finished game earns coins.</p>
+            </div>
+            <ul ref={cardsRef} className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+              {GAMES_REGISTRY.map((game) => {
+                const best = mergeBest(bestFromServer(serverBests[game.id]), localBests[game.id] ?? null);
+                const Icon = game.icon;
+                return (
+                  <li
+                    key={game.id}
+                    data-testid={`games-card-${game.id}`}
+                    className="flex flex-col gap-3 rounded-[28px] bg-white p-5 shadow-[inset_0_0_0_2px_var(--tb-cloud-floor)]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span aria-hidden="true" className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] ${game.tint}`}>
+                        <Icon className="h-10 w-10" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="font-display text-[20px] leading-tight text-tb-ink">{game.name}</h3>
+                        <p data-testid={`games-best-${game.id}`} className="text-[13.5px] text-tb-muted">
+                          {best && best.high_score > 0 ? game.formatBest(best) : "No best yet"}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="text-[15.5px] leading-snug text-tb-ink" title={game.howToPlay}>
+                      {game.description}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => openGame(game.id)}
+                      aria-label={`Play ${game.name}`}
+                      aria-describedby={`games-how-${game.id}`}
+                      data-testid={`games-play-${game.id}`}
+                      className={`${BUTTON} mt-auto self-start bg-tb-ink text-white hover:bg-tb-ink/90 ${FOCUS_RING}`}
+                    >
+                      Play
+                    </button>
+                    <span id={`games-how-${game.id}`} className="sr-only">
+                      {game.howToPlay}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
       </div>
 
       <aside
         aria-label="REVA plays with you"
         data-testid="games-companion"
-        data-phase={progress.phase}
         data-moves={`${moves.nod},${moves.hop},${moves.wave}`}
         className="flex flex-col items-center gap-4 max-xl:order-1"
       >
@@ -101,16 +261,16 @@ export function GamesPanel() {
             nod={moves.nod}
             framing="full"
             shadow={false}
-            label="REVA plays Simon Says with you"
+            label={open ? `REVA plays ${open.name} with you` : "REVA, ready to play"}
             testId="games-reva"
             className="absolute inset-0"
           />
         </div>
-        {/* The game's own status line is the live region; this bubble is REVA's voice, so it isn't announced twice. */}
+        {/* Each game's own status line is the live region; this bubble is REVA's voice, so it isn't announced twice. */}
         <p
           key={bubble}
           data-testid="games-bubble"
-          className="max-w-[340px] rounded-[24px] bg-tb-cloud px-5 py-3 text-center text-[16.5px] leading-snug text-tb-ink motion-safe:animate-[today-pop_260ms_cubic-bezier(.34,1.56,.64,1)_both]"
+          className="max-w-[340px] rounded-[24px] bg-tb-cloud px-5 py-3 text-center text-[16.5px] leading-snug text-tb-ink motion-safe:animate-[games-pop_260ms_cubic-bezier(.34,1.56,.64,1)_both]"
         >
           {bubble}
         </p>

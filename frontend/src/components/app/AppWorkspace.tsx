@@ -29,7 +29,7 @@ import { ChatPanel } from "@/components/ChatPanel";
 import { StudyBuddy } from "@/components/app/StudyBuddy";
 import { ActivityLockProvider } from "@/components/activityLock";
 import { FocusPanel } from "@/components/FocusPanel";
-import { GamesPanel } from "@/components/GamesPanel";
+import { GamesPanel, type GameLaunch, type GameReturnTo } from "@/components/GamesPanel";
 import { MemoryDashboard } from "@/components/MemoryDashboard";
 import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
 import { StorePanel } from "@/components/StorePanel";
@@ -107,6 +107,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
   /** Where focus goes once the page we asked for is showing. */
   const pendingFocus = useRef<{ view: AppViewId; find?: () => HTMLElement | null; scroll?: boolean } | null>(null);
   const [focusPrefill, setFocusPrefill] = useState<{ text: string; nonce: number } | null>(null);
+  const [gameLaunch, setGameLaunch] = useState<GameLaunch | null>(null);
   const clientToday = useClientToday();
   const now = today ?? clientToday;
   const [navCollapsed, setNavCollapsed] = useNavCollapsed();
@@ -173,6 +174,27 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
     navRefs.current.set(id, set);
   }, []);
 
+  /** Open a game REVA suggested; "Back to studying" then returns to `returnTo`. */
+  const launchGame = useCallback(
+    (gameId: string, returnTo: GameReturnTo) => {
+      setGameLaunch((prev) => ({ gameId, returnTo, nonce: (prev?.nonce ?? 0) + 1 }));
+      goAndFocus("games", () => document.querySelector<HTMLButtonElement>('[data-testid="simon-start"]'));
+    },
+    [goAndFocus],
+  );
+  const games: GamesWiring = {
+    launch: gameLaunch,
+    playSimonFromFocus: () => launchGame("simon_says", "focus"),
+    // Back on Focus, focus lands on its main button (Start, or Reset during a break).
+    returnFromGame: (to) =>
+      goAndFocus(
+        to,
+        to === "focus"
+          ? () => document.querySelector<HTMLElement>('[data-testid="focus-start"], [data-testid="focus-reset"]')
+          : undefined,
+      ),
+  };
+
   const todayActions: TodayActions = {
     startSprint(topic) {
       setFocusPrefill((prev) => ({ text: topic, nonce: (prev?.nonce ?? 0) + 1 }));
@@ -184,7 +206,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
       if (busy === null) void sendMessage(`Can you help me understand ${topic}?`, { studyMode: true });
     },
     playSimon() {
-      goAndFocus("games", () => document.querySelector<HTMLButtonElement>('[data-testid="simon-start"]'));
+      launchGame("simon_says", "chat");
     },
     tryOn(itemId) {
       onNavigate("store");
@@ -242,6 +264,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
                   today={now}
                   actions={todayActions}
                   focusPrefill={focusPrefill}
+                  games={games}
                 />
               </section>
             ))}
@@ -268,6 +291,13 @@ function subtitleFor(view: AppViewId, memories: MemoryMap): string | null {
   return null;
 }
 
+/** How the pages reach the Games page: open a suggested game, and come back from it. */
+interface GamesWiring {
+  launch: GameLaunch | null;
+  playSimonFromFocus: () => void;
+  returnFromGame: (to: GameReturnTo) => void;
+}
+
 function ViewContent({
   id,
   shown,
@@ -275,6 +305,7 @@ function ViewContent({
   today,
   actions,
   focusPrefill,
+  games,
 }: {
   id: AppViewId;
   shown: boolean;
@@ -282,6 +313,7 @@ function ViewContent({
   today: Date | null;
   actions: TodayActions;
   focusPrefill: { text: string; nonce: number } | null;
+  games: GamesWiring;
 }) {
   switch (id) {
     case "today":
@@ -300,9 +332,16 @@ function ViewContent({
         </div>
       );
     case "focus":
-      return <FocusPanel initialTopic={focusPrefill} onPlaySimon={actions.playSimon} />;
+      return <FocusPanel initialTopic={focusPrefill} onPlaySimon={games.playSimonFromFocus} />;
     case "games":
-      return <GamesPanel />;
+      return (
+        <GamesPanel
+          shown={shown}
+          subject={memories.current_subject ?? null}
+          launch={games.launch}
+          onReturn={games.returnFromGame}
+        />
+      );
     case "memory":
       return <MemoryDashboard />;
     case "store":

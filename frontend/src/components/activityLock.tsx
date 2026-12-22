@@ -35,5 +35,5 @@ export function useActivityLock(): ActivityLock {
   return lock;
 }
 
-export const FOCUS_BLOCKED_BY_GAME = "Finish or stop the Simon Says game first.";
+export const FOCUS_BLOCKED_BY_GAME = "Finish or stop your game first.";
 export const GAME_BLOCKED_BY_FOCUS = "Finish or reset your focus sprint first.";

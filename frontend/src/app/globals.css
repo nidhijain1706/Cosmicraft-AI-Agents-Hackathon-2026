@@ -101,6 +101,18 @@
   --color-desk-pencil: var(--desk-pencil);
 }
 
+/* The Games page bubble: the same pop, centred (no sideways offset). */
+@keyframes games-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 @keyframes today-pop {
   from {
     opacity: 0;

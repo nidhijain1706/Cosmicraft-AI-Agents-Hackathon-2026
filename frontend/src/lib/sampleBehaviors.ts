@@ -98,6 +98,91 @@ export const SIMON_LOSS_BEHAVIOR: BehaviorJSON = {
   ],
 };
 
+/** Star Match: a pair found. Short and silent (the game plays its own tone). */
+export const STAR_MATCH_PAIR_BEHAVIOR: BehaviorJSON = {
+  behavior_id: "beh_star_match_pair_01",
+  name: "star_match_nice_match",
+  version: "1.0",
+  trigger: { type: "user_chat", condition: "star_match_pair" },
+  mood_tag: "happy",
+  dialogue: "Nice match!",
+  keyframes: [
+    { eyes: "happy", tilt_deg: 8, color: "#FFC83D", sound: "none", duration_ms: 500 },
+    { eyes: "excited", tilt_deg: 0, color: "#2FCB8A", sound: "none", duration_ms: 400 },
+  ],
+};
+
+/** Star Match: two cards that didn't match. */
+export const STAR_MATCH_MISS_BEHAVIOR: BehaviorJSON = {
+  behavior_id: "beh_star_match_miss_01",
+  name: "star_match_so_close",
+  version: "1.0",
+  trigger: { type: "user_chat", condition: "star_match_miss" },
+  mood_tag: "encouraging",
+  dialogue: "Ooh, so close!",
+  keyframes: [
+    { eyes: "curious", tilt_deg: -8, color: "#A78BFA", sound: "none", duration_ms: 500 },
+    { eyes: "happy", tilt_deg: 0, color: "#60A5FA", sound: "none", duration_ms: 400 },
+  ],
+};
+
+/** Star Match: every pair found. */
+export const STAR_MATCH_WIN_BEHAVIOR: BehaviorJSON = {
+  behavior_id: "beh_star_match_win_01",
+  name: "star_match_great_memory",
+  version: "1.0",
+  trigger: { type: "user_chat", condition: "star_match_won" },
+  mood_tag: "excited",
+  dialogue: "You've got a great memory!",
+  keyframes: [
+    { eyes: "excited", tilt_deg: 10, color: "#FFC83D", sound: "fanfare", duration_ms: 700 },
+    { eyes: "happy", tilt_deg: -10, color: "#2350FF", sound: "none", duration_ms: 600 },
+    { eyes: "wink", tilt_deg: 0, color: "#2FCB8A", sound: "none", duration_ms: 500 },
+  ],
+};
+
+/** Quick Quiz Dash: a right answer. Silent (the game plays its own tone). */
+export const QUIZ_CORRECT_BEHAVIOR: BehaviorJSON = {
+  behavior_id: "beh_quiz_correct_01",
+  name: "quiz_dash_correct",
+  version: "1.0",
+  trigger: { type: "user_chat", condition: "quiz_dash_correct" },
+  mood_tag: "happy",
+  dialogue: "That's right!",
+  keyframes: [
+    { eyes: "happy", tilt_deg: 6, color: "#2FCB8A", sound: "none", duration_ms: 500 },
+    { eyes: "excited", tilt_deg: 0, color: "#2FCB8A", sound: "none", duration_ms: 400 },
+  ],
+};
+
+/** Quick Quiz Dash: a wrong answer or time ran out. Kind, never scolding. */
+export const QUIZ_WRONG_BEHAVIOR: BehaviorJSON = {
+  behavior_id: "beh_quiz_wrong_01",
+  name: "quiz_dash_good_try",
+  version: "1.0",
+  trigger: { type: "user_chat", condition: "quiz_dash_wrong" },
+  mood_tag: "encouraging",
+  dialogue: "Good try! Here's the answer.",
+  keyframes: [
+    { eyes: "thinking", tilt_deg: -6, color: "#60A5FA", sound: "none", duration_ms: 600 },
+    { eyes: "happy", tilt_deg: 0, color: "#A78BFA", sound: "none", duration_ms: 400 },
+  ],
+};
+
+/** Quick Quiz Dash: the round is over. */
+export const QUIZ_DONE_BEHAVIOR: BehaviorJSON = {
+  behavior_id: "beh_quiz_done_01",
+  name: "quiz_dash_round_done",
+  version: "1.0",
+  trigger: { type: "user_chat", condition: "quiz_dash_done" },
+  mood_tag: "excited",
+  dialogue: "Round done! You're getting sharper.",
+  keyframes: [
+    { eyes: "excited", tilt_deg: 8, color: "#FFC83D", sound: "chime", duration_ms: 700 },
+    { eyes: "happy", tilt_deg: -6, color: "#2350FF", sound: "none", duration_ms: 600 },
+  ],
+};
+
 /** Played after a Store purchase when the backend sent no reaction (e.g. offline agents). */
 export const STORE_PURCHASE_BEHAVIOR: BehaviorJSON = {
   behavior_id: "beh_store_purchase_01",

@@ -174,11 +174,11 @@ The frontend is already page-based on `origin/main` (Toy Box redesign, PRs #64â€
 | `StreakPill` & `StreakWidget` | **Focus** (`FocusPanel.tsx`) + top-bar streak popover (`AppWorkspace.tsx`) | Unchanged | Done (#74) |
 | `FocusCameraControl` (opt-in MediaPipe cam + consent modal + `Camera on` pill) | *Not yet built* | **Focus** (`FocusPanel.tsx`) | Planned (PR-33) |
 | `ScreenWatchControl` (opt-in MV3/visibility + allowlist/blocklist + `Screen watch on` pill) | *Not yet built* | **Focus** (`FocusPanel.tsx`) | Planned (PR-34) |
-| `SimonSaysGame` + REVA bubble (`gameBubble()`) | **Games** (`/app/games`, `GamesPanel.tsx`) | **Games** (1st entry in `gamesRegistry.ts`) | Done (#74); registered in PR-31 |
-| **Star Match** (`4x3` / `4x4` memory match) | *Not yet built* | **Games** (`frontend/src/components/games/StarMatchGame.tsx`) | Planned (PR-31) |
-| **Reva's Quick Quiz Dash** (offline bank + optional `POST /v1/games/quiz/generate`) | *Not yet built* | **Games** (`frontend/src/components/games/QuizDashGame.tsx`) | Planned (PR-31) |
-| `activityLock` (shared cross-page exclusion) | `frontend/src/components/activityLock.tsx` (currently Simon-specific copy) | Generalized to block **any** active game during a running sprint & vice versa | Done (#74); generalized in PR-31 |
-| `Today` game shortcut | `TodayPage.tsx` (`today-next-simon` -> `actions.playSimon`) | Preserved (plus `"Back to studying"` when opened from a suggestion) | Done (#74); extended in PR-31 |
+| `SimonSaysGame` + REVA bubble (`gameBubble()`) | **Games** (`/app/games`, `GamesPanel.tsx`) | **Games** (1st entry in `gamesRegistry.ts`) | Done (#74); registered (PR-31) |
+| **Star Match** (`4x3` / `4x4` memory match) | *Not yet built* | **Games** (`frontend/src/components/games/StarMatchGame.tsx`) | Done (PR-31) |
+| **Reva's Quick Quiz Dash** (offline bank + optional `POST /v1/games/quiz/generate`) | *Not yet built* | **Games** (`frontend/src/components/games/QuizDashGame.tsx`) | Done (PR-31; offline bank, generate endpoint optional until PR-32) |
+| `activityLock` (shared cross-page exclusion) | `frontend/src/components/activityLock.tsx` (currently Simon-specific copy) | Generalized to block **any** active game during a running sprint & vice versa | Done (#74); generalized (PR-31) |
+| `Today` game shortcut | `TodayPage.tsx` (`today-next-simon` -> `actions.playSimon`) | Preserved (plus `"Back to studying"` when opened from a suggestion) | Done (#74); extended (PR-31) |
 | `games_repo` / `student_wallet` / `game_scores` | `backend/app/repositories/store_repo.py` (`credit_coins_on_conn`), `activities_repo.py` (`record_simon_result`) | Extended with generic `POST /v1/games/result` + `GET /v1/games/high-scores` | Planned (PR-29) |
 
 ### Break Flows the Shared Check-In Engine Must Respect

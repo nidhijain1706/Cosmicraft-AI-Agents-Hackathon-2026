@@ -34,6 +34,11 @@ import {
   type RestDayResponse,
   type SimonResultRequest,
   type SimonResultResponse,
+  type GameHighScoresResponse,
+  type GameResultRequest,
+  type GameResultResponse,
+  type QuizGenerateRequest,
+  type QuizGenerateResponse,
   type StoreBuyResponse,
   type StoreCatalogResponse,
   type StoreEquipResponse,
@@ -300,6 +305,18 @@ export const checkinFocus = (request: FocusCheckinRequest, signal?: AbortSignal)
 
 export const recordSimonResult = (request: SimonResultRequest, signal?: AbortSignal) =>
   apiFetch<SimonResultResponse>("/v1/games/simon/result", { method: "POST", body: request, signal });
+
+/** Any other mini-game's result: saves it, updates high-score memories and credits capped game coins. */
+export const recordGameResult = (request: GameResultRequest, signal?: AbortSignal) =>
+  apiFetch<GameResultResponse>("/v1/games/result", { method: "POST", body: request, signal });
+
+/** Best score, plays and wins per game (Simon Says included) for the Games page cards. */
+export const getGameHighScores = (sessionId = DEFAULT_SESSION_ID, signal?: AbortSignal) =>
+  apiFetch<GameHighScoresResponse>("/v1/games/high-scores", { query: { session_id: sessionId }, signal });
+
+/** Fresh quiz questions on a topic. Optional: Quick Quiz Dash falls back to its own bank. */
+export const generateQuizQuestions = (request: QuizGenerateRequest, signal?: AbortSignal) =>
+  apiFetch<QuizGenerateResponse>("/v1/games/quiz/generate", { method: "POST", body: request, signal });
 
 // ---------------------------------------------------------------------------
 // Store and wardrobe (docs/API_CONTRACTS.md §7)
