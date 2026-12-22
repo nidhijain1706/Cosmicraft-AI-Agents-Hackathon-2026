@@ -120,3 +120,11 @@ class TurnsListResponse(BaseModel):
 
     session_id: str
     turns: list[ConversationTurn] = Field(default_factory=list)
+
+
+class WelcomeResponse(BaseModel):
+    """The Today page's one-line welcome: "Hello <name>, Welcome back!"."""
+
+    session_id: str
+    name: str | None = None
+    text: str

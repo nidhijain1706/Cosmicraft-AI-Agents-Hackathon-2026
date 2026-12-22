@@ -15,6 +15,7 @@ from app.schemas.memory import (
     MemoryResponse,
     MemoryUpsertRequest,
     NonBlankStr,
+    WelcomeResponse,
 )
 
 router = APIRouter(prefix="/v1/memory", tags=["memory"])
@@ -26,6 +27,35 @@ def get_memory_repo() -> MemoryRepository:
 
 
 MemoryRepoDep = Annotated[MemoryRepository, Depends(get_memory_repo)]
+
+
+WELCOME_FALLBACK_NAME = "there"
+WELCOME_NAME_MAX_CHARS = 40
+
+
+def welcome_text(name: str | None) -> str:
+    """The Today page's greeting: just a hello, with the student's name when REVA knows it."""
+    return f"Hello {name or WELCOME_FALLBACK_NAME}, Welcome back!"
+
+
+def remembered_name(repo: MemoryRepository, session_id: str) -> str | None:
+    """The newest "name" memory for the session, tidied up, or None."""
+    for fact in repo.list_memories(session_id=session_id):
+        if fact.key.strip().lower() == "name":
+            name = " ".join(fact.value.split())[:WELCOME_NAME_MAX_CHARS].strip()
+            if name:
+                return name
+    return None
+
+
+@router.get("/welcome", response_model=WelcomeResponse)
+def get_welcome(
+    repo: MemoryRepoDep,
+    session_id: Annotated[NonBlankStr, Query()] = "student_default",
+) -> WelcomeResponse:
+    """Return the Today page's welcome line, using the remembered name if there is one."""
+    name = remembered_name(repo, session_id)
+    return WelcomeResponse(session_id=session_id, name=name, text=welcome_text(name))
 
 
 @router.get("", response_model=MemoryListResponse)

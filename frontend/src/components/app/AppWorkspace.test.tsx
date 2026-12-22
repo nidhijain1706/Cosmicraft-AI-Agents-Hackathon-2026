@@ -31,6 +31,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
       Promise.resolve({ session_id: "student_default", coins: 0, owned_items: [], equipped_items: {} }),
     ),
     getProactiveGreeting: vi.fn(),
+    // Today's bubble: one line from GET /v1/memory/welcome.
+    getWelcome: vi.fn(() =>
+      Promise.resolve({ session_id: "student_default", name: "Aarav", text: "Hello Aarav, Welcome back!" }),
+    ),
     getConversationTurns: vi.fn(() => Promise.resolve({ session_id: "student_default", turns: [] })),
     listMemories: vi.fn(),
     startFocus: vi.fn(),
@@ -330,6 +334,37 @@ describe("Today", () => {
     await act(async () => {});
     await act(async () => byTestId("today-start-sprint")!.click());
     expect(document.activeElement).toBe(byTestId("focus-start"));
+  });
+
+  it("REVA's bubble says only hello and welcome back, with the name", async () => {
+    withMemories();
+    // The memory-rich greeting (Simon result, weak topic...) is not shown on Today.
+    vi.mocked(api.getProactiveGreeting).mockResolvedValue({
+      dialogue: "Welcome back, friend! Last Simon Says: Student lost (score 3, 4 rounds)—want a rematch?",
+    } as ProactiveResponse);
+    render(<Harness />);
+    await act(async () => {});
+    expect(api.getWelcome).toHaveBeenCalledWith("student_default", expect.any(AbortSignal));
+    expect(byTestId("today-bubble")!.textContent).toBe("Hello Aarav, Welcome back!");
+  });
+
+  it("says a plain hello when the server can't be reached", async () => {
+    withMemories();
+    vi.mocked(api.getWelcome).mockRejectedValueOnce(new Error("offline"));
+    render(<Harness />);
+    await act(async () => {});
+    expect(byTestId("today-bubble")!.textContent).toBe("Hello there, Welcome back!");
+  });
+
+  it("clicking REVA opens Study", async () => {
+    withMemories();
+    render(<Harness />);
+    await act(async () => {});
+    const reva = byTestId("today-reva-open-study")!;
+    expect(reva.tagName).toBe("BUTTON");
+    expect(reva.getAttribute("aria-label")).toBe("Study with REVA");
+    await act(async () => reva.click());
+    expect(navLink("Study").getAttribute("aria-current")).toBe("page");
   });
 
   it("'Try on' twice keeps the item on", async () => {

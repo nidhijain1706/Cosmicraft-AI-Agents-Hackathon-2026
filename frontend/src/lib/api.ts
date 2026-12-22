@@ -10,6 +10,7 @@ import { parseSseStream } from "@/lib/sse";
 import {
   DEFAULT_SESSION_ID,
   type BreakConfigResponse,
+  type WelcomeResponse,
   type FocusPresetsResponse,
   type ChatRequest,
   type ChatStreamEvent,
@@ -357,6 +358,10 @@ export const getStreakStatus = (
 /** The Focus page's Pomodoro options (focus + break minutes). */
 export const getFocusPresets = (signal?: AbortSignal) =>
   apiFetch<FocusPresetsResponse>("/v1/focus/presets", { signal });
+
+/** The Today page's welcome line, with the remembered name. */
+export const getWelcome = (sessionId: string, signal?: AbortSignal) =>
+  apiFetch<WelcomeResponse>("/v1/memory/welcome", { query: { session_id: sessionId }, signal });
 
 /** The Study card's Break window: break lengths and the break-over song. */
 export const getBreakConfig = (signal?: AbortSignal) =>

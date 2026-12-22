@@ -575,6 +575,15 @@ export interface FocusPresetsResponse {
   default_id: string;
 }
 
+/** GET /v1/memory/welcome: the Today page's one-line welcome. */
+export interface WelcomeResponse {
+  session_id: string;
+  /** The remembered name, or null if REVA doesn't know it yet. */
+  name: string | null;
+  /** "Hello <name>, Welcome back!" ("Hello there, ..." without a name). */
+  text: string;
+}
+
 /** GET /v1/breaks/config: what the Study card's Break window offers. */
 export interface BreakConfigResponse {
   durations_minutes: number[];

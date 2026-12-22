@@ -191,6 +191,9 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
       // previewItem toggles; a second tap must not take the item off again.
       if (!Object.values(previewItems).includes(itemId)) previewItem(itemId);
     },
+    openStudy() {
+      openTab("chat");
+    },
   };
 
   const view = APP_VIEWS.find((v) => v.id === active) ?? APP_VIEWS[0];

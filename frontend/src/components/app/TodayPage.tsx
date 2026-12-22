@@ -2,8 +2,9 @@
 
 /**
  * Today (Toy Box, frame d1-today): one Cobalt block with today's minutes,
- * the next sprint and the streak, a big REVA with the greeting, and a plain
- * "Up next" list. Built only from data the app already loads.
+ * the next sprint and the streak, a big REVA saying "Hello <name>, Welcome
+ * back!" (GET /v1/memory/welcome) and a plain "Up next" list. Clicking REVA
+ * opens Study.
  *
  * On load the bar fills with a spring, the minutes roll up from 0 and REVA
  * hops once while its bubble pops in. At the daily goal REVA celebrates.
@@ -12,7 +13,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { GREETING_MESSAGE_ID, useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
+import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
 import {
   goalFraction,
   storeSuggestion,
@@ -21,6 +22,7 @@ import {
   type MemoryMap,
 } from "@/components/app/todayData";
 import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
+import { getWelcome } from "@/lib/api";
 import { DAILY_GOAL_MINUTES } from "@/lib/useStreaks";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 
@@ -29,7 +31,11 @@ export interface TodayActions {
   askAbout: (topic: string) => void;
   playSimon: () => void;
   tryOn: (itemId: string) => void;
+  openStudy: () => void;
 }
+
+/** Shown until the server answers, and if it can't. */
+export const WELCOME_FALLBACK = "Hello there, Welcome back!";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 
@@ -66,7 +72,18 @@ export function TodayPage({
   today: Date | null;
   actions: TodayActions;
 }) {
-  const { messages } = useRevaSession();
+  const { sessionId, memoryVersion } = useRevaSession();
+  const [welcome, setWelcome] = useState<string | null>(null);
+  // Asked again when memories change, so a name told to REVA shows up here.
+  useEffect(() => {
+    const controller = new AbortController();
+    getWelcome(sessionId, controller.signal)
+      .then((response) => setWelcome(response.text.trim() || WELCOME_FALLBACK))
+      .catch(() => {
+        if (!controller.signal.aborted) setWelcome((shown) => shown ?? WELCOME_FALLBACK);
+      });
+    return () => controller.abort();
+  }, [sessionId, memoryVersion]);
   const { streak } = useRevaStreaks();
   const { catalog, ownedItems, coins, status: storeStatus, wornWearables } = useRevaStore();
   const reducedMotion = usePrefersReducedMotion();
@@ -82,14 +99,7 @@ export function TodayPage({
   }, []);
   const fraction = filled || reducedMotion ? goalFraction(minutes, goal) : 0;
 
-  const greeting = messages.find((m) => m.id === GREETING_MESSAGE_ID);
-  const bubble = done
-    ? `${goal} of ${goal}. Today counts!`
-    : greeting?.status === "done" && greeting.text
-      ? greeting.text
-      : greeting?.status === "pending"
-        ? "…"
-        : `${Math.max(0, goal - minutes)} to go. You've got this.`;
+  const bubble = welcome ?? "…";
 
   const [hop, setHop] = useState(0);
   useEffect(() => {
@@ -159,6 +169,17 @@ export function TodayPage({
             shadow={false}
             testId="today-reva"
             className="absolute inset-0"
+          />
+          {/* Clicking REVA opens Study. Only REVA's body takes the click: the
+              rest of this box is see-through and must not cover the block's
+              own buttons. */}
+          <button
+            type="button"
+            onClick={actions.openStudy}
+            aria-label="Study with REVA"
+            title="Study with REVA"
+            data-testid="today-reva-open-study"
+            className={`pointer-events-auto absolute inset-x-[14%] top-[9%] bottom-[11%] cursor-pointer rounded-[40px] ${FOCUS_RING}`}
           />
           <p
             key={bubble}
