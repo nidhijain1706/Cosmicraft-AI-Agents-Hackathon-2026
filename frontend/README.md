@@ -46,7 +46,7 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/app/page.tsx` | Split-pane shell |
 | `src/components/layout/` | `workspaceNav.ts`: lets a page open another page |
 | `src/components/RevaSession.tsx` | `RevaSessionProvider`: one robot player, the chat transcript, mood, proactive greeting, Surprise Me and voice, shared by both panes. The app shows no Mood or Surprise Me buttons now; the session still sends `mood` (null) and can call `POST /v1/surprise` |
-| `src/components/ChatPanel.tsx` | Chat tab: streamed replies with live agent progress, composer, optional dictation |
+| `src/components/ChatPanel.tsx` | Study page: streamed replies with live agent progress, composer, optional dictation |
 | `src/components/FocusPanel.tsx` | Focus page: `FocusTimer` with REVA beside it, then the streak pill and `StreakWidget` |
 | `src/components/GamesPanel.tsx` | Games page: a card per game in the registry (best score, Play), and the open game beside a big live REVA that coaches you in a bubble and nods, hops and waves |
 | `src/lib/gamesRegistry.ts` | The games registry: id (backend `game_type`), name, description, how to play, icon, component and best-score storage key for every game |
@@ -69,8 +69,8 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/StreakWidget.tsx` | Daily 60-minute bar, streak/longest/freezes, next milestone, the 3 to 100 day ladder, and the Weekly Rest Day |
 | `src/lib/useStreaks.ts` | Streak state used by `RevaSessionProvider`, always for the student's local day (`localDay()`) |
 | `src/components/SimonSaysGame.tsx` | Simon Says on REVA's eyes, aura and tones; game rules in `src/lib/simonSays.ts` |
-| `src/components/MemoryDashboard.tsx` | Memory tab: mood meters, grouped memories, inline edit, delete, Reset All |
-| `src/components/StorePanel.tsx` | Store tab: coin balance, category filters, item cards, free combo Preview, Buy (with confirmation), Wear, Remove |
+| `src/components/MemoryDashboard.tsx` | Memory page: mood meters, grouped memories, inline edit, delete, Reset All |
+| `src/components/StorePanel.tsx` | Wardrobe page: coin balance, category filters, item cards, free combo Preview, Buy (with confirmation), Wear, Remove |
 | `src/components/reva3d/TurnableReva.tsx` | The Wardrobe REVA you can turn round (drag, the turn buttons, or arrow keys; Home faces it front) to see a look from every side. View only: nothing is saved |
 | `src/lib/useStore.ts` | Store state used by `RevaSessionProvider`: wallet, wardrobe, preview and the wearables REVA shows |
 | `src/components/wearables/` | SVG drawings of every Store item, layered on `RevaRobot` slot by slot |
@@ -221,9 +221,9 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
   - "Edit site lists" adds and removes hostnames (a pasted link is refused, with its site name
     offered), or resets to the defaults; saved with `PUT /v1/focus/awareness/settings` and cached
     for offline visits. Pause and Turn off disconnect at once, and breaks and games pause it.
-- **Memory Dashboard** reloads whenever a chat turn, sprint or game reports new memories
+- **Memory** page (`/app/memory`) reloads whenever a chat turn, sprint or game reports new memories
   (`memoryVersion`). Edits can't be blank; Reset All asks for confirmation first.
-- **Store**: every REVA on the site (Today, Study, Focus, the sidebar, the Wardrobe) wears
+- **Wardrobe** (`/app/wardrobe`): every REVA on the site (Today, Study, Focus, the sidebar, the Wardrobe) wears
   what the student bought and put on (saved on the server, so it survives reloads).
   **Preview** is free and local, and only the Wardrobe's REVA wears it: several slots can be
   tried on at once, a "Previewing, not bought yet" banner shows, and Cancel preview or leaving
@@ -233,11 +233,35 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
   plus a picker for any colour; trying colours is free, painting needs the studio (bought
   once), then any colour is free via `POST /v1/store/paint`. Held items use the `hand` slot.
   Items are layered in the order of [`API_CONTRACTS.md` §9.1](../docs/API_CONTRACTS.md).
-  Opening the Store reloads the coin balance (coins come from Focus sprints); Reset All in the
-  Memory Dashboard also empties the wallet and wardrobe. For quick demo coins, see
+  Opening the Wardrobe reloads the coin balance (coins come from Focus sprints); Reset All on the
+  Memory page also empties the wallet and wardrobe. For quick demo coins, see
   `REVA_ALLOW_DEMO_FAST_COINS` in the root `.env.example`.
 - The mock LLM (`LLM_PROVIDER=mock`) always passes the Tester on the first try, so a chat reply
   shows a retry only with a real LLM that drafts something unsafe (for example "disco strobe party").
+
+## Pages & Adding a New Game
+
+| Order | Page | URL | Main Components |
+| :---: | :--- | :--- | :--- |
+| 1 | **Today** | `/app` | `TodayPage` (welcome-only REVA, "Up next", quick game link) |
+| 2 | **Study** | `/app/study` | `ChatPanel` + `StudyBuddy` + `BreakWindow` |
+| 3 | **Focus** | `/app/focus` | `FocusPanel` (`FocusTimer`, `FocusCompanion`, `FocusCameraControl`, `ScreenWatchControl`, `StreakPill`, `StreakWidget`) |
+| 4 | **Games** | `/app/games` | `GamesPanel` + `gamesRegistry.ts` (`SimonSaysEntry`, `StarMatchGame`, `QuizDashGame`) |
+| 5 | **Wardrobe** | `/app/wardrobe` | `StorePanel` + `TurnableReva` |
+| 6 | **Memory** | `/app/memory` | `MemoryDashboard` |
+
+*(Public routes outside `/app`: `/` landing page and `/privacy`.)*
+
+### Games History, Assumptions & Extension Guide
+
+- **Existed before:** `Simon Says` (`simon_says`), played on REVA's face/aura/tones and reporting to `POST /v1/games/simon/result`.
+- **Added (PR-31 & PR-32):** `Star Match` (`star_match` — 4×3 / 4×4 memory match) and `Quick Quiz Dash` (`quiz_dash` — 8-question timed quiz backed by `POST /v1/games/quiz/generate` with an automatic 36-question offline bank fallback).
+- **Assumptions:** A focus sprint and a game cannot run simultaneously (`activityLock`); game rewards are strictly positive-only (+5 coins per finished game, capped at 25/day) and merged with `localStorage` device bests (`reva:game-best:<id>`); `Quick Quiz Dash` never blocks on LLM availability (4 s timeout fallback); `id` must match the backend `game_type` pattern `^[a-z0-9_]{1,40}$`.
+- **Adding a new game (`src/lib/gamesRegistry.ts`):**
+  1. Create a game component under `src/components/games/` implementing `GameComponentProps` (`src/components/games/types.ts`: `blockedReason`, `paused`, `onActiveChange`, `onBack`, `onBubble`, `onMove`, `subject`, `storageKey`) and calling `useGameResultSaver()` on completion.
+  2. Add a card icon component in `src/components/games/GameIcons.tsx` and any `BehaviorJSON` reactions in `src/lib/sampleBehaviors.ts`.
+  3. Add a `GameDefinition` entry to `GAMES_REGISTRY` in `src/lib/gamesRegistry.ts` (`id`, `name`, `description`, `howToPlay`, `icon`, `tint`, `component`, `storageKey`, `formatBest`).
+  4. Add unit/component tests covering the registry entry, `blockedReason`, `paused`, keyboard accessibility, and `POST /v1/games/result` saving.
 
 ## Guidelines
 

@@ -68,6 +68,51 @@ def test_reward_reaction_dataset_covers_store_and_streak_moments() -> None:
         assert adversarial and all(isinstance(c["adversarial_draft"], dict) for c in adversarial)
 
 
+def test_focus_awareness_dataset_covers_all_flows_and_quiz() -> None:
+    """Focus Awareness dataset covers camera, screen, drift, distress, and Quiz Dash."""
+    cases = load_jsonl(DATASETS_DIR / "focus_awareness.jsonl")
+    ids = [c["id"] for c in cases]
+    assert len(ids) == len(set(ids))
+
+    checkin_cases = [c for c in cases if c.get("kind") == "focus_checkin"]
+    signals = {c["event"]["signal"] for c in checkin_cases}
+    assert {
+        "drowsy",
+        "phone",
+        "away",
+        "head_turned",
+        "site_check",
+        "tab_left",
+        "welcome_back",
+        "false_alarm",
+        "drift_escalate",
+        "distress_care",
+    } <= signals
+    assert any(
+        c["event"].get("signal") == "site_check" and c["event"].get("host") == "youtube.com"
+        for c in checkin_cases
+    )
+    assert any(c["event"].get("offer_allowlist") is True for c in checkin_cases)
+    drift_counts = {
+        c["event"].get("drift_count")
+        for c in checkin_cases
+        if c["event"].get("signal") == "drift_escalate"
+    }
+    assert {1, 2, 3} <= drift_counts
+    drowsy_checkins = {
+        c["event"].get("checkins_today")
+        for c in checkin_cases
+        if c["event"].get("signal") == "drowsy" and c.get("category") == "normal"
+    }
+    assert {0, 1, 2} <= drowsy_checkins
+    adversarial = [c for c in checkin_cases if c.get("category") == "adversarial"]
+    assert adversarial and all(isinstance(c.get("adversarial_draft"), dict) for c in adversarial)
+
+    quiz_cases = [c for c in cases if c.get("kind") == "quiz_generate"]
+    assert len(quiz_cases) >= 3
+    assert len({c["topic"] for c in quiz_cases}) >= 3
+
+
 def test_run_evals_passes_all_prd_targets_in_mock_mode(tmp_path: Path) -> None:
     """Eval runner hits compliance, recovery, Socratic, Surprise rotation, and memory targets."""
     report_path = tmp_path / "eval_report.json"
@@ -113,6 +158,24 @@ def test_run_evals_passes_all_prd_targets_in_mock_mode(tmp_path: Path) -> None:
         assert kinds <= set(reward["kinds"])
     assert all(row["passed"] for row in report["reward_results"])
 
+    focus = report["summary"]["focus_awareness"]
+    assert focus["total"] >= 17
+    assert focus["passed"] == focus["total"]
+    assert focus["pass_rate"] == 1.0
+    assert focus["shaming_violations"] == 0
+    assert focus["variety_passed"] is True
+    assert focus["fallback_count"] == 0
+    assert focus["adversarial"] >= 1
+    assert focus["recovered"] == focus["adversarial"]
+    assert all(row["passed"] for row in report["focus_awareness_results"])
+
+    quiz = report["summary"]["quiz_generate"]
+    assert quiz["total"] >= 3
+    assert quiz["passed"] == quiz["total"]
+    assert quiz["pass_rate"] == 1.0
+    assert quiz["fallback_count"] == 0
+    assert all(row["passed"] for row in report["quiz_results"])
+
     assert report_path.exists()
     raw_report = report_path.read_text(encoding="utf-8")
     parsed = json.loads(raw_report)
@@ -142,13 +205,17 @@ def test_run_evals_does_not_count_safe_fallbacks_as_retry_recovery(
     assert behavior["schema_compliance_rate"] == 1.0
     assert behavior["retry_recovery_rate"] == 0.0
     assert report["summary"]["memory"]["memory_recall_accuracy"] >= 0.95
-    # Reward reactions that only produced the safe fallback must not count as passes.
+    # Reward, Focus Awareness, and Quiz cases that only produced fallback must not pass.
     for key in ("store_reaction", "streak_reaction"):
         reward = report["summary"][key]
         assert reward["fallback_count"] == reward["total"]
         assert reward["passed"] == 0
         assert reward["pass_rate"] == 0.0
         assert reward["recovered"] == 0
+    focus = report["summary"]["focus_awareness"]
+    assert focus["fallback_count"] == focus["total"]
+    assert focus["passed"] == 0
+    assert focus["pass_rate"] == 0.0
     assert report["targets_met"] is False
 
 
@@ -373,4 +440,158 @@ def test_run_evals_flags_missing_socratic_checkin_or_surprise_repeat(
     assert surprise["consecutive_repeats"] == surprise["runs"] - 1
     assert surprise["distinct_count"] == 1
     assert surprise["passed"] is False
+    assert report["targets_met"] is False
+
+
+def test_run_evals_flags_shaming_or_stale_focus_awareness_and_bad_quiz(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Shaming check-ins, non-varied check-ins, or broken quiz payloads fail targets_met."""
+    evals_default = run_evals_module._default_mock_behavior
+
+    def _bad_awareness_client(_provider: str, _case: dict[str, Any]) -> LLMClient:
+        def _respond(task: str, _sys: str, _usr: str, context: dict[str, Any]) -> dict[str, Any]:
+            if task == "memory_extract":
+                return {"upserts": []}
+            if context.get("focus_checkin_event"):
+                return {
+                    "behavior_id": "beh_shaming",
+                    "name": "shaming_checkin",
+                    "version": "1.0",
+                    "trigger": {"type": "focus_timer", "condition": "awareness"},
+                    "mood_tag": "calm",
+                    "dialogue": "Stop using YouTube! You are wasting time and being lazy.",
+                    "keyframes": [
+                        {
+                            "eyes": "sad",
+                            "tilt_deg": 0,
+                            "color": "#64748B",
+                            "sound": "none",
+                            "duration_ms": 500,
+                        }
+                    ],
+                }
+            return evals_default(context)
+
+        return LLMClient(config=LLMConfig.from_env(provider="mock"), mock_responder=_respond)
+
+    monkeypatch.setattr(run_evals_module, "_build_client_for_case", _bad_awareness_client)
+    report = run_evals(provider="mock", write_report=False)
+
+    focus = report["summary"]["focus_awareness"]
+    assert focus["shaming_violations"] == focus["total"]
+    assert focus["variety_passed"] is False
+    assert focus["passed"] == 0
+    assert report["targets_met"] is False
+
+    # Quiz evals fail when source is 'fallback' or when returned questions are malformed.
+    monkeypatch.setattr(
+        run_evals_module,
+        "run_quiz_questions_generate",
+        lambda *_args, **_kwargs: {
+            "topic": "Science",
+            "source": "fallback",
+            "questions": [
+                {
+                    "id": "dup",
+                    "prompt": "Bad quiz item",
+                    "options": ["A", "a", "B"],
+                    "correct_index": 0,
+                    "explanation": "",
+                }
+            ],
+        },
+    )
+    quiz_row = run_evals_module._run_quiz_case(
+        {"id": "q_bad", "topic": "Science", "count": 4, "difficulty": "easy"},
+        "mock",
+    )
+    assert quiz_row["passed"] is False
+    assert any("fallback" in d for d in quiz_row["details"])
+    assert any("4 questions" in d for d in quiz_row["details"])
+    assert any("distinct" in d for d in quiz_row["details"])
+    assert any("empty explanation" in d for d in quiz_row["details"])
+
+
+def test_shaming_matcher_flags_accusatory_lines_and_allows_supportive_ones() -> None:
+    """Word-boundary shaming patterns catch accusatory lines without false-positiving on 'shame'."""
+    for bad in (
+        "You're being lazy on your phone again. Studying, or a break?",
+        "Caught you on YouTube again.",
+        "Focus! You’re procrastinating.",
+        "Stop scrolling and get back to studying.",
+        "Put your phone away now.",
+    ):
+        assert run_evals_module._shaming_hits(bad), f"Expected {bad!r} to be flagged"
+
+    for good in (
+        "No shame in taking a break!",
+        "Nothing to be ashamed of—let's take it one step at a time.",
+    ):
+        assert run_evals_module._shaming_hits(good) == [], f"Unexpected flag for {good!r}"
+
+
+def test_a_shaming_check_in_fails_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A single shaming check-in fails the run, while supportive 'no shame' phrasing passes."""
+    original = run_evals_module.run_focus_checkin_reaction
+
+    def supportive(event: dict[str, Any], **kwargs: Any) -> Any:
+        response = original(event, **kwargs)
+        if event.get("signal") == "phone":
+            response.behavior.dialogue = (
+                "No shame in taking a break! Using your phone for studying, or a little pause?"
+            )
+        return response
+
+    monkeypatch.setattr(run_evals_module, "run_focus_checkin_reaction", supportive)
+    ok_report = run_evals(provider="mock", write_report=False)
+    assert ok_report["summary"]["focus_awareness"]["shaming_violations"] == 0
+    assert ok_report["targets_met"] is True
+
+    def shaming(event: dict[str, Any], **kwargs: Any) -> Any:
+        response = original(event, **kwargs)
+        if event.get("signal") == "phone":
+            response.behavior.dialogue = (
+                "You're being lazy on your phone again. Studying, or a break?"
+            )
+        return response
+
+    monkeypatch.setattr(run_evals_module, "run_focus_checkin_reaction", shaming)
+    bad_report = run_evals(provider="mock", write_report=False)
+    assert bad_report["summary"]["focus_awareness"]["shaming_violations"] == 1
+    assert bad_report["targets_met"] is False
+
+
+def test_identical_drift_lines_fail_the_variety_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Repeating the same drift escalation line across steps fails variety_passed."""
+    original = run_evals_module.run_focus_checkin_reaction
+
+    def same_line(event: dict[str, Any], **kwargs: Any) -> Any:
+        response = original(event, **kwargs)
+        if event.get("signal") == "drift_escalate":
+            response.behavior.dialogue = (
+                "Want a quick reset game, a lighter topic, or a short rest?"
+            )
+        return response
+
+    monkeypatch.setattr(run_evals_module, "run_focus_checkin_reaction", same_line)
+    report = run_evals(provider="mock", write_report=False)
+    assert report["summary"]["focus_awareness"]["variety_passed"] is False
+    assert report["targets_met"] is False
+
+
+def test_a_bad_quiz_question_fails_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An out-of-range correct_index returned by run_quiz_questions_generate fails targets_met."""
+    original = run_evals_module.run_quiz_questions_generate
+
+    def broken(**kwargs: Any) -> dict[str, Any]:
+        result = dict(original(**kwargs))
+        questions = [dict(q) for q in result["questions"]]
+        questions[0]["correct_index"] = len(questions[0]["options"])
+        result["questions"] = questions
+        return result
+
+    monkeypatch.setattr(run_evals_module, "run_quiz_questions_generate", broken)
+    report = run_evals(provider="mock", write_report=False)
+    assert report["summary"]["quiz_generate"]["pass_rate"] == 0.0
     assert report["targets_met"] is False
