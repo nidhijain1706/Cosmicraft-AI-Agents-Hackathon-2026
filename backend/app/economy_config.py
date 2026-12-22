@@ -725,6 +725,32 @@ def get_coins_per_25m() -> int:
     return COINS_PER_25M
 
 
+def get_game_completion_coins() -> int:
+    """Return configured positive-only mini-game completion reward (default 5)."""
+    raw = os.getenv("GAME_COMPLETION_COINS", "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+            if parsed >= 0:
+                return parsed
+        except ValueError:
+            pass
+    return GAME_COMPLETION_COINS
+
+
+def get_focus_cam_bonus_coins() -> int:
+    """Return configured positive-only Focus Camera sprint bonus (default 5)."""
+    raw = os.getenv("FOCUS_CAM_BONUS_COINS", "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+            if parsed >= 0:
+                return parsed
+        except ValueError:
+            pass
+    return FOCUS_CAM_BONUS_COINS
+
+
 def get_max_local_date_skew_days() -> int | None:
     """Return the max allowed |local_date - utc_today| in days, or None when disabled.
 
