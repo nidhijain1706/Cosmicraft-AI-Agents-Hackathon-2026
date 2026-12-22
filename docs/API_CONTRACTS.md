@@ -474,6 +474,22 @@ Returns all persisted memories and current `PersonalityState` for a session.
 }
 ```
 
+### `GET /v1/memory/welcome`
+The Today page's one-line welcome under REVA. Uses the newest memory whose key is `name` (any category), tidied to at most 40 characters.
+
+**Query params:** `session_id` (default `student_default`; blank is `422`).
+
+**Response:**
+```json
+{
+  "session_id": "student_default",
+  "name": "Nidhi",
+  "text": "Hello Nidhi, Welcome back!"
+}
+```
+With no remembered name, `name` is `null` and `text` is `"Hello there, Welcome back!"`. The memory-grounded greeting (`GET /v1/proactive`) is unchanged and still opens the Study chat.
+
+
 ### `POST /v1/memory`
 Creates or upserts a memory fact by `(session_id, key)`.
 

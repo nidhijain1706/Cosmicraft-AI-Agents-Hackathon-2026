@@ -441,3 +441,35 @@ def test_all_memory_categories_and_boundaries(api_client: TestClient, temp_db_pa
     )
     assert bounded_state.energy == 0
     assert bounded_state.playfulness == 100
+
+
+def test_welcome_says_hello_with_the_remembered_name(api_client: TestClient) -> None:
+    """The Today page's welcome is one line, with the newest remembered name."""
+    session = "welcome_session"
+    empty = api_client.get("/v1/memory/welcome", params={"session_id": session})
+    assert empty.status_code == 200
+    assert empty.json() == {
+        "session_id": session,
+        "name": None,
+        "text": "Hello there, Welcome back!",
+    }
+
+    for key, value in [("weak_topic", "photosynthesis"), ("name", "  Nidhi  ")]:
+        response = api_client.post(
+            "/v1/memory",
+            json={"session_id": session, "category": "profile", "key": key, "value": value},
+        )
+        assert response.status_code in (200, 201)
+
+    named = api_client.get("/v1/memory/welcome", params={"session_id": session}).json()
+    assert named == {"session_id": session, "name": "Nidhi", "text": "Hello Nidhi, Welcome back!"}
+
+    # Other sessions don't share the name.
+    other = api_client.get("/v1/memory/welcome", params={"session_id": "someone_else"}).json()
+    assert other["text"] == "Hello there, Welcome back!"
+
+
+def test_welcome_rejects_a_blank_session(api_client: TestClient) -> None:
+    """A blank session id is a validation error, like the other memory endpoints."""
+    response = api_client.get("/v1/memory/welcome", params={"session_id": "  "})
+    assert response.status_code == 422

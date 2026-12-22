@@ -191,6 +191,9 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
       // previewItem toggles; a second tap must not take the item off again.
       if (!Object.values(previewItems).includes(itemId)) previewItem(itemId);
     },
+    openStudy() {
+      openTab("chat");
+    },
   };
 
   const view = APP_VIEWS.find((v) => v.id === active) ?? APP_VIEWS[0];
@@ -234,6 +237,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
               >
                 <ViewContent
                   id={v.id}
+                  shown={v.id === active}
                   memories={memories.map}
                   today={now}
                   actions={todayActions}
@@ -266,12 +270,14 @@ function subtitleFor(view: AppViewId, memories: MemoryMap): string | null {
 
 function ViewContent({
   id,
+  shown,
   memories,
   today,
   actions,
   focusPrefill,
 }: {
   id: AppViewId;
+  shown: boolean;
   memories: MemoryMap;
   today: Date | null;
   actions: TodayActions;
@@ -279,7 +285,7 @@ function ViewContent({
 }) {
   switch (id) {
     case "today":
-      return <TodayPage memories={memories} today={today} actions={actions} />;
+      return <TodayPage memories={memories} today={today} actions={actions} onScreen={shown} />;
     case "chat":
       // REVA on the left (38%), the chat on the right (62%), whether the nav is
       // open or collapsed; stacked on phones. Neither column scrolls the page:
