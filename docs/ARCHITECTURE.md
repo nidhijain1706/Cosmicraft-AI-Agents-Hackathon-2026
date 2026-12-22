@@ -38,9 +38,9 @@ Focus sprint ──POST /v1/focus/complete──▶ activities_repo ──▶ st
                                                │                    │
                                                ▼                    ▼
                                        wallet coins (SQLite)   reward_summary ──▶ run_streak_reaction
-Store tab ──POST /v1/store/buy|equip──▶ store_repo ──▶ wallet + wardrobe ──▶ run_store_reaction
-          └──POST /v1/store/unequip──▶ store_repo (wardrobe only)                        │
-                                       Author ──▶ Tester (up to 3 retries, safe fallback) ◀┘
+Wardrobe page ──POST /v1/store/buy|equip──▶ store_repo ──▶ wallet + wardrobe ──▶ run_store_reaction
+              └──POST /v1/store/unequip──▶ store_repo (wardrobe only)                    │
+                                           Author ──▶ Tester (up to 3 retries, safe fallback) ◀┘
 ```
 
 Endpoints: `GET /v1/store/catalog`, `GET /v1/store/state`, `POST /v1/store/{buy,equip,unequip,react}`,
@@ -99,7 +99,7 @@ milestones and comebacks (left out when the OS asks for reduced motion).
   `head` (helmets, on top).
 - **Preview vs wardrobe.** *Preview* is frontend-only state: try on several items in
   different slots at once and REVA's stage shows a "Previewing, not bought yet" badge.
-  **Cancel preview**, or leaving the Store tab, drops it with no API call. The *wardrobe*
+  **Cancel preview**, or leaving the Wardrobe page, drops it with no API call. The *wardrobe*
   (`owned_items`, `equipped_items`) is stored in SQLite and comes back on reload. Buying
   wears the item; **Remove** takes it off; **Wear** puts an owned item back on for free.
 - **Reactions.** Buy and Wear return a Tester-validated REVA reaction
@@ -112,7 +112,25 @@ milestones and comebacks (left out when the OS asks for reduced motion).
 ### How these are evaluated
 
 `python evals/run_evals.py` scores `run_store_reaction` and `run_streak_reaction` from
-`evals/datasets/reward_reactions.jsonl`. It covers the purchase thank-you, affordability
-nudges, Day 7 and Day 30 milestones, the 42-of-60 progress nudge, goal completion, the
-comeback, the rest day, and an unsafe first draft for each agent that the Tester must reject
-and the retry must fix. See [evals/README.md](../evals/README.md).
+`evals/datasets/reward_reactions.jsonl`, plus Focus Awareness check-ins (`run_focus_checkin_reaction`)
+and Quick Quiz Dash generation (`run_quiz_questions_generate`) from `evals/datasets/focus_awareness.jsonl`.
+It covers the purchase thank-you, affordability nudges, Day 7 and Day 30 milestones, the 42-of-60
+progress nudge, goal completion, the comeback, the rest day, every Focus Camera / Screen Awareness
+signal (with zero shaming violations and phrasing variety), Quiz Dash generation, and unsafe first
+drafts that the Tester must reject and the retry must fix. See [evals/README.md](../evals/README.md).
+
+## Focus vs. Games, Opt-In Awareness & Mini-Games
+
+- **Separated pages:** Focus (`/app/focus`) owns `FocusTimer`, `FocusCompanion`, `FocusCameraControl`,
+  `ScreenWatchControl`, `StreakPill`, and `StreakWidget`; Games (`/app/games`) owns `GamesPanel`
+  and the extensible `GAMES_REGISTRY` (`SimonSaysEntry`, `StarMatchGame`, `QuizDashGame`). A
+  shared `activityLock` ensures a sprint and a game cannot run simultaneously across pages.
+- **Opt-in Focus Awareness (zero penalties):** Both **Focus Cam** (on-device `@mediapipe/tasks-vision`,
+  zero video/frames uploaded) and **Screen Watch** (optional MV3 extension `extensions/reva-screen-watch/`
+  sending hostnames only, plus a zero-install Page Visibility fallback) are off by default behind
+  a plain-language consent dialog with a guardian-awareness note for minors, show an active
+  indicator with one-click Pause/Off, and auto-pause during breaks and games. Full architecture
+  and privacy guarantees: [FOCUS_AWARENESS_PRIVACY.md](./FOCUS_AWARENESS_PRIVACY.md).
+- **Mini-games (`frontend/src/lib/gamesRegistry.ts`):** `Simon Says` (existing, `/v1/games/simon/result`)
+  plus `Star Match` and `Quick Quiz Dash` (`/v1/games/result`, +5 coins/game up to 25/day; Quiz Dash
+  calls `POST /v1/games/quiz/generate` with a 36-question offline bank fallback).

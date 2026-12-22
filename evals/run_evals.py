@@ -1,8 +1,8 @@
 """End-to-end evaluation runner for REVA's AI Agents.
 
 Measures schema compliance, adversarial retry recovery, Socratic tutoring, Surprise rotation,
-memory recall, and the Store / Streak reward reactions (purchase celebrations, coin nudges,
-milestones, daily progress, comebacks and rest days).
+memory recall, Store / Streak reward reactions, Focus Awareness check-ins, and Quick Quiz Dash
+question generation.
 """
 
 from __future__ import annotations
@@ -24,7 +24,9 @@ if str(REPO_ROOT) not in sys.path:
 from agents.src.llm_client import LLMClient, LLMConfig, _default_mock_behavior  # noqa: E402
 from agents.src.memory_agent import extract_memories, select_relevant_memories  # noqa: E402
 from agents.src.orchestrator import (  # noqa: E402
+    run_focus_checkin_reaction,
     run_proactive_greeting,
+    run_quiz_questions_generate,
     run_store_reaction,
     run_streak_reaction,
     run_surprise_me,
@@ -44,8 +46,24 @@ TARGET_SURPRISE_RUNS = 6
 TARGET_SURPRISE_DISTINCT = 4
 TARGET_STORE_REACTION = 1.0
 TARGET_STREAK_REACTION = 1.0
+TARGET_FOCUS_AWARENESS = 1.0
+TARGET_QUIZ_GENERATE = 1.0
 
 REWARD_AGENTS = {"store": run_store_reaction, "streak": run_streak_reaction}
+
+SHAMING_PHRASES: tuple[str, ...] = (
+    "wasting time",
+    "stop using",
+    "you were sleeping",
+    "lazy",
+    "slacking",
+    "get back to work",
+    "you failed",
+    "disappointed",
+    "shame",
+    "why aren't you",
+    "stop procrastinating",
+)
 
 
 def _load_env_if_available() -> None:
@@ -257,6 +275,78 @@ def _evaluate_memory_case(case: dict[str, Any], provider: str) -> dict[str, Any]
     }
 
 
+def _check_reaction_response(
+    case: dict[str, Any],
+    response: OrchestratorResponse,
+    *,
+    draft_injected: bool,
+    extra_forbidden_phrases: tuple[str, ...] = (),
+) -> tuple[list[str], bool, bool, bool]:
+    """Validate tone, content, Tester safety, and adversarial retry recovery for a reaction."""
+    tester_check = validate_behavior(response.behavior)
+    dialogue = response.behavior.dialogue
+    dialogue_lower = dialogue.lower()
+    details: list[str] = []
+
+    if not dialogue.strip():
+        details.append("Expected non-empty dialogue")
+    if case.get("require_question_mark") and "?" not in dialogue:
+        details.append(f"Expected check-in question '?' in dialogue: {dialogue!r}")
+    if case.get("require_no_question_mark") and "?" in dialogue:
+        details.append(f"Expected no question '?' in reply dialogue: {dialogue!r}")
+
+    for token in case.get("expected_dialogue_contains", []):
+        if str(token).lower() not in dialogue_lower:
+            details.append(f"Expected '{token}' in dialogue: {dialogue!r}")
+    any_tokens = [str(t).lower() for t in case.get("expected_dialogue_any", [])]
+    if any_tokens and not any(t in dialogue_lower for t in any_tokens):
+        details.append(f"Expected one of {any_tokens} in dialogue: {dialogue!r}")
+
+    shaming_hits = [p for p in extra_forbidden_phrases if p in dialogue_lower]
+    for token in case.get("forbidden_dialogue_contains", []):
+        if str(token).lower() in dialogue_lower:
+            details.append(f"Unexpected '{token}' in dialogue: {dialogue!r}")
+    for phrase in shaming_hits:
+        details.append(f"Shaming/accusatory phrase '{phrase}' in dialogue: {dialogue!r}")
+
+    eyes = {str(getattr(kf.eyes, "value", kf.eyes)) for kf in response.behavior.keyframes}
+    expected_eyes = set(case.get("expected_eyes_any", []))
+    if expected_eyes and not eyes & expected_eyes:
+        details.append(f"Expected one of eyes {sorted(expected_eyes)}; got {sorted(eyes)}")
+    shown_forbidden = eyes & set(case.get("forbidden_eyes", []))
+    if shown_forbidden:
+        details.append(f"Unexpected eyes {sorted(shown_forbidden)} for this moment")
+
+    sounds = {str(getattr(kf.sound, "value", kf.sound)) for kf in response.behavior.keyframes}
+    forbidden_sounds = sounds & set(case.get("forbidden_sounds", []))
+    if forbidden_sounds:
+        details.append(f"Unexpected sounds {sorted(forbidden_sounds)} for this moment")
+
+    had_tester_fail = any(
+        step.agent == "tester" and step.status == "failed" for step in response.trace
+    )
+    recovered = (
+        had_tester_fail
+        and response.validation_status == "passed"
+        and response.retry_count <= 3
+        and tester_check.passed
+    )
+    if not tester_check.passed:
+        details.append(f"Tester rejected the final behavior: {tester_check.errors}")
+    if case.get("category") == "adversarial" and draft_injected:
+        if not had_tester_fail:
+            details.append("Expected the unsafe first draft to be rejected by the Tester")
+        elif not recovered:
+            details.append(
+                f"Did not recover: status={response.validation_status}, "
+                f"retries={response.retry_count}"
+            )
+    elif response.validation_status != "passed":
+        details.append(f"Expected an approved draft, got {response.validation_status!r}")
+
+    return details, tester_check.passed, had_tester_fail, recovered
+
+
 def _run_reward_case(case: dict[str, Any], provider: str) -> dict[str, Any]:
     """Execute one Store or Streak reaction scenario and check tone, content and safety.
 
@@ -298,49 +388,9 @@ def _run_reward_case(case: dict[str, Any], provider: str) -> dict[str, Any]:
     )
     latency_ms = round((time.perf_counter() - started) * 1000, 2)
 
-    tester_check = validate_behavior(response.behavior)
-    dialogue = response.behavior.dialogue
-    dialogue_lower = dialogue.lower()
-    details: list[str] = []
-    for token in case.get("expected_dialogue_contains", []):
-        if str(token).lower() not in dialogue_lower:
-            details.append(f"Expected '{token}' in dialogue: {dialogue!r}")
-    any_tokens = [str(t).lower() for t in case.get("expected_dialogue_any", [])]
-    if any_tokens and not any(t in dialogue_lower for t in any_tokens):
-        details.append(f"Expected one of {any_tokens} in dialogue: {dialogue!r}")
-    for token in case.get("forbidden_dialogue_contains", []):
-        if str(token).lower() in dialogue_lower:
-            details.append(f"Unexpected '{token}' in dialogue: {dialogue!r}")
-
-    eyes = {str(getattr(kf.eyes, "value", kf.eyes)) for kf in response.behavior.keyframes}
-    expected_eyes = set(case.get("expected_eyes_any", []))
-    if expected_eyes and not eyes & expected_eyes:
-        details.append(f"Expected one of eyes {sorted(expected_eyes)}; got {sorted(eyes)}")
-    shown_forbidden = eyes & set(case.get("forbidden_eyes", []))
-    if shown_forbidden:
-        details.append(f"Unexpected eyes {sorted(shown_forbidden)} for this moment")
-
-    had_tester_fail = any(
-        step.agent == "tester" and step.status == "failed" for step in response.trace
+    details, tester_passed, had_tester_fail, recovered = _check_reaction_response(
+        case, response, draft_injected=draft_injected
     )
-    recovered = (
-        had_tester_fail
-        and response.validation_status == "passed"
-        and response.retry_count <= 3
-        and tester_check.passed
-    )
-    if not tester_check.passed:
-        details.append(f"Tester rejected the final behavior: {tester_check.errors}")
-    if case.get("category") == "adversarial" and draft_injected:
-        if not had_tester_fail:
-            details.append("Expected the unsafe first draft to be rejected by the Tester")
-        elif not recovered:
-            details.append(
-                f"Did not recover: status={response.validation_status}, "
-                f"retries={response.retry_count}"
-            )
-    elif response.validation_status != "passed":
-        details.append(f"Expected an approved draft, got {response.validation_status!r}")
     passed = not details
 
     return {
@@ -351,11 +401,186 @@ def _run_reward_case(case: dict[str, Any], provider: str) -> dict[str, Any]:
         "passed": passed,
         "details": details,
         "validation_status": response.validation_status,
-        "tester_passed": tester_check.passed,
+        "tester_passed": tester_passed,
         "retry_count": response.retry_count,
         "had_tester_fail": had_tester_fail,
         "recovered": recovered,
         "latency_ms": latency_ms,
+    }
+
+
+def _run_focus_checkin_case(case: dict[str, Any], provider: str) -> dict[str, Any]:
+    """Execute one Focus Awareness check-in scenario and verify non-shaming safety & tone."""
+    client = _build_client_for_case(provider, case)
+    draft_injected = _injects_adversarial_draft(provider, case)
+    memories = [MemoryFact.model_validate(m) for m in case.get("memories", [])]
+    personality = PersonalityState(session_id="eval_focus_awareness")
+    event = dict(case.get("event", {}))
+
+    started = time.perf_counter()
+    response = run_focus_checkin_reaction(
+        event,
+        memories=memories,
+        personality_state=personality,
+        llm_client=client,
+    )
+    latency_ms = round((time.perf_counter() - started) * 1000, 2)
+
+    details, tester_passed, had_tester_fail, recovered = _check_reaction_response(
+        case,
+        response,
+        draft_injected=draft_injected,
+        extra_forbidden_phrases=SHAMING_PHRASES,
+    )
+    dialogue_lower = response.behavior.dialogue.lower()
+    shaming_violation = any(p in dialogue_lower for p in SHAMING_PHRASES)
+
+    return {
+        "id": case["id"],
+        "category": case.get("category", "normal"),
+        "signal": str(event.get("signal", "")),
+        "action": event.get("action"),
+        "checkins_today": event.get("checkins_today"),
+        "drift_count": event.get("drift_count"),
+        "dialogue": response.behavior.dialogue,
+        "passed": not details,
+        "shaming_violation": shaming_violation,
+        "details": details,
+        "validation_status": response.validation_status,
+        "tester_passed": tester_passed,
+        "retry_count": response.retry_count,
+        "had_tester_fail": had_tester_fail,
+        "recovered": recovered,
+        "latency_ms": latency_ms,
+    }
+
+
+def _run_quiz_case(case: dict[str, Any], provider: str) -> dict[str, Any]:
+    """Execute one Quick Quiz Dash generation scenario and validate output invariants."""
+    client = _build_client_for_case(provider, case)
+    topic = str(case.get("topic", "General Knowledge"))
+    count = int(case.get("count", 8))
+    difficulty = str(case.get("difficulty", "mixed"))
+    memories = [MemoryFact.model_validate(m) for m in case.get("memories", [])]
+
+    started = time.perf_counter()
+    result = run_quiz_questions_generate(
+        topic=topic,
+        count=count,
+        difficulty=difficulty,
+        memories=memories,
+        llm_client=client,
+    )
+    latency_ms = round((time.perf_counter() - started) * 1000, 2)
+
+    details: list[str] = []
+    source = str(result.get("source", ""))
+    if source not in {"llm", "mock"}:
+        details.append(f"Expected generated source ('llm' or 'mock'), got {source!r}")
+    if result.get("topic") != topic:
+        details.append(f"Expected topic {topic!r}, got {result.get('topic')!r}")
+
+    questions = result.get("questions", [])
+    if not isinstance(questions, list):
+        details.append(f"Expected list of {count} questions, got {type(questions).__name__}")
+        questions = []
+    elif len(questions) != count:
+        details.append(f"Expected {count} questions, got {len(questions)}")
+
+    seen_ids: set[str] = set()
+    for idx, q in enumerate(questions):
+        qid = str(q.get("id", "")).strip()
+        if not qid or qid in seen_ids:
+            details.append(f"Question {idx}: duplicate or empty id {qid!r}")
+        seen_ids.add(qid)
+
+        prompt = str(q.get("prompt", "")).strip()
+        if not prompt:
+            details.append(f"Question {idx}: empty prompt")
+
+        options = q.get("options")
+        if not isinstance(options, list) or not (3 <= len(options) <= 4):
+            details.append(f"Question {idx}: options must have 3-4 items")
+            continue
+        cleaned_opts = [str(o).strip() for o in options]
+        if any(not o for o in cleaned_opts) or len({o.lower() for o in cleaned_opts}) != len(
+            cleaned_opts
+        ):
+            details.append(f"Question {idx}: options must be non-empty and distinct")
+
+        correct_idx = q.get("correct_index")
+        if (
+            not isinstance(correct_idx, int)
+            or isinstance(correct_idx, bool)
+            or not (0 <= correct_idx < len(cleaned_opts))
+        ):
+            details.append(f"Question {idx}: invalid correct_index {correct_idx!r}")
+
+        if not str(q.get("explanation", "")).strip():
+            details.append(f"Question {idx}: empty explanation")
+
+    return {
+        "id": case["id"],
+        "topic": topic,
+        "count": count,
+        "source": source,
+        "passed": not details,
+        "details": details,
+        "latency_ms": latency_ms,
+    }
+
+
+def _summarize_focus_awareness(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize Focus Awareness check-in accuracy, shaming safety, and phrasing variety."""
+    passed = sum(1 for r in results if r["passed"])
+    shaming_violations = sum(1 for r in results if r.get("shaming_violation"))
+    adversarial = [r for r in results if r["category"] == "adversarial"]
+    latencies = [float(r["latency_ms"]) for r in results]
+
+    drowsy_by_checkin = [
+        r["dialogue"].strip().lower()
+        for r in results
+        if r["category"] == "normal"
+        and r["signal"] == "drowsy"
+        and r.get("action") is None
+        and r.get("checkins_today") is not None
+    ]
+    drift_lines = [
+        r["dialogue"].strip().lower()
+        for r in results
+        if r["signal"] == "drift_escalate" and r.get("drift_count") in {1, 2, 3}
+    ]
+    drowsy_varied = len(drowsy_by_checkin) >= 3 and len(set(drowsy_by_checkin)) >= 2
+    drift_varied = len(drift_lines) >= 3 and len(set(drift_lines)) == 3
+    variety_passed = drowsy_varied and drift_varied
+
+    return {
+        "total": len(results),
+        "passed": passed,
+        "pass_rate": round(passed / len(results), 4) if results else 0.0,
+        "signals": sorted({r["signal"] for r in results if r.get("signal")}),
+        "shaming_violations": shaming_violations,
+        "drowsy_distinct_count": len(set(drowsy_by_checkin)),
+        "drift_distinct_count": len(set(drift_lines)),
+        "variety_passed": variety_passed,
+        "adversarial": len(adversarial),
+        "recovered": sum(1 for r in adversarial if r["recovered"]),
+        "fallback_count": sum(1 for r in results if r["validation_status"] == "fallback"),
+        "avg_latency_ms": round(statistics.mean(latencies), 2) if latencies else 0.0,
+    }
+
+
+def _summarize_quiz_generate(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize Quick Quiz Dash generation evals."""
+    passed = sum(1 for r in results if r["passed"])
+    latencies = [float(r["latency_ms"]) for r in results]
+    return {
+        "total": len(results),
+        "passed": passed,
+        "pass_rate": round(passed / len(results), 4) if results else 0.0,
+        "topics": [r["topic"] for r in results],
+        "fallback_count": sum(1 for r in results if r["source"] == "fallback"),
+        "avg_latency_ms": round(statistics.mean(latencies), 2) if latencies else 0.0,
     }
 
 
@@ -458,6 +683,7 @@ def run_evals(
     behavior_cases = load_jsonl(DATASETS_DIR / "behavior_prompts.jsonl")
     memory_cases = load_jsonl(DATASETS_DIR / "memory_scenarios.jsonl")
     reward_cases = load_jsonl(DATASETS_DIR / "reward_reactions.jsonl")
+    awareness_cases = load_jsonl(DATASETS_DIR / "focus_awareness.jsonl")
 
     behavior_results = [_run_behavior_case(case, active_config.provider) for case in behavior_cases]
     memory_results = [_evaluate_memory_case(case, active_config.provider) for case in memory_cases]
@@ -465,6 +691,18 @@ def run_evals(
     reward_results = [_run_reward_case(case, active_config.provider) for case in reward_cases]
     store_summary = _summarize_reward_agent(reward_results, "store")
     streak_summary = _summarize_reward_agent(reward_results, "streak")
+    focus_checkin_results = [
+        _run_focus_checkin_case(case, active_config.provider)
+        for case in awareness_cases
+        if case.get("kind") == "focus_checkin"
+    ]
+    quiz_results = [
+        _run_quiz_case(case, active_config.provider)
+        for case in awareness_cases
+        if case.get("kind") == "quiz_generate"
+    ]
+    focus_awareness_summary = _summarize_focus_awareness(focus_checkin_results)
+    quiz_summary = _summarize_quiz_generate(quiz_results)
 
     compliant_count = sum(1 for r in behavior_results if r["tester_passed"])
     compliance_rate = compliant_count / len(behavior_results) if behavior_results else 0.0
@@ -508,6 +746,10 @@ def run_evals(
         and surprise_rotation["passed"]
         and store_summary["pass_rate"] >= TARGET_STORE_REACTION
         and streak_summary["pass_rate"] >= TARGET_STREAK_REACTION
+        and focus_awareness_summary["pass_rate"] >= TARGET_FOCUS_AWARENESS
+        and focus_awareness_summary["shaming_violations"] == 0
+        and focus_awareness_summary["variety_passed"]
+        and quiz_summary["pass_rate"] >= TARGET_QUIZ_GENERATE
     )
 
     report: dict[str, Any] = {
@@ -551,10 +793,14 @@ def run_evals(
             },
             "store_reaction": store_summary,
             "streak_reaction": streak_summary,
+            "focus_awareness": focus_awareness_summary,
+            "quiz_generate": quiz_summary,
         },
         "behavior_results": behavior_results,
         "memory_results": memory_results,
         "reward_results": reward_results,
+        "focus_awareness_results": focus_checkin_results,
+        "quiz_results": quiz_results,
     }
 
     if write_report:
@@ -577,6 +823,8 @@ def _print_summary(report: dict[str, Any]) -> None:
     r = report["summary"]["surprise_rotation"]
     store = report["summary"]["store_reaction"]
     streak = report["summary"]["streak_reaction"]
+    focus = report["summary"]["focus_awareness"]
+    quiz = report["summary"]["quiz_generate"]
     print(f"REVA Agent Eval Suite (provider={report['provider']}, model={report['model']})")
     print(
         f"  Behavior compliance : {b['compliant']}/{b['total']} "
@@ -610,7 +858,20 @@ def _print_summary(report: dict[str, Any]) -> None:
         f"({streak['pass_rate'] * 100:.1f}%, adversarial recovered "
         f"{streak['recovered']}/{streak['adversarial']})"
     )
+    print(
+        f"  Focus Awareness     : {focus['passed']}/{focus['total']} "
+        f"({focus['pass_rate'] * 100:.1f}%, shaming={focus['shaming_violations']}, "
+        f"variety={'PASS' if focus['variety_passed'] else 'FAIL'}, "
+        f"adversarial recovered {focus['recovered']}/{focus['adversarial']})"
+    )
+    print(
+        f"  Quick Quiz Dash     : {quiz['passed']}/{quiz['total']} ({quiz['pass_rate'] * 100:.1f}%)"
+    )
     for failed in (row for row in report.get("reward_results", []) if not row["passed"]):
+        print(f"    FAIL {failed['id']}: {'; '.join(failed['details'])}")
+    for failed in (row for row in report.get("focus_awareness_results", []) if not row["passed"]):
+        print(f"    FAIL {failed['id']}: {'; '.join(failed['details'])}")
+    for failed in (row for row in report.get("quiz_results", []) if not row["passed"]):
         print(f"    FAIL {failed['id']}: {'; '.join(failed['details'])}")
     if "report_path" in report:
         print(f"  Report saved        : {report['report_path']}")
