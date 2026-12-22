@@ -154,16 +154,14 @@ describe("StudyBuddy", () => {
   });
 
   it("keeps the Voice and Sound buttons clickable on short windows", async () => {
-    // On a short window (a laptop at 125-150% display scaling) the strip used
-    // to shrink below its buttons, spill up over REVA's stage and lose clicks
-    // to it. The strip keeps its own height and sits above the stage.
+    // On a short window (a laptop at 125-150% display scaling) the strip
+    // reaches up into the bottom of REVA's see-through stage. It must sit above
+    // the stage, or the stage takes the buttons' clicks.
     await mount();
     const controls = byTestId("buddy-controls")!;
     expect(controls.contains(byTestId("buddy-voice"))).toBe(true);
     expect(controls.contains(byTestId("buddy-mute"))).toBe(true);
     const classes = controls.className.split(/\s+/);
-    expect(classes).not.toContain("lg:min-h-0");
-    expect(classes).not.toContain("min-h-0");
     expect(classes).toEqual(expect.arrayContaining(["relative", "z-10"]));
   });
 
