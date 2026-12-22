@@ -19,6 +19,16 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 
 from app.economy_config import COMEBACK_BONUS_COINS, STORE_CATALOG, get_catalog_item
+from app.schemas.activities import (
+    MAX_HOST_LIST_SIZE,
+    AwarenessAction,
+    AwarenessSignal,
+    FocusAwarenessCheckinResponse,
+    QuickReplyOption,
+    QuizDifficulty,
+    QuizGenerateResponse,
+    QuizQuestion,
+)
 from app.schemas.chat import (
     SAFE_FALLBACK_BEHAVIOR,
     AgentTraceStep,
@@ -151,6 +161,41 @@ class StreaksRepositoryProtocol(Protocol):
     ) -> Any: ...
 
 
+class ActivitiesRepositoryProtocol(Protocol):
+    """Minimal Activities repository contract used by RevaService for Focus Awareness."""
+
+    def get_awareness_settings(
+        self,
+        *,
+        session_id: str,
+        local_date: str | None = None,
+        timezone_offset_min: int | None = None,
+    ) -> Any: ...
+
+    def log_awareness_checkin(
+        self,
+        *,
+        session_id: str,
+        increment_checkin: bool = True,
+        tuning_hint: str | None = None,
+        local_date: str | None = None,
+        timezone_offset_min: int | None = None,
+    ) -> Any: ...
+
+    def update_awareness_settings(
+        self,
+        *,
+        session_id: str,
+        focus_cam_enabled: bool | None = None,
+        screen_watch_enabled: bool | None = None,
+        thresholds: Any | None = None,
+        allowlist: list[str] | None = None,
+        blocklist: list[str] | None = None,
+        local_date: str | None = None,
+        timezone_offset_min: int | None = None,
+    ) -> Any: ...
+
+
 class _InMemoryFallbackRepository:
     """Lightweight fallback store used only if PR-04 MemoryRepository is not yet present."""
 
@@ -273,6 +318,19 @@ def get_default_streaks_repo(db_path: str | Path | None = None) -> StreaksReposi
     except ImportError:
         return None
     return StreaksRepository(db_path=db_path, initialize=False)
+
+
+def get_default_activities_repo(
+    db_path: str | Path | None = None,
+) -> ActivitiesRepositoryProtocol | None:
+    """Return SQLite ActivitiesRepository bound to `db_path` (or configured default)."""
+    try:
+        from app.repositories.activities_repo import (
+            ActivitiesRepository,  # type: ignore[import-not-found]
+        )
+    except ImportError:
+        return None
+    return ActivitiesRepository(db_path=db_path, initialize=False)
 
 
 class OrchestratorTurnPayload(BaseModel):
@@ -763,6 +821,293 @@ def _build_streak_reaction_event(
     return (event, fallback)
 
 
+_NON_INCREMENT_CHECKIN_SIGNALS = frozenset({"cam_enabled", "welcome_back", "false_alarm"})
+_DROWSY_CHECKIN_SIGNALS = frozenset({"drowsy", "eyes_closed", "yawning"})
+_HOST_DISPLAY_LABELS: dict[str, str] = {
+    "youtube.com": "YouTube",
+    "instagram.com": "Instagram",
+    "tiktok.com": "TikTok",
+    "twitch.tv": "Twitch",
+    "reddit.com": "Reddit",
+    "netflix.com": "Netflix",
+}
+
+
+def _pretty_host_label(host: str | None) -> str:
+    raw = (host or "").strip().lower()
+    if raw.startswith("www."):
+        raw = raw[4:]
+    if not raw:
+        return "another site"
+    return _HOST_DISPLAY_LABELS.get(raw, raw)
+
+
+def _should_offer_allowlist(
+    *,
+    signal: AwarenessSignal,
+    action: AwarenessAction | None,
+    host: str | None,
+    study_confirmations_for_host: int,
+    allowlist: list[str],
+) -> bool:
+    if signal != "site_check" or action != "studying" or not host:
+        return False
+    if study_confirmations_for_host < 2:
+        return False
+    normalized_host = host.strip().lower()
+    return normalized_host not in {item.strip().lower() for item in allowlist}
+
+
+def _build_focus_quick_replies(
+    *,
+    signal: AwarenessSignal,
+    action: AwarenessAction | None,
+    host: str | None,
+    offer_allowlist: bool,
+) -> list[QuickReplyOption]:
+    if offer_allowlist and host:
+        return [
+            QuickReplyOption(
+                id="allowlist_yes",
+                label="Yes, allowlist it",
+                action="allowlist_yes",
+                host=host,
+            ),
+            QuickReplyOption(
+                id="allowlist_no",
+                label="Just this once",
+                action="allowlist_no",
+                host=host,
+            ),
+        ]
+    if action is not None or signal in _NON_INCREMENT_CHECKIN_SIGNALS:
+        return []
+    if signal in _DROWSY_CHECKIN_SIGNALS:
+        return [
+            QuickReplyOption(id="stretch", label="Stretch break", action="stretch"),
+            QuickReplyOption(id="play_game", label="Play a game", action="play_game"),
+            QuickReplyOption(
+                id="short_rest",
+                label="Short rest",
+                action="short_rest",
+                duration_minutes=10,
+            ),
+            QuickReplyOption(id="im_fine", label="I'm fine", action="im_fine"),
+            QuickReplyOption(id="false_alarm", label="That's not right", action="false_alarm"),
+        ]
+    if signal in {"phone", "site_check", "tab_left"}:
+        study_host = host if signal == "site_check" else None
+        return [
+            QuickReplyOption(
+                id="studying",
+                label="Studying",
+                action="studying",
+                host=study_host,
+            ),
+            QuickReplyOption(
+                id="just_a_break",
+                label="Just a break",
+                action="just_a_break",
+                duration_minutes=5,
+            ),
+            QuickReplyOption(id="not_now", label="Not now", action="not_now"),
+            QuickReplyOption(id="false_alarm", label="That's not right", action="false_alarm"),
+        ]
+    if signal in {"away", "head_turned"}:
+        return [
+            QuickReplyOption(id="im_fine", label="I'm fine", action="im_fine"),
+            QuickReplyOption(
+                id="short_rest",
+                label="Short rest",
+                action="short_rest",
+                duration_minutes=5,
+            ),
+            QuickReplyOption(id="not_now", label="Not now", action="not_now"),
+            QuickReplyOption(id="false_alarm", label="That's not right", action="false_alarm"),
+        ]
+    if signal == "drift_escalate":
+        return [
+            QuickReplyOption(id="play_game", label="Play a game", action="play_game"),
+            QuickReplyOption(
+                id="short_rest",
+                label="Short rest",
+                action="short_rest",
+                duration_minutes=10,
+            ),
+            QuickReplyOption(id="im_fine", label="I'm fine", action="im_fine"),
+        ]
+    if signal == "distress_care":
+        return [
+            QuickReplyOption(
+                id="short_rest",
+                label="Short rest",
+                action="short_rest",
+                duration_minutes=10,
+            ),
+            QuickReplyOption(id="im_fine", label="I'm okay", action="im_fine"),
+            QuickReplyOption(id="not_now", label="Not now", action="not_now"),
+        ]
+    return []
+
+
+def _build_focus_checkin_fallback_dialogue(
+    *,
+    signal: AwarenessSignal,
+    host: str | None,
+    action: AwarenessAction | None,
+    minutes_studied_today: int,
+    checkins_today: int,
+    drift_count: int,
+    tuning_hint: str | None,
+    offer_allowlist: bool,
+) -> str:
+    """Build a warm, varied, non-judgmental offline fallback for Focus Awareness check-ins."""
+    variant = checkins_today % 3
+    study_note = (
+        f" (you've already done {minutes_studied_today}m today)"
+        if minutes_studied_today >= 10
+        else ""
+    )
+    host_label = _pretty_host_label(host)
+
+    if action == "false_alarm" or signal == "false_alarm":
+        ack = " Got it, I'll tune my check-ins around that!" if tuning_hint else ""
+        return (
+            f"Oops, my bad! Thanks for letting me know—carrying on!{ack}",
+            f"Aha, totally my mistake! Appreciate the heads-up—keep right on going.{ack}",
+            f"Got it, false alarm on my end! Back to quiet mode in Focus.{ack}",
+        )[variant]
+
+    if offer_allowlist and host:
+        return (
+            f"You've used {host_label} for studying a few times now—want me to add it "
+            "to your allowlist so I don't interrupt you there?"
+        )
+
+    if action == "allowlist_yes":
+        if host:
+            return f"Got it! I'll treat {host_label} as a study site for you."
+        return "Got it! Just let me know which site you'd like me to treat as a study site."
+    if action == "allowlist_no":
+        return "No problem—just for this session, carry on!"
+    if action in {"studying", "im_fine"}:
+        return "Awesome, thanks for letting me know! I'll keep things quiet for a while."
+    if action in {"just_a_break", "short_rest", "stretch"}:
+        return "Sounds good—enjoy your breather, and I'll be right here in Focus when you're back."
+    if action == "play_game":
+        return "Have fun resetting in Games! I'll pause check-ins while you play."
+    if action == "not_now":
+        return "No worries at all—I'll give you space. Carry on whenever you're ready."
+
+    if signal == "cam_enabled":
+        return "I'm here with you. I'll only nudge you if you look like you need it."
+    if signal in _DROWSY_CHECKIN_SIGNALS:
+        return (
+            f"You look sleepy{study_note}. Want a quick stretch, a 2-minute round in Games, "
+            "or a short rest?",
+            f"Energy dipping a bit{study_note}? Want a stretch, a quick break in Games, "
+            "or a few minutes to rest your eyes?",
+            f"Low-energy moment{study_note}? Happy to pause while you grab water or rest.",
+        )[variant]
+    if signal == "phone":
+        return (
+            "Looks like you're on your phone for a bit. Studying, or a little break?",
+            f"Checking notes on your phone, or taking a breather{study_note}? No rush either way!",
+            "Quick check-in—using your phone for Study, or taking a short pause?",
+        )[variant]
+    if signal == "site_check":
+        return (
+            f"I see you're on {host_label}. Is this for studying, or a little break?",
+            f"Spending a bit on {host_label}{study_note}—is this for studying, or break time?",
+            f"Quick friendly check from Focus: still studying on {host_label}, or taking a rest?",
+        )[variant]
+    if signal == "tab_left":
+        return (
+            "Looks like you stepped away from this tab, all good?",
+            f"Checking in quietly{study_note}—studying in another tab, or taking a mini break?",
+            "Just waving from Focus—are we looking something up or resting for a moment?",
+        )[variant]
+    if signal == "welcome_back":
+        return (
+            "Welcome back! Ready to jump in?",
+            f"Good to see you back{study_note}! Want to pick up in Focus or chat in Study?",
+            "Welcome back to your desk—ready when you are, no pressure!",
+        )[variant]
+    if signal == "drift_escalate":
+        step = drift_count % 3 if drift_count > 0 else variant
+        if step == 0:
+            return (
+                f"You've already done a lot today{study_note}! "
+                "Want to ease back in together, or take a short breather?"
+            )
+        if step == 1:
+            return "Feeling a bit scattered? A quick 2-minute round in Games might help reset!"
+        return (
+            "Totally okay to switch gears—want a lighter topic in Study, "
+            "or should we take a real rest for now?"
+        )
+    if signal == "distress_care":
+        return (
+            "I'm really sorry things feel heavy right now. Please take real care—"
+            "talking with a trusted adult or friend can help.",
+            "Your wellbeing matters more than any study timer. Pause, breathe, "
+            "and consider reaching out to someone you trust.",
+            "I'm right here with you, and it's completely okay to pause everything "
+            "and talk with a trusted adult or counselor.",
+        )[variant]
+    return (
+        "Everything okay? Take your time, I'll be here.",
+        f"Checking in gently{study_note}—still working nearby, or stepping away for a bit?",
+        "No hurry at all—whenever you're ready, we can pick right back up in Study or Focus.",
+    )[variant]
+
+
+def _build_offline_quiz_fallback(
+    *,
+    topic: str,
+    count: int,
+    difficulty: QuizDifficulty,
+) -> QuizGenerateResponse:
+    """Build deterministic schema-valid offline quiz questions when LLM is unavailable."""
+    clean_topic = topic.strip() or "General Knowledge"
+    _ensure_repo_root_on_path()
+    try:
+        from agents.src.quiz_bank import (  # type: ignore[import-not-found]
+            build_offline_quiz_questions,
+        )
+
+        raw_questions = build_offline_quiz_questions(clean_topic, count, difficulty)
+        questions = [QuizQuestion.model_validate(item) for item in raw_questions]
+        return QuizGenerateResponse(
+            topic=clean_topic,
+            source="fallback",
+            questions=questions,
+        )
+    except Exception:
+        logger.warning("Bundled agents quiz_bank unavailable; using minimal emergency fallback.")
+        emergency = [
+            QuizQuestion(
+                id="q_01",
+                prompt="Which planet is known as the Red Planet?",
+                options=["Venus", "Mars", "Jupiter", "Mercury"],
+                correct_index=1,
+                explanation="Iron oxide on Mars gives it its reddish color.",
+            ),
+            QuizQuestion(
+                id="q_02",
+                prompt="What gas do plants primarily absorb during photosynthesis?",
+                options=["Oxygen", "Nitrogen", "Carbon dioxide", "Hydrogen"],
+                correct_index=2,
+                explanation="Plants use carbon dioxide, water, and sunlight to make glucose.",
+            ),
+        ]
+        return QuizGenerateResponse(
+            topic=clean_topic,
+            source="fallback",
+            questions=emergency[: max(1, min(count, len(emergency)))],
+        )
+
+
 class RevaService:
     """Orchestration service connecting SQLite memory, agents, and fallback handling."""
 
@@ -772,6 +1117,7 @@ class RevaService:
         memory_repo: MemoryRepositoryProtocol | None = None,
         store_repo: StoreRepositoryProtocol | None = None,
         streaks_repo: StreaksRepositoryProtocol | None = None,
+        activities_repo: ActivitiesRepositoryProtocol | None = None,
         orchestrator: Any | None = None,
         llm_timeout_sec: float = 30.0,
         reaction_timeout_sec: float = 6.0,
@@ -790,6 +1136,12 @@ class RevaService:
             self._streaks_repo = get_default_streaks_repo(repo_db_path)
         else:
             self._streaks_repo = None
+        if activities_repo is not None:
+            self._activities_repo: ActivitiesRepositoryProtocol | None = activities_repo
+        elif memory_repo is None or repo_db_path is not None:
+            self._activities_repo = get_default_activities_repo(repo_db_path)
+        else:
+            self._activities_repo = None
         self._orchestrator_injected = orchestrator is not None
         self._orchestrator = (
             orchestrator if orchestrator is not None else _load_default_orchestrator()
@@ -1541,6 +1893,279 @@ class RevaService:
             validation_status=normalized.validation_status,
             behavior=normalized.behavior,
         )
+
+    def _load_focus_checkin_state(
+        self,
+        *,
+        session_id: str,
+        fallback_minutes: int,
+        fallback_checkins: int,
+        should_increment: bool,
+        tuning_hint_to_save: str | None,
+        allowlist_host_to_add: str | None,
+        local_date: str | None,
+        timezone_offset_min: int | None,
+    ) -> tuple[int, int, list[str], bool]:
+        """Read authoritative today_minutes/allowlist and update checkins_today/tuning_hint."""
+        from app.repositories.streaks_repo import LocalDateOutOfRangeError
+
+        today_minutes = fallback_minutes
+        if self._streaks_repo is not None:
+            try:
+                status_obj = self._streaks_repo.get_status(
+                    session_id=session_id,
+                    local_date=local_date,
+                    timezone_offset_min=timezone_offset_min,
+                )
+                today_minutes = max(0, int(getattr(status_obj, "today_minutes", 0) or 0))
+            except LocalDateOutOfRangeError:
+                raise
+            except Exception:
+                logger.warning(
+                    "Failed to load today_minutes for focus check-in on session %s.",
+                    session_id,
+                    exc_info=True,
+                )
+
+        allowlist: list[str] = []
+        persisted_checkins = max(0, fallback_checkins)
+        tuning_hint_saved = False
+        if self._activities_repo is not None:
+            try:
+                settings = self._activities_repo.get_awareness_settings(
+                    session_id=session_id,
+                    local_date=local_date,
+                    timezone_offset_min=timezone_offset_min,
+                )
+                raw_allowlist = getattr(settings, "allowlist", None)
+                if isinstance(raw_allowlist, list):
+                    allowlist = [str(item) for item in raw_allowlist]
+                persisted_checkins = max(0, int(getattr(settings, "checkins_today", 0) or 0))
+
+                if allowlist_host_to_add:
+                    existing_lower = {item.strip().lower() for item in allowlist}
+                    raw_blocklist = getattr(settings, "blocklist", None)
+                    blocklist = (
+                        [str(item) for item in raw_blocklist]
+                        if isinstance(raw_blocklist, list)
+                        else []
+                    )
+                    # A study site can't stay blocked too, or REVA keeps checking in on it.
+                    updated_blocklist = [
+                        item for item in blocklist if item.strip().lower() != allowlist_host_to_add
+                    ]
+                    blocklist_changed = len(updated_blocklist) != len(blocklist)
+                    if allowlist_host_to_add not in existing_lower or blocklist_changed:
+                        updated_allowlist = (
+                            allowlist
+                            if allowlist_host_to_add in existing_lower
+                            else [*allowlist, allowlist_host_to_add]
+                        )
+                        update_fn = getattr(
+                            self._activities_repo, "update_awareness_settings", None
+                        )
+                        if callable(update_fn):
+                            if len(updated_allowlist) <= MAX_HOST_LIST_SIZE:
+                                update_fn(
+                                    session_id=session_id,
+                                    allowlist=updated_allowlist,
+                                    blocklist=updated_blocklist if blocklist_changed else None,
+                                    local_date=local_date,
+                                    timezone_offset_min=timezone_offset_min,
+                                )
+                                allowlist = updated_allowlist
+                            else:
+                                logger.warning(
+                                    "Cannot add %r to allowlist for session %s: "
+                                    "max size %d reached.",
+                                    allowlist_host_to_add,
+                                    session_id,
+                                    MAX_HOST_LIST_SIZE,
+                                )
+
+                if should_increment or tuning_hint_to_save is not None:
+                    log_result = self._activities_repo.log_awareness_checkin(
+                        session_id=session_id,
+                        increment_checkin=should_increment,
+                        tuning_hint=tuning_hint_to_save,
+                        local_date=local_date,
+                        timezone_offset_min=timezone_offset_min,
+                    )
+                    persisted_checkins = max(0, int(getattr(log_result, "checkins_today", 0) or 0))
+                    tuning_hint_saved = bool(getattr(log_result, "tuning_hint_saved", False))
+            except LocalDateOutOfRangeError:
+                raise
+            except Exception:
+                logger.warning(
+                    "Failed to update focus awareness state for session %s.",
+                    session_id,
+                    exc_info=True,
+                )
+                persisted_checkins = max(0, fallback_checkins + (1 if should_increment else 0))
+        elif should_increment:
+            persisted_checkins = max(0, fallback_checkins + 1)
+
+        return today_minutes, persisted_checkins, allowlist, tuning_hint_saved
+
+    async def generate_focus_checkin(
+        self,
+        *,
+        session_id: str,
+        signal: AwarenessSignal,
+        duration_sec: int = 0,
+        host: str | None = None,
+        action: AwarenessAction | None = None,
+        checkins_today: int = 0,
+        minutes_studied_today: int = 0,
+        tuning_hint: str | None = None,
+        drift_count: int = 0,
+        study_confirmations_for_host: int = 0,
+        local_date: str | None = None,
+        timezone_offset_min: int | None = None,
+    ) -> FocusAwarenessCheckinResponse:
+        """Generate a non-judgmental Focus Awareness check-in with strict privacy & zero penalty."""
+        memories, personality, _turns = await asyncio.to_thread(
+            self._load_session_context, session_id
+        )
+        is_false_alarm = action == "false_alarm" or signal == "false_alarm"
+        should_increment = action is None and signal not in _NON_INCREMENT_CHECKIN_SIGNALS
+        tuning_hint_to_save = tuning_hint if (is_false_alarm and tuning_hint) else None
+        allowlist_host_to_add = (
+            host.strip().lower() if (action == "allowlist_yes" and host) else None
+        )
+
+        today_minutes, persisted_checkins, allowlist, tuning_hint_saved = await asyncio.to_thread(
+            self._load_focus_checkin_state,
+            session_id=session_id,
+            fallback_minutes=minutes_studied_today,
+            fallback_checkins=checkins_today,
+            should_increment=should_increment,
+            tuning_hint_to_save=tuning_hint_to_save,
+            allowlist_host_to_add=allowlist_host_to_add,
+            local_date=local_date,
+            timezone_offset_min=timezone_offset_min,
+        )
+
+        variety_checkins = max(checkins_today, persisted_checkins)
+        offer_allowlist = _should_offer_allowlist(
+            signal=signal,
+            action=action,
+            host=host,
+            study_confirmations_for_host=study_confirmations_for_host,
+            allowlist=allowlist,
+        )
+        quick_replies = _build_focus_quick_replies(
+            signal=signal,
+            action=action,
+            host=host,
+            offer_allowlist=offer_allowlist,
+        )
+
+        # Pass only sanitized text metadata (never frames, URLs, paths, titles, or history).
+        event: dict[str, Any] = {
+            "signal": signal,
+            "duration_sec": max(0, duration_sec),
+            "minutes_studied_today": today_minutes,
+            "checkins_today": variety_checkins,
+            "drift_count": max(0, drift_count),
+            "study_confirmations_for_host": max(0, study_confirmations_for_host),
+            "mood": personality.mood,
+        }
+        if host is not None:
+            event["host"] = host
+        if action is not None:
+            event["action"] = action
+        if tuning_hint_to_save is not None:
+            event["tuning_hint"] = tuning_hint_to_save
+
+        fallback_dialogue = _build_focus_checkin_fallback_dialogue(
+            signal=signal,
+            host=host,
+            action=action,
+            minutes_studied_today=today_minutes,
+            checkins_today=variety_checkins,
+            drift_count=drift_count,
+            tuning_hint=tuning_hint_to_save,
+            offer_allowlist=offer_allowlist,
+        )
+
+        normalized = await self._run_with_fallback(
+            fn_name="run_focus_checkin_reaction",
+            args=(event, [m.model_dump() for m in memories], personality.model_dump()),
+            fallback_dialogue=fallback_dialogue,
+            personality_state=personality,
+            kwargs={"deadline_sec": self._reaction_budget_sec()},
+            timeout_sec=self._reaction_budget_sec(),
+        )
+        return FocusAwarenessCheckinResponse(
+            dialogue=normalized.dialogue,
+            validation_status=normalized.validation_status,
+            behavior=normalized.behavior,
+            quick_replies=quick_replies,
+            checkins_today=persisted_checkins,
+            tuning_hint_saved=tuning_hint_saved,
+            offer_allowlist=offer_allowlist,
+        )
+
+    async def generate_quiz_questions(
+        self,
+        *,
+        session_id: str,
+        topic: str,
+        count: int = 8,
+        difficulty: QuizDifficulty = "mixed",
+    ) -> QuizGenerateResponse:
+        """Generate trivia questions via orchestrator with deterministic offline fallback."""
+        memories, _personality, _turns = await asyncio.to_thread(
+            self._load_session_context,
+            session_id,
+            memory_limit=4,
+        )
+        short_circuit_reason = self._should_short_circuit_fallback()
+        if short_circuit_reason is not None:
+            logger.info("Quiz generation using offline fallback: %s", short_circuit_reason)
+            return _build_offline_quiz_fallback(
+                topic=topic,
+                count=count,
+                difficulty=difficulty,
+            )
+
+        target_fn = getattr(self._orchestrator, "run_quiz_questions_generate", None)
+        if target_fn is None:
+            logger.warning("run_quiz_questions_generate unavailable; using offline fallback.")
+            return _build_offline_quiz_fallback(
+                topic=topic,
+                count=count,
+                difficulty=difficulty,
+            )
+
+        quiz_kwargs = _filter_supported_kwargs(
+            target_fn,
+            {"memories": [m.model_dump() for m in memories]},
+        )
+        try:
+            raw_result = await self._invoke_callable(
+                target_fn,
+                topic,
+                count,
+                difficulty,
+                timeout_sec=self._llm_timeout_sec,
+                **quiz_kwargs,
+            )
+            payload = _to_plain_dict(raw_result)
+            if not str(payload.get("topic") or "").strip():
+                payload["topic"] = topic
+            validated = QuizGenerateResponse.model_validate(payload)
+            if len(validated.questions) > count:
+                validated = validated.model_copy(update={"questions": validated.questions[:count]})
+            return validated
+        except Exception as exc:
+            logger.warning("run_quiz_questions_generate failed cleanly with fallback: %s", exc)
+            return _build_offline_quiz_fallback(
+                topic=topic,
+                count=count,
+                difficulty=difficulty,
+            )
 
 
 def _infer_time_of_day() -> str:

@@ -13,11 +13,11 @@ from app.db import db_session, get_db_path, init_db
 from app.economy_config import (
     DEFAULT_AWARENESS_ALLOWLIST,
     DEFAULT_AWARENESS_BLOCKLIST,
-    FOCUS_CAM_BONUS_COINS,
-    GAME_COMPLETION_COINS,
     GAME_DAILY_COIN_CAP,
     calculate_sprint_rewards,
     default_awareness_thresholds,
+    get_focus_cam_bonus_coins,
+    get_game_completion_coins,
 )
 from app.repositories.memory_repo import upsert_memory_on_conn, utc_now_iso
 from app.repositories.store_repo import credit_coins_on_conn, ensure_wallet_on_conn
@@ -288,8 +288,9 @@ class ActivitiesRepository:
                 )
                 if resolved_date is None:  # completed=True always resolves a date above
                     raise RuntimeError("local date was not resolved for a completed sprint")
+                focus_cam_bonus_unit = get_focus_cam_bonus_coins()
                 focus_cam_bonus = (
-                    FOCUS_CAM_BONUS_COINS if focus_cam_active and minutes_added > 0 else 0
+                    focus_cam_bonus_unit if focus_cam_active and minutes_added > 0 else 0
                 )
                 reward_summary = record_study_progress_on_conn(
                     conn,
@@ -500,14 +501,15 @@ class ActivitiesRepository:
             )
 
             coins_earned = 0
-            if GAME_COMPLETION_COINS > 0 and (won or score > 0 or rounds > 0):
+            game_completion_coins = get_game_completion_coins()
+            if game_completion_coins > 0 and (won or score > 0 or rounds > 0):
                 already_today = _daily_game_coins_earned_on_conn(
                     conn,
                     session_id=session_id,
                     target_date_iso=target_date_iso,
                 )
                 remaining_cap = max(0, GAME_DAILY_COIN_CAP - already_today)
-                coins_earned = min(GAME_COMPLETION_COINS, remaining_cap)
+                coins_earned = min(game_completion_coins, remaining_cap)
 
             if coins_earned > 0:
                 total_coins = credit_coins_on_conn(

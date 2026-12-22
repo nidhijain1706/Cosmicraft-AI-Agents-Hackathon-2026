@@ -12,6 +12,8 @@ from app.repositories.streaks_repo import LocalDateOutOfRangeError
 from app.routers.chat import RevaServiceDep
 from app.routers.streaks import _validate_query_local_date
 from app.schemas.activities import (
+    FocusAwarenessCheckinRequest,
+    FocusAwarenessCheckinResponse,
     FocusAwarenessLogRequest,
     FocusAwarenessLogResponse,
     FocusAwarenessSettingsResponse,
@@ -27,6 +29,8 @@ from app.schemas.activities import (
     GameHighScoresResponse,
     GameResultRequest,
     GameResultResponse,
+    QuizGenerateRequest,
+    QuizGenerateResponse,
     SimonResultRequest,
     SimonResultResponse,
 )
@@ -264,3 +268,51 @@ def log_focus_awareness_checkin(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
+
+
+@router.post(
+    "/focus/awareness/checkin",
+    response_model=FocusAwarenessCheckinResponse,
+)
+async def focus_awareness_checkin(
+    payload: FocusAwarenessCheckinRequest,
+    service: RevaServiceDep,
+) -> FocusAwarenessCheckinResponse:
+    """Orchestrate a warm, non-judgmental Focus Awareness check-in with zero penalties."""
+    try:
+        return await service.generate_focus_checkin(
+            session_id=payload.session_id,
+            signal=payload.signal,
+            duration_sec=payload.duration_sec,
+            host=payload.host,
+            action=payload.action,
+            checkins_today=payload.checkins_today,
+            minutes_studied_today=payload.minutes_studied_today,
+            tuning_hint=payload.tuning_hint,
+            drift_count=payload.drift_count,
+            study_confirmations_for_host=payload.study_confirmations_for_host,
+            local_date=payload.local_date,
+            timezone_offset_min=payload.timezone_offset_min,
+        )
+    except LocalDateOutOfRangeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post(
+    "/games/quiz/generate",
+    response_model=QuizGenerateResponse,
+)
+async def generate_quiz_questions(
+    payload: QuizGenerateRequest,
+    service: RevaServiceDep,
+) -> QuizGenerateResponse:
+    """Generate Quick Quiz Dash trivia questions with deterministic offline fallback."""
+    return await service.generate_quiz_questions(
+        session_id=payload.session_id,
+        topic=payload.topic,
+        count=payload.count,
+        difficulty=payload.difficulty,
+    )

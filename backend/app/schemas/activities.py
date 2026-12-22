@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_serializer
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 from app.economy_config import (
     AWAY_THRESHOLD_SEC,
@@ -20,11 +20,17 @@ from app.economy_config import (
     YAWN_COUNT_THRESHOLD,
     YAWN_WINDOW_SEC,
 )
+from app.schemas.chat import BehaviorJSON, ValidationStatus
 from app.schemas.memory import MemoryFact, NonBlankStr
 from app.schemas.streaks import OptionalLocalDateStr, RewardSummary, TimezoneOffsetMin
 
 MAX_FOCUS_DURATION_SEC = 4 * 3600
 MAX_TOPIC_LENGTH = 120
+MAX_QUIZ_TOPIC_LENGTH = 80
+MAX_QUIZ_COUNT = 12
+# Check-in counters only shape REVA's wording; anything above these is not a real day.
+MAX_CHECKIN_MINUTES_TODAY = 24 * 60
+MAX_CHECKIN_COUNT = 1000
 MAX_GAME_METADATA_KEYS = 8
 MAX_GAME_METADATA_KEY_LEN = 40
 MAX_GAME_METADATA_STR_LEN = 64
@@ -145,8 +151,32 @@ def _validate_optional_tuning_hint(value: str | None) -> str | None:
         return None
     if len(stripped) > MAX_TUNING_HINT_LENGTH:
         raise ValueError(f"tuning_hint must be at most {MAX_TUNING_HINT_LENGTH} characters.")
-    if _URL_LIKE_RE.search(stripped):
-        raise ValueError("tuning_hint must not contain URLs or media data URIs.")
+    lowered = stripped.lower()
+    if (
+        _URL_LIKE_RE.search(stripped)
+        or "://" in lowered
+        or "data:" in lowered
+        or "base64" in lowered
+        or _BASE64_BLOB_RE.fullmatch(stripped)
+    ):
+        raise ValueError(
+            "tuning_hint must not contain URLs, URI schemes, data URIs, or base64 blobs."
+        )
+    return stripped
+
+
+def _validate_optional_hostname(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return validate_hostname(value)
+
+
+def _validate_quiz_topic(value: str) -> str:
+    stripped = value.strip()
+    if not stripped:
+        raise ValueError("topic must not be empty or whitespace-only.")
+    if len(stripped) > MAX_QUIZ_TOPIC_LENGTH:
+        raise ValueError(f"topic must be at most {MAX_QUIZ_TOPIC_LENGTH} characters.")
     return stripped
 
 
@@ -157,7 +187,39 @@ GameMetadata = Annotated[
     AfterValidator(_validate_game_metadata),
 ]
 HostnameList = Annotated[list[str], AfterValidator(_validate_hostname_list)]
+OptionalHostname = Annotated[str | None, AfterValidator(_validate_optional_hostname)]
 OptionalTuningHint = Annotated[str | None, AfterValidator(_validate_optional_tuning_hint)]
+QuizTopicStr = Annotated[str, AfterValidator(_validate_quiz_topic)]
+
+AwarenessSignal = Literal[
+    "drowsy",
+    "eyes_closed",
+    "yawning",
+    "phone",
+    "site_check",
+    "tab_left",
+    "head_turned",
+    "away",
+    "cam_enabled",
+    "welcome_back",
+    "drift_escalate",
+    "false_alarm",
+    "distress_care",
+]
+AwarenessAction = Literal[
+    "stretch",
+    "play_game",
+    "short_rest",
+    "im_fine",
+    "studying",
+    "just_a_break",
+    "not_now",
+    "false_alarm",
+    "allowlist_yes",
+    "allowlist_no",
+]
+QuizDifficulty = Literal["easy", "medium", "mixed"]
+QuizSource = Literal["llm", "mock", "fallback"]
 
 
 class FocusStartRequest(BaseModel):
@@ -387,3 +449,90 @@ class FocusAwarenessLogResponse(BaseModel):
     checkins_today: int
     checkins_date: str
     tuning_hint_saved: bool
+
+
+class FocusAwarenessCheckinRequest(BaseModel):
+    """Request payload for POST /v1/focus/awareness/checkin (rejects media/URL fields)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: NonBlankStr
+    signal: AwarenessSignal
+    duration_sec: int = Field(default=0, ge=0, le=MAX_FOCUS_DURATION_SEC)
+    host: OptionalHostname = None
+    action: AwarenessAction | None = None
+    checkins_today: int = Field(default=0, ge=0, le=MAX_CHECKIN_COUNT)
+    minutes_studied_today: int = Field(default=0, ge=0, le=MAX_CHECKIN_MINUTES_TODAY)
+    tuning_hint: OptionalTuningHint = None
+    drift_count: int = Field(default=0, ge=0, le=MAX_CHECKIN_COUNT)
+    study_confirmations_for_host: int = Field(default=0, ge=0, le=MAX_CHECKIN_COUNT)
+    local_date: OptionalLocalDateStr = None
+    timezone_offset_min: TimezoneOffsetMin = None
+
+
+class QuickReplyOption(BaseModel):
+    """Quick-reply button rendered beside REVA on Focus and Study chat."""
+
+    id: str
+    label: str
+    action: AwarenessAction
+    duration_minutes: int | None = None
+    host: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_none_optionals(self, handler: Any) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.duration_minutes is None:
+            data.pop("duration_minutes", None)
+        if self.host is None:
+            data.pop("host", None)
+        return data
+
+
+class FocusAwarenessCheckinResponse(BaseModel):
+    """Response payload for POST /v1/focus/awareness/checkin."""
+
+    dialogue: str
+    validation_status: ValidationStatus
+    behavior: BehaviorJSON
+    quick_replies: list[QuickReplyOption] = Field(default_factory=list)
+    checkins_today: int = Field(ge=0)
+    tuning_hint_saved: bool = False
+    offer_allowlist: bool = False
+
+
+class QuizQuestion(BaseModel):
+    """One validated multiple-choice question for Quick Quiz Dash."""
+
+    id: NonBlankStr
+    prompt: NonBlankStr
+    options: list[NonBlankStr] = Field(min_length=3, max_length=4)
+    correct_index: int = Field(ge=0, le=3)
+    explanation: NonBlankStr
+
+    @model_validator(mode="after")
+    def _validate_correct_index_and_options(self) -> QuizQuestion:
+        if not (0 <= self.correct_index < len(self.options)):
+            raise ValueError("correct_index must be within [0, len(options) - 1].")
+        if len({opt.casefold() for opt in self.options}) != len(self.options):
+            raise ValueError("options must be distinct.")
+        return self
+
+
+class QuizGenerateRequest(BaseModel):
+    """Request payload for POST /v1/games/quiz/generate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: NonBlankStr = "student_default"
+    topic: QuizTopicStr
+    count: int = Field(default=8, ge=1, le=MAX_QUIZ_COUNT)
+    difficulty: QuizDifficulty = "mixed"
+
+
+class QuizGenerateResponse(BaseModel):
+    """Response payload for POST /v1/games/quiz/generate."""
+
+    topic: str
+    source: QuizSource
+    questions: list[QuizQuestion] = Field(min_length=1)

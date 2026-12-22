@@ -1730,11 +1730,11 @@ Receives tiny text/event context, invokes `RevaService.generate_focus_checkin()`
 - `duration_sec` (`int`, optional, default `0`): Non-negative seconds (`>= 0`, `<= 14400`).
 - `host` (`string | null`, optional): Validated hostname only (see §11.1); rejected with `422` if a URL/path/query/title is passed.
 - `action` (`string | null`, optional): Student quick-reply trigger (`"stretch"`, `"play_game"`, `"short_rest"`, `"im_fine"`, `"studying"`, `"just_a_break"`, `"not_now"`, `"false_alarm"`, `"allowlist_yes"`, `"allowlist_no"`, or `null`).
-- `checkins_today` (`int`, optional, default `0`): Non-negative count for phrasing variety (server uses `max(payload, stored)` when incrementing).
-- `minutes_studied_today` (`int`, optional, default `0`): Non-negative minutes (`RevaService` reads authoritative `today_minutes` from `StreaksRepository` when available).
+- `checkins_today` (`int`, optional, default `0`): Non-negative count (`<= 1000`) for phrasing variety (server uses `max(payload, stored)` when incrementing).
+- `minutes_studied_today` (`int`, optional, default `0`): Non-negative minutes, `<= 1440` (`RevaService` reads authoritative `today_minutes` from `StreaksRepository` when available).
 - `tuning_hint` (`string | null`, optional, max `120` chars): Optional benign preference hint persisted only when the student confirms `"false_alarm"`.
-- `drift_count` (`int`, optional, default `0`): Non-negative count used to pace gentle `drift_escalate` suggestions.
-- `study_confirmations_for_host` (`int`, optional, default `0`): Non-negative count used to offer allowlisting a dual-use site (e.g., `youtube.com`) after repeated `"Studying"` replies (`>= 2–3`).
+- `drift_count` (`int`, optional, default `0`): Non-negative count (`<= 1000`) used to pace gentle `drift_escalate` suggestions.
+- `study_confirmations_for_host` (`int`, optional, default `0`): Non-negative count (`<= 1000`) used to offer allowlisting a dual-use site (e.g., `youtube.com`) after repeated `"Studying"` replies (`>= 2–3`).
 - `local_date` / `timezone_offset_min` (optional): Same rules as Section 8.2.
 
 **Response (`200 OK`):**
@@ -1783,6 +1783,7 @@ Receives tiny text/event context, invokes `RevaService.generate_focus_checkin()`
   - Drowsy / eyes closed / yawning: `[Stretch break] [Play a game] [Short rest] [I'm fine]` (`short_rest` carries `duration_minutes: 10`).
   - Phone / `site_check`: `[Studying] [Just a break] [Not now]` (`just_a_break` carries `duration_minutes: 5`).
   - Allowlist promotion (when `offer_allowlist: true`): `[Yes, allowlist it] [Just this once]`.
+  - Sending `action: "allowlist_yes"` with `host` adds that host to the session's `allowlist` (idempotent, at most `100` hosts) and removes it from the `blocklist`, so a site the student confirmed as study is never both. `"allowlist_no"` changes nothing.
   - Any guess check-in may also include `[That's not right]` (`action: "false_alarm"`).
 - `validation_status`: `"passed"` | `"fallback"` (never returns a shaming or `TesterAgent`-unsafe behavior).
 - **Zero-penalty guarantee:** Calling this endpoint never alters `student_wallet` coins or `streak_state`.
