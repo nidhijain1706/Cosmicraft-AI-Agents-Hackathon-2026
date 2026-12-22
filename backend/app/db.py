@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS game_scores (
     won INTEGER NOT NULL,
     score INTEGER NOT NULL,
     rounds INTEGER NOT NULL,
-    played_at TEXT NOT NULL
+    played_at TEXT NOT NULL,
+    metadata_json TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_game_scores_session
@@ -126,6 +127,18 @@ CREATE TABLE IF NOT EXISTS coin_transactions (
 
 CREATE INDEX IF NOT EXISTS idx_coin_transactions_session
     ON coin_transactions (session_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS focus_awareness_settings (
+    session_id TEXT PRIMARY KEY,
+    focus_cam_enabled INTEGER NOT NULL DEFAULT 0,
+    screen_watch_enabled INTEGER NOT NULL DEFAULT 0,
+    thresholds_json TEXT NOT NULL,
+    allowlist_json TEXT NOT NULL,
+    blocklist_json TEXT NOT NULL,
+    checkins_today INTEGER NOT NULL DEFAULT 0,
+    checkins_date TEXT,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -167,16 +180,28 @@ _FOCUS_SESSION_MIGRATIONS: tuple[tuple[str, str], ...] = (
     ("checked_in_at", "TEXT"),
 )
 
+_GAME_SCORE_MIGRATIONS: tuple[tuple[str, str], ...] = (("metadata_json", "TEXT"),)
+
+
+def _apply_column_migrations(
+    conn: sqlite3.Connection,
+    table_name: str,
+    migrations: tuple[tuple[str, str], ...],
+) -> None:
+    """Idempotently add missing columns to an existing SQLite table."""
+    existing_columns = {
+        row["name"] for row in conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+    }
+    for column_name, column_type in migrations:
+        if column_name not in existing_columns:
+            conn.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_type}")
+
 
 def init_db(db_path: str | Path | None = None) -> str:
     """Initialize all REVA SQLite tables, indexes, and idempotent column migrations."""
     resolved = get_db_path(db_path)
     with db_session(resolved) as conn:
         conn.executescript(SCHEMA_SQL)
-        existing_columns = {
-            row["name"] for row in conn.execute("PRAGMA table_info(focus_sessions)").fetchall()
-        }
-        for column_name, column_type in _FOCUS_SESSION_MIGRATIONS:
-            if column_name not in existing_columns:
-                conn.execute(f"ALTER TABLE focus_sessions ADD COLUMN {column_name} {column_type}")
+        _apply_column_migrations(conn, "focus_sessions", _FOCUS_SESSION_MIGRATIONS)
+        _apply_column_migrations(conn, "game_scores", _GAME_SCORE_MIGRATIONS)
     return resolved

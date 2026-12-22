@@ -81,6 +81,56 @@ REST_DAY_WINDOW_DAYS: int = 7
 ELAPSED_GRACE_SECONDS: int = 5
 DEFAULT_MAX_LOCAL_DATE_SKEW_DAYS: int = 2
 
+# Mini-games & Focus Camera optional rewards (strictly positive-only; never penalize).
+GAME_COMPLETION_COINS: int = 5
+GAME_DAILY_COIN_CAP: int = 25
+FOCUS_CAM_BONUS_COINS: int = 5
+
+# Shared "Notice - Wait - Ask - Act" Check-In Engine timing defaults.
+DROWSY_THRESHOLD_SEC: int = 90
+PHONE_THRESHOLD_SEC: int = 180
+HEAD_TURNED_THRESHOLD_SEC: int = 180
+AWAY_THRESHOLD_SEC: int = 180
+SITE_THRESHOLD_SEC: int = 180
+YAWN_COUNT_THRESHOLD: int = 3
+YAWN_WINDOW_SEC: int = 600
+WINDOW_PRESENCE_RATIO: float = 0.8
+SIGNAL_COOLDOWN_SEC: int = 720
+STUDYING_SILENCE_SEC: int = 1500
+
+# Default Screen Awareness hostname lists (dual-use hosts like youtube.com are ambiguous).
+DEFAULT_AWARENESS_ALLOWLIST: tuple[str, ...] = (
+    "docs.google.com",
+    "en.wikipedia.org",
+    "khanacademy.org",
+    "scholar.google.com",
+    "localhost",
+)
+DEFAULT_AWARENESS_BLOCKLIST: tuple[str, ...] = (
+    "instagram.com",
+    "tiktok.com",
+    "twitch.tv",
+    "reddit.com",
+    "netflix.com",
+)
+
+
+def default_awareness_thresholds() -> dict[str, int | float]:
+    """Return a fresh dict of default Focus Awareness check-in timing thresholds."""
+    return {
+        "drowsy_threshold_sec": DROWSY_THRESHOLD_SEC,
+        "phone_threshold_sec": PHONE_THRESHOLD_SEC,
+        "head_turned_threshold_sec": HEAD_TURNED_THRESHOLD_SEC,
+        "away_threshold_sec": AWAY_THRESHOLD_SEC,
+        "site_threshold_sec": SITE_THRESHOLD_SEC,
+        "yawn_count_threshold": YAWN_COUNT_THRESHOLD,
+        "yawn_window_sec": YAWN_WINDOW_SEC,
+        "window_presence_ratio": WINDOW_PRESENCE_RATIO,
+        "signal_cooldown_sec": SIGNAL_COOLDOWN_SEC,
+        "studying_silence_sec": STUDYING_SILENCE_SEC,
+    }
+
+
 STREAK_MILESTONES: tuple[MilestoneRule, ...] = (
     MilestoneRule(days=3, bonus_coins=50),
     MilestoneRule(days=7, bonus_coins=120, freeze_reward=1),
