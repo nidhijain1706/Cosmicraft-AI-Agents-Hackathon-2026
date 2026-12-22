@@ -148,8 +148,17 @@ def _validate_optional_tuning_hint(value: str | None) -> str | None:
         return None
     if len(stripped) > MAX_TUNING_HINT_LENGTH:
         raise ValueError(f"tuning_hint must be at most {MAX_TUNING_HINT_LENGTH} characters.")
-    if _URL_LIKE_RE.search(stripped):
-        raise ValueError("tuning_hint must not contain URLs or media data URIs.")
+    lowered = stripped.lower()
+    if (
+        _URL_LIKE_RE.search(stripped)
+        or "://" in lowered
+        or "data:" in lowered
+        or "base64" in lowered
+        or _BASE64_BLOB_RE.fullmatch(stripped)
+    ):
+        raise ValueError(
+            "tuning_hint must not contain URLs, URI schemes, data URIs, or base64 blobs."
+        )
     return stripped
 
 

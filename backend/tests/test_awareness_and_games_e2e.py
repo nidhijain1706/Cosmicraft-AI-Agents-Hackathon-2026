@@ -192,6 +192,12 @@ def test_default_opt_in_off_and_explicit_enable(client: TestClient) -> None:
         {"host": "user@youtube.com"},
         {"host": "*.youtube.com"},
         {"host": ""},
+        {"tuning_hint": "chrome://settings/privacy"},
+        {"tuning_hint": "ftp://example.com/notes"},
+        {"tuning_hint": "file:///etc/passwd"},
+        {"tuning_hint": "data:text/plain;base64,AAAA"},
+        {"tuning_hint": "has BASE64 token inside"},
+        {"tuning_hint": "SGVsbG8gV29ybGQhSGVsbG8gV29ybGQhSGVsbG8="},
     ],
 )
 def test_checkin_strict_privacy_validation_rejects_media_and_urls(
@@ -357,6 +363,44 @@ def test_checkin_flows_varied_safe_and_zero_penalty(
         "allowlist_no",
     ]
 
+    # Accepting allowlist_yes persists host into focus_awareness_settings.allowlist (idempotent).
+    allow_yes_res = client.post(
+        "/v1/focus/awareness/checkin",
+        json={
+            "session_id": sid,
+            "signal": "site_check",
+            "host": "YOUTUBE.COM",
+            "action": "allowlist_yes",
+            "local_date": local_date,
+        },
+    )
+    assert allow_yes_res.status_code == 200
+    allow_yes_body = allow_yes_res.json()
+    _assert_safe_checkin_response(allow_yes_body, expected_status="passed")
+    assert allow_yes_body["checkins_today"] == 5
+
+    # Repeat allowlist_yes should not duplicate the host.
+    assert (
+        client.post(
+            "/v1/focus/awareness/checkin",
+            json={
+                "session_id": sid,
+                "signal": "site_check",
+                "host": "youtube.com",
+                "action": "allowlist_yes",
+                "local_date": local_date,
+            },
+        ).status_code
+        == 200
+    )
+    settings_after_allow = client.get(
+        "/v1/focus/awareness/settings",
+        params={"session_id": sid, "local_date": local_date},
+    )
+    assert settings_after_allow.status_code == 200
+    allowlist_after = settings_after_allow.json()["allowlist"]
+    assert allowlist_after.count("youtube.com") == 1
+
     # Non-false-alarm action must NOT persist tuning_hint.
     ignore_hint_res = client.post(
         "/v1/focus/awareness/checkin",
@@ -495,6 +539,20 @@ def test_checkin_fallback_when_api_key_missing_or_orchestrator_fails(
                 assert banned not in lowered
             assert "focus & games" not in lowered
             assert "studio" not in lowered
+
+    # allowlist_yes without host must not fall through to the generic check-in fallback.
+    allow_no_host_line = _build_focus_checkin_fallback_dialogue(
+        signal="site_check",
+        host=None,
+        action="allowlist_yes",
+        minutes_studied_today=20,
+        checkins_today=1,
+        drift_count=0,
+        tuning_hint=None,
+        offer_allowlist=False,
+    )
+    assert "study site" in allow_no_host_line.lower()
+    assert "everything okay?" not in allow_no_host_line.lower()
 
 
 def test_quiz_generate_mock_missing_key_outage_and_validation(

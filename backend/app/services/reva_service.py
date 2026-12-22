@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from app.economy_config import COMEBACK_BONUS_COINS, STORE_CATALOG, get_catalog_item
 from app.schemas.activities import (
+    MAX_HOST_LIST_SIZE,
     AwarenessAction,
     AwarenessSignal,
     FocusAwarenessCheckinResponse,
@@ -177,6 +178,19 @@ class ActivitiesRepositoryProtocol(Protocol):
         session_id: str,
         increment_checkin: bool = True,
         tuning_hint: str | None = None,
+        local_date: str | None = None,
+        timezone_offset_min: int | None = None,
+    ) -> Any: ...
+
+    def update_awareness_settings(
+        self,
+        *,
+        session_id: str,
+        focus_cam_enabled: bool | None = None,
+        screen_watch_enabled: bool | None = None,
+        thresholds: Any | None = None,
+        allowlist: list[str] | None = None,
+        blocklist: list[str] | None = None,
         local_date: str | None = None,
         timezone_offset_min: int | None = None,
     ) -> Any: ...
@@ -970,8 +984,10 @@ def _build_focus_checkin_fallback_dialogue(
             "to your allowlist so I don't interrupt you there?"
         )
 
-    if action == "allowlist_yes" and host:
-        return f"Got it! I'll treat {host_label} as a study site for you."
+    if action == "allowlist_yes":
+        if host:
+            return f"Got it! I'll treat {host_label} as a study site for you."
+        return "Got it! Just let me know which site you'd like me to treat as a study site."
     if action == "allowlist_no":
         return "No problem—just for this session, carry on!"
     if action in {"studying", "im_fine"}:
@@ -1886,6 +1902,7 @@ class RevaService:
         fallback_checkins: int,
         should_increment: bool,
         tuning_hint_to_save: str | None,
+        allowlist_host_to_add: str | None,
         local_date: str | None,
         timezone_offset_min: int | None,
     ) -> tuple[int, int, list[str], bool]:
@@ -1924,6 +1941,31 @@ class RevaService:
                 if isinstance(raw_allowlist, list):
                     allowlist = [str(item) for item in raw_allowlist]
                 persisted_checkins = max(0, int(getattr(settings, "checkins_today", 0) or 0))
+
+                if allowlist_host_to_add:
+                    existing_lower = {item.strip().lower() for item in allowlist}
+                    if allowlist_host_to_add not in existing_lower:
+                        updated_allowlist = [*allowlist, allowlist_host_to_add]
+                        update_fn = getattr(
+                            self._activities_repo, "update_awareness_settings", None
+                        )
+                        if callable(update_fn):
+                            if len(updated_allowlist) <= MAX_HOST_LIST_SIZE:
+                                update_fn(
+                                    session_id=session_id,
+                                    allowlist=updated_allowlist,
+                                    local_date=local_date,
+                                    timezone_offset_min=timezone_offset_min,
+                                )
+                                allowlist = updated_allowlist
+                            else:
+                                logger.warning(
+                                    "Cannot add %r to allowlist for session %s: "
+                                    "max size %d reached.",
+                                    allowlist_host_to_add,
+                                    session_id,
+                                    MAX_HOST_LIST_SIZE,
+                                )
 
                 if should_increment or tuning_hint_to_save is not None:
                     log_result = self._activities_repo.log_awareness_checkin(
@@ -1972,6 +2014,9 @@ class RevaService:
         is_false_alarm = action == "false_alarm" or signal == "false_alarm"
         should_increment = action is None and signal not in _NON_INCREMENT_CHECKIN_SIGNALS
         tuning_hint_to_save = tuning_hint if (is_false_alarm and tuning_hint) else None
+        allowlist_host_to_add = (
+            host.strip().lower() if (action == "allowlist_yes" and host) else None
+        )
 
         today_minutes, persisted_checkins, allowlist, tuning_hint_saved = await asyncio.to_thread(
             self._load_focus_checkin_state,
@@ -1980,6 +2025,7 @@ class RevaService:
             fallback_checkins=checkins_today,
             should_increment=should_increment,
             tuning_hint_to_save=tuning_hint_to_save,
+            allowlist_host_to_add=allowlist_host_to_add,
             local_date=local_date,
             timezone_offset_min=timezone_offset_min,
         )
