@@ -985,7 +985,9 @@ def _mock_focus_checkin_reaction(
         )
 
     if signal == "drift_escalate":
-        step = drift_count % 3 if drift_count > 0 else variant
+        # drift_count 1 is the first escalation: encouragement, then a game,
+        # then a lighter topic or rest.
+        step = (drift_count - 1) % 3 if drift_count > 0 else variant
         if step == 0:
             dialogue = (
                 f"{greeting_prefix}You've already done a lot today{study_note}! "

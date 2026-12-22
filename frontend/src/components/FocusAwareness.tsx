@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Focus Awareness in the app shell (#61): the provider that runs the check-in
- * engine for every page, and the card that shows REVA's open check-in with
+ * Focus Awareness in the app shell (#61, #62): the provider that runs the
+ * check-in engine (Focus Cam and Screen Watch) for every page, and the card that shows REVA's open check-in with
  * its buttons (beside REVA on Focus, and as a small card on other pages; the
  * Study chat shows the same buttons under her message).
  */
@@ -14,6 +14,8 @@ import { useRevaSession, useRevaStreaks } from "@/components/RevaSession";
 import { useOpenWorkspaceTab } from "@/components/layout/workspaceNav";
 import type { AwarenessSignalEvent } from "@/lib/checkInEngine";
 import type { FocusCamDetector } from "@/lib/focusCamDetector";
+import type { ScreenWatcher, ScreenWatchMode } from "@/lib/screenWatcher";
+import type { SiteCategory } from "@/lib/siteLists";
 import {
   FocusAwarenessContext,
   useFocusAwareness,
@@ -27,10 +29,17 @@ const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus
 export function FocusAwarenessProvider({
   children,
   createDetector,
+  createScreenWatcher,
 }: {
   children: React.ReactNode;
   /** Tests pass a fake camera. */
   createDetector?: (onSignal: (event: AwarenessSignalEvent) => void, onCameraLost: () => void) => FocusCamDetector;
+  /** Tests pass a fake extension / page visibility. */
+  createScreenWatcher?: (
+    onSignal: (event: AwarenessSignalEvent) => void,
+    categorize: (hostname: string) => SiteCategory,
+    onModeChange: (mode: ScreenWatchMode) => void,
+  ) => ScreenWatcher;
 }) {
   const { sessionId, busy, addMessage, editMessage, playBehavior, sayAloud } = useRevaSession();
   const { streak } = useRevaStreaks();
@@ -49,6 +58,7 @@ export function FocusAwarenessProvider({
     openTab,
     requestBreak,
     createDetector,
+    createScreenWatcher,
   });
   return (
     <FocusAwarenessContext.Provider value={value}>

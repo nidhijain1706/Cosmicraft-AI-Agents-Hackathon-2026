@@ -1034,7 +1034,9 @@ def _build_focus_checkin_fallback_dialogue(
             "Welcome back to your desk—ready when you are, no pressure!",
         )[variant]
     if signal == "drift_escalate":
-        step = drift_count % 3 if drift_count > 0 else variant
+        # drift_count 1 is the first escalation: encouragement, then a game,
+        # then a lighter topic or rest.
+        step = (drift_count - 1) % 3 if drift_count > 0 else variant
         if step == 0:
             return (
                 f"You've already done a lot today{study_note}! "

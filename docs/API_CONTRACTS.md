@@ -1733,8 +1733,8 @@ Receives tiny text/event context, invokes `RevaService.generate_focus_checkin()`
 - `checkins_today` (`int`, optional, default `0`): Non-negative count (`<= 1000`) for phrasing variety (server uses `max(payload, stored)` when incrementing).
 - `minutes_studied_today` (`int`, optional, default `0`): Non-negative minutes, `<= 1440` (`RevaService` reads authoritative `today_minutes` from `StreaksRepository` when available).
 - `tuning_hint` (`string | null`, optional, max `120` chars): Optional benign preference hint persisted only when the student confirms `"false_alarm"`.
-- `drift_count` (`int`, optional, default `0`): Non-negative count (`<= 1000`) used to pace gentle `drift_escalate` suggestions.
-- `study_confirmations_for_host` (`int`, optional, default `0`): Non-negative count (`<= 1000`) used to offer allowlisting a dual-use site (e.g., `youtube.com`) after repeated `"Studying"` replies (`>= 2–3`).
+- `drift_count` (`int`, optional, default `0`): Non-negative count (`<= 1000`) used to pace gentle `drift_escalate` suggestions: `1` is the first escalation (encouragement), `2` offers a game, `3` a lighter topic or real rest, then it cycles. `0` lets REVA pick. The frontend sends `drift_escalate` only from the second site check-in that comes within 20 minutes of a break ending (the first is asked like any site check-in).
+- `study_confirmations_for_host` (`int`, optional, default `0`): Non-negative count (`<= 1000`) used to offer allowlisting a dual-use site (e.g., `youtube.com`) after repeated `"Studying"` replies. Sent with `action: "studying"` and counts that answer too, so the offer comes with the second `"Studying"` for the same host (`>= 2`). The frontend counts per host in memory for the current visit only (never stored).
 - `local_date` / `timezone_offset_min` (optional): Same rules as Section 8.2.
 
 **Response (`200 OK`):**

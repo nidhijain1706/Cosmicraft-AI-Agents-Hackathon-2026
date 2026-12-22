@@ -305,6 +305,22 @@ def _sanitize_hostname(raw_host: Any) -> str | None:
     return text
 
 
+def _drift_escalation_intent(drift_count: Any) -> str:
+    """The step of the gentle post-break drift escalation (#62): drift_count 1, 2, 3, again."""
+    lead = "Student drifted to another site again soon after a break. Never scold. "
+    count = drift_count if _is_plain_int(drift_count) and drift_count > 0 else 0
+    if count == 0:
+        return lead + (
+            "Gently affirm today's effort, or offer Games, a lighter Study topic, or real rest."
+        )
+    step = (count - 1) % 3
+    if step == 0:
+        return lead + "Affirm the effort they've made today and invite them to ease back in."
+    if step == 1:
+        return lead + "Suggest a quick 2-minute round in Games to reset."
+    return lead + "Offer switching to a lighter topic in Study, or taking a real rest for now."
+
+
 def _normalize_focus_checkin_event(
     event: dict[str, Any],
 ) -> tuple[dict[str, Any], str, str]:
@@ -386,10 +402,7 @@ def _normalize_focus_checkin_event(
         intent = "Student just returned to their desk. Welcome them back warmly."
         mood_hint = "neutral"
     elif signal == "drift_escalate":
-        intent = (
-            "Student has drifted repeatedly after breaks. Gently affirm today's effort, or offer "
-            "Games, a lighter Study topic, or real rest."
-        )
+        intent = _drift_escalation_intent(normalized.get("drift_count"))
         mood_hint = "encouraging"
     elif signal == "distress_care":
         intent = (

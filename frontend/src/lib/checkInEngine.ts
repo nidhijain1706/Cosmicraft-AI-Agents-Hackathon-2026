@@ -18,9 +18,16 @@
  *   or "I'm fine", 24 minutes after "That's not right", and "Not now" backs
  *   off and tries once more later.
  *
- * Head down with the screen still and no phone in sight looks like reading
- * or writing on paper, so closed-looking eyes don't count then. Breaks and
- * games pause the engine and clear what it has seen.
+ * Screen Awareness (#62) feeds the same engine: `site` (a blocklisted or
+ * unknown site, with its hostname) and `tab_left` (the REVA tab is hidden,
+ * when no extension is connected). "Studying" on a site quiets that site
+ * only; a `tab_left` check-in, like `away`, waits for the student to come
+ * back and then welcomes them.
+ *
+ * Head down with the screen still (no distracting site, REVA's tab in view)
+ * and no phone in sight looks like reading or writing on paper, so
+ * closed-looking eyes don't count then. Breaks and games pause the engine and
+ * clear what it has seen.
  *
  * Pure and clock-free: callers pass the time, so it runs the same in tests.
  */
@@ -78,10 +85,15 @@ export type CheckInOutcome = AwarenessAction | "expired" | "returned";
 
 export type EngineEvent =
   | { kind: "check_in"; checkIn: CheckIn }
-  /** The student is back after an away / head-turned check-in. */
+  /** The student is back after an away / head-turned / tab-left check-in. */
   | { kind: "welcome_back"; family: CheckInFamily; checkIn: CheckIn }
   /** Nobody answered in time; REVA quietly lets it go. */
   | { kind: "expired"; checkIn: CheckIn };
+
+/** Which source noticed a check-in: sites and leaving the tab are Screen Watch, the rest Focus Cam. */
+export function checkInSource(checkIn: Pick<CheckIn, "family">): AwarenessSignalEvent["source"] {
+  return checkIn.family === "site" ? "screen" : "camera";
+}
 
 /** On/off over time, stored as change points. Time before the first point counts as off. */
 class StepSeries {
@@ -169,12 +181,14 @@ export class CheckInEngine {
   private raw = { eyesClosed: false, headDown: false, phone: false, site: false, tabLeft: false, yawn: false };
   private yawns: number[] = [];
   private siteHost: string | undefined;
+  /** Sites the student said they study on: not asked about until then (ms). */
+  private hostQuietUntil = new Map<string, number>();
   private open: CheckIn | null = null;
   private nextId = 1;
   private quietUntil = 0;
   private familyQuietUntil: Partial<Record<CheckInFamily, number>> = {};
   private notNowCount: Partial<Record<CheckInFamily, number>> = {};
-  /** An away / head-turned check-in waiting for the student to come back. */
+  /** An away / head-turned / tab-left check-in waiting for the student to come back. */
   private pendingReturn: CheckIn | null = null;
   private pausedFlag = false;
 
@@ -220,8 +234,8 @@ export class CheckInEngine {
         break;
       case "site":
         this.raw.site = active;
-        if (active && event.hostname) this.siteHost = event.hostname;
-        this.series.site.set(t, active);
+        if (active) this.siteHost = event.hostname || undefined;
+        this.refreshSite(t);
         break;
       case "tab_left":
         this.raw.tabLeft = active;
@@ -234,16 +248,36 @@ export class CheckInEngine {
         this.series.away.set(t, active);
         break;
     }
-    // Paper study: head down, screen still, no phone. Eyes that look closed
-    // then are most likely reading, so they don't count towards "drowsy".
-    const paperStudy = this.raw.headDown && !this.raw.phone && !this.raw.site && !this.raw.tabLeft;
+    this.refreshDrowsy(t);
+  }
+
+  /**
+   * Paper study: head down, screen still (no distracting site, REVA's tab in
+   * view), no phone. Eyes that look closed then are most likely reading, so
+   * they don't count towards "drowsy".
+   */
+  private refreshDrowsy(t: number): void {
+    const screenStill = !this.series.site.active && !this.raw.tabLeft;
+    const paperStudy = this.raw.headDown && !this.raw.phone && screenStill;
     this.series.drowsy_eyes.set(t, this.raw.eyesClosed && !paperStudy);
+  }
+
+  /** A site counts while it is on, unless the student said they study there. */
+  private refreshSite(t: number): void {
+    const host = this.siteHost;
+    const quiet = host !== undefined && t < (this.hostQuietUntil.get(host) ?? 0);
+    this.series.site.set(t, this.raw.site && !quiet);
   }
 
   /** Look at the signals now: maybe ask, welcome back, or let an old check-in go. */
   evaluate(now: number): EngineEvent | null {
     if (this.pausedFlag) return null;
     this.prune(now);
+    // A site the student studies on counts again once its quiet time ends.
+    if (this.raw.site) this.refreshSite(now);
+    // "Is the screen still?" can change without a camera event (a site's quiet time ended,
+    // Screen Watch stopped), so eyes that look closed are re-judged on every look.
+    this.refreshDrowsy(now);
 
     const open = this.open;
     if (open && now - open.openedAt >= this.config.expirySec * 1000) {
@@ -272,7 +306,7 @@ export class CheckInEngine {
       const checkIn: CheckIn = { id: this.nextId++, family, ...found, openedAt: now };
       this.open = checkIn;
       if (found.signal === "yawning") this.yawns = [];
-      if (family === "away" || family === "head_turned") this.pendingReturn = checkIn;
+      if (family === "away" || family === "head_turned" || found.signal === "tab_left") this.pendingReturn = checkIn;
       return { kind: "check_in", checkIn };
     }
     return null;
@@ -286,10 +320,26 @@ export class CheckInEngine {
     return open;
   }
 
+  /**
+   * Drop the open check-in without counting it as asked: no cooldown, no quiet time.
+   * For a question REVA never got to show. Returns whether it was open.
+   */
+  withdraw(id: number): boolean {
+    if (this.open?.id !== id) return false;
+    this.open = null;
+    if (this.pendingReturn?.id === id) this.pendingReturn = null;
+    return true;
+  }
+
   /** Breaks and games: stop noticing and forget what was seen (a fresh start afterwards). */
   pause(): void {
     this.pausedFlag = true;
     this.clearSignals();
+  }
+
+  /** Whether REVA is quiet about this site because the student studies there (for tests and debugging). */
+  isHostQuiet(host: string, now: number): boolean {
+    return now < (this.hostQuietUntil.get(host) ?? 0);
   }
 
   resume(): void {
@@ -297,16 +347,33 @@ export class CheckInEngine {
   }
 
   /**
-   * Forget every signal (a source stopped, or a pause). Cooldowns and the open
-   * check-in stay, but nobody is waited on for a welcome back: with no
-   * signals, REVA can't tell whether they returned.
+   * Forget the signals of one source (it stopped), or of both (a pause).
+   * Cooldowns stay. A check-in that source raised is withdrawn (it is about
+   * something REVA no longer watches, so it must neither block the other
+   * source nor start a quiet time when it would have expired), and nobody is
+   * waited on for a welcome back from it: without its signals, REVA can't
+   * tell whether they returned.
    */
-  clearSignals(): void {
-    this.pendingReturn = null;
-    for (const series of Object.values(this.series)) series.clear();
-    this.raw = { eyesClosed: false, headDown: false, phone: false, site: false, tabLeft: false, yawn: false };
-    this.yawns = [];
-    this.siteHost = undefined;
+  clearSignals(source?: AwarenessSignalEvent["source"]): void {
+    if (this.open && (source === undefined || checkInSource(this.open) === source)) this.withdraw(this.open.id);
+    if (source !== "screen") {
+      for (const name of ["drowsy_eyes", "phone", "head_turned", "away"] as const) this.series[name].clear();
+      this.raw = { ...this.raw, eyesClosed: false, headDown: false, phone: false, yawn: false };
+      this.yawns = [];
+      if (this.pendingReturn && this.pendingReturn.signal !== "tab_left") this.pendingReturn = null;
+    }
+    if (source !== "camera") {
+      this.series.site.clear();
+      this.series.tab_left.clear();
+      this.raw = { ...this.raw, site: false, tabLeft: false };
+      this.siteHost = undefined;
+      if (this.pendingReturn?.signal === "tab_left") this.pendingReturn = null;
+    }
+  }
+
+  /** How long a check-in waits for an answer (seconds). */
+  get expirySec(): number {
+    return this.config.expirySec;
   }
 
   /** When REVA may next ask about `family` (ms), for tests and debugging. */
@@ -323,7 +390,15 @@ export class CheckInEngine {
       this.familyQuietUntil[family] = Math.max(this.familyQuietUntil[family] ?? 0, now + sec * 1000);
     };
 
-    if (outcome === "not_now") {
+    // "Studying" (or "That's not right") on a site quiets that site, not every site.
+    const host = family === "site" ? checkIn.host : undefined;
+    const quietHost = host !== undefined && (outcome === "studying" || outcome === "im_fine" || outcome === "false_alarm");
+    if (quietHost) {
+      const sec = outcome === "false_alarm" ? falseAlarmSilenceSec : silenceSec;
+      this.hostQuietUntil.set(host, Math.max(this.hostQuietUntil.get(host) ?? 0, now + sec * 1000));
+      this.notNowCount[family] = 0;
+      this.refreshSite(now);
+    } else if (outcome === "not_now") {
       // The first "Not now" backs off and asks once more later; the second means it.
       const repeats = this.notNowCount[family] ?? 0;
       this.notNowCount[family] = repeats >= 1 ? 0 : repeats + 1;
@@ -377,6 +452,7 @@ export class CheckInEngine {
   }
 
   private seriesFor(checkIn: CheckIn): StepSeries {
+    if (checkIn.signal === "tab_left") return this.series.tab_left;
     return checkIn.family === "head_turned" ? this.series.head_turned : this.series.away;
   }
 

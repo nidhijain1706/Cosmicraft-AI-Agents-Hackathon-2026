@@ -67,6 +67,8 @@ export const AWARENESS_TIMING = {
   cameraFrameIntervalMs: 400,
   /** REVA's check-in line from the backend; slower than this, she uses her offline line. */
   checkInRequestTimeoutMs: 8000,
+  /** Screen Watch: a site check-in this soon after a break ends counts as drifting (20 minutes). */
+  driftAfterBreakSec: 1200,
 } as const;
 
 /** Where the last thresholds from the backend are kept for offline visits. */

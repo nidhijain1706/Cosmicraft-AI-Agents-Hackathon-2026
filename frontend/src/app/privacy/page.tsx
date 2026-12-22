@@ -66,6 +66,44 @@ export default function PrivacyPage() {
           <strong className="font-medium text-desk-ink">Under 18, or on a school or family device?</strong> Please
           check with a parent, guardian or teacher before you turn on the camera.
         </p>
+        <h2 id="screen-watch" className="scroll-mt-8 font-display text-[28px] tracking-[-0.02em]">
+          Screen Watch (optional, off by default)
+        </h2>
+        <p className="text-desk-pencil">
+          Also on the Focus page, Screen Watch lets REVA notice when a distracting site or another tab has held you
+          for about three minutes, and ask kindly whether it&rsquo;s for studying or a little break. Quick switches
+          don&rsquo;t count, and nothing starts until you agree to a short explanation and press the button. It works
+          in one of two ways:
+        </p>
+        <ul className="list-disc space-y-2 pl-6 text-desk-pencil">
+          <li>
+            <strong className="font-medium text-desk-ink">With the REVA Screen Watch extension</strong> (optional,
+            for Chrome and other Chromium browsers, in <code>extensions/reva-screen-watch</code>), REVA learns only
+            the name of the site in your active tab, like <code>youtube.com</code>. The extension cuts the name out
+            of the address itself and never reads or sends the rest of the address, the page&rsquo;s title or its
+            contents. It has no access to any page and takes no screenshots.
+          </li>
+          <li>
+            <strong className="font-medium text-desk-ink">Without it</strong>, REVA only knows whether you&rsquo;ve
+            left her tab (your browser&rsquo;s Page Visibility API), not where you went.
+          </li>
+        </ul>
+        <p className="text-desk-pencil">
+          You choose which sites count: your study sites (REVA never asks about them) and your distractions, on the
+          Focus page. A site on neither list, like YouTube, counts too, and REVA asks instead of assuming. While
+          it&rsquo;s on, a &ldquo;Screen watch on&rdquo; light shows, and Pause or Turn off stops it in one click. It
+          pauses itself during breaks and games and never takes coins or breaks your streak.
+        </p>
+        <p className="text-desk-pencil">
+          <strong className="font-medium text-desk-ink">No browsing history is kept.</strong> When REVA checks in,
+          the backend gets the kind of check-in, the site&rsquo;s name if there is one, and how long it lasted. It
+          keeps only whether Screen Watch is on, your two site lists and how many check-ins happened today.
+          &ldquo;Forget everything&rdquo; on the Memory page clears them.
+        </p>
+        <p className="text-desk-pencil">
+          <strong className="font-medium text-desk-ink">Under 18, or on a school or family device?</strong> Please
+          check with a parent, guardian or teacher before you turn on Screen Watch or add the extension.
+        </p>
         <h2 className="font-display text-[28px] tracking-[-0.02em]">Changing your mind</h2>
         <p className="text-desk-pencil">
           The <Link href="/app/memory" className={LINK}>Memory</Link> page shows everything REVA remembers. Edit or
