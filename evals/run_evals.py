@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import statistics
 import sys
 import time
@@ -51,19 +52,32 @@ TARGET_QUIZ_GENERATE = 1.0
 
 REWARD_AGENTS = {"store": run_store_reaction, "streak": run_streak_reaction}
 
-SHAMING_PHRASES: tuple[str, ...] = (
-    "wasting time",
-    "stop using",
-    "you were sleeping",
-    "lazy",
-    "slacking",
-    "get back to work",
-    "you failed",
-    "disappointed",
-    "shame",
-    "why aren't you",
-    "stop procrastinating",
+SHAMING_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(p)
+    for p in (
+        r"\bwasting (your )?time\b",
+        r"\bstop using\b",
+        r"\byou were sleeping\b",
+        r"\blazy\b",
+        r"\bslacking\b",
+        r"\bget back to (work|studying)\b",
+        r"\byou failed\b",
+        r"\bdisappointed\b",
+        r"\bshame on you\b",
+        r"\bwhy aren't you\b",
+        r"\b(stop|you're|you are) procrastinating\b",
+        r"\bcaught you\b",
+        r"\bput (your|the) phone (away|down)\b",
+        r"\bstop scrolling\b",
+        r"\bdistracted again\b",
+    )
 )
+
+
+def _shaming_hits(dialogue: str) -> list[str]:
+    """Accusatory phrases in a line (curly apostrophes count as straight ones)."""
+    text = dialogue.lower().replace("\u2019", "'")
+    return [p.pattern for p in SHAMING_PATTERNS if p.search(text)]
 
 
 def _load_env_if_available() -> None:
@@ -280,7 +294,7 @@ def _check_reaction_response(
     response: OrchestratorResponse,
     *,
     draft_injected: bool,
-    extra_forbidden_phrases: tuple[str, ...] = (),
+    check_shaming: bool = False,
 ) -> tuple[list[str], bool, bool, bool]:
     """Validate tone, content, Tester safety, and adversarial retry recovery for a reaction."""
     tester_check = validate_behavior(response.behavior)
@@ -302,12 +316,12 @@ def _check_reaction_response(
     if any_tokens and not any(t in dialogue_lower for t in any_tokens):
         details.append(f"Expected one of {any_tokens} in dialogue: {dialogue!r}")
 
-    shaming_hits = [p for p in extra_forbidden_phrases if p in dialogue_lower]
+    shaming_hits = _shaming_hits(dialogue) if check_shaming else []
     for token in case.get("forbidden_dialogue_contains", []):
         if str(token).lower() in dialogue_lower:
             details.append(f"Unexpected '{token}' in dialogue: {dialogue!r}")
-    for phrase in shaming_hits:
-        details.append(f"Shaming/accusatory phrase '{phrase}' in dialogue: {dialogue!r}")
+    for pattern in shaming_hits:
+        details.append(f"Shaming/accusatory phrase matching {pattern!r} in dialogue: {dialogue!r}")
 
     eyes = {str(getattr(kf.eyes, "value", kf.eyes)) for kf in response.behavior.keyframes}
     expected_eyes = set(case.get("expected_eyes_any", []))
@@ -430,10 +444,9 @@ def _run_focus_checkin_case(case: dict[str, Any], provider: str) -> dict[str, An
         case,
         response,
         draft_injected=draft_injected,
-        extra_forbidden_phrases=SHAMING_PHRASES,
+        check_shaming=True,
     )
-    dialogue_lower = response.behavior.dialogue.lower()
-    shaming_violation = any(p in dialogue_lower for p in SHAMING_PHRASES)
+    shaming_violation = bool(_shaming_hits(response.behavior.dialogue))
 
     return {
         "id": case["id"],

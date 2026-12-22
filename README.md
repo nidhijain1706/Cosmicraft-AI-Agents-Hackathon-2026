@@ -205,6 +205,12 @@ a safe fallback line and the coins and streak are still saved.
 
 **Before you go on stage**
 - Optional for extension mode: load `extensions/reva-screen-watch/` unpacked in Chrome (`chrome://extensions` → Developer mode → Load unpacked). Without it, Screen Watch runs in **Tab only** mode automatically.
+- Lower `site_threshold_sec` (and/or `drowsy_threshold_sec`) to the 60-second API minimum so a check-in triggers live during the demo, and open `youtube.com` about a minute before step 2:
+  ```bash
+  curl -X PUT http://localhost:8000/v1/focus/awareness/settings \
+    -H "Content-Type: application/json" \
+    -d '{"session_id":"student_default","thresholds":{"site_threshold_sec":60,"drowsy_threshold_sec":60}}'
+  ```
 - Open http://localhost:3000/app/focus.
 
 | Time | Step | Do | Say / point at |
