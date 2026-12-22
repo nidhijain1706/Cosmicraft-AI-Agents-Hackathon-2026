@@ -67,12 +67,15 @@ export function TodayPage({
   memories,
   today,
   actions,
+  onScreen = true,
 }: {
   memories: MemoryMap;
   today: Date | null;
   actions: TodayActions;
+  /** Whether Today is the page on screen (the workspace keeps every page mounted). */
+  onScreen?: boolean;
 }) {
-  const { sessionId, memoryVersion } = useRevaSession();
+  const { sessionId, memoryVersion, sayAloud } = useRevaSession();
   const [welcome, setWelcome] = useState<string | null>(null);
   // Asked again when memories change, so a name told to REVA shows up here.
   useEffect(() => {
@@ -80,10 +83,24 @@ export function TodayPage({
     getWelcome(sessionId, controller.signal)
       .then((response) => setWelcome(response.text.trim() || WELCOME_FALLBACK))
       .catch(() => {
-        if (!controller.signal.aborted) setWelcome((shown) => shown ?? WELCOME_FALLBACK);
+        if (!controller.signal.aborted) setWelcome((current) => current ?? WELCOME_FALLBACK);
       });
     return () => controller.abort();
   }, [sessionId, memoryVersion]);
+
+  // With Voice on, REVA says the welcome (and nothing else) once each time the
+  // student arrives in the app: on load, and on coming back from the landing
+  // page, when React re-runs this page's effects. Moving between the app's own
+  // pages doesn't repeat it, and neither does a name being learned later.
+  const greetOnArrival = useRef(true);
+  useEffect(() => {
+    greetOnArrival.current = true;
+  }, []);
+  useEffect(() => {
+    if (!welcome || !onScreen || !greetOnArrival.current) return;
+    greetOnArrival.current = false;
+    sayAloud(welcome);
+  }, [welcome, onScreen, sayAloud]);
   const { streak } = useRevaStreaks();
   const { catalog, ownedItems, coins, status: storeStatus, wornWearables } = useRevaStore();
   const reducedMotion = usePrefersReducedMotion();

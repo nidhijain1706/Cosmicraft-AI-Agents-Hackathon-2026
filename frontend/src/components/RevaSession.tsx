@@ -133,6 +133,8 @@ export interface RevaSessionValue {
   /** Read REVA's replies aloud (off by default; muting also silences it). */
   voiceReplies: boolean;
   setVoiceReplies: (on: boolean) => void;
+  /** Say one line aloud, only if voice replies are on and REVA isn't muted. */
+  sayAloud: (line: string) => void;
   /**
    * Play a behavior on the robot now (Study buddy moves, celebrations). Silent: no speech.
    * Ignored while the robot is held (see `holdRobot`).
@@ -260,6 +262,13 @@ export function RevaSessionProvider({
     [speak],
   );
 
+  const sayAloud = useCallback(
+    (line: string) => {
+      if (voiceRepliesRef.current && !soundSynth.getSnapshot().muted) speak(line);
+    },
+    [speak],
+  );
+
   const notifyMemoryChanged = useCallback(() => setMemoryVersion((version) => version + 1), []);
 
   const setVoiceReplies = useCallback(
@@ -307,7 +316,11 @@ export function RevaSessionProvider({
         validation: result.validation,
         topic: result.topic,
       }));
-      perform(result.behavior, result.dialogue);
+      // Shown as the Study chat's opener, never read aloud: on arrival REVA
+      // says only the short Today welcome (TodayPage). The greeting loads again
+      // when the student comes back to /app, and with Voice still on it used to
+      // read the whole memory recap aloud.
+      if (!robotHeldRef.current) setLatestBehavior(result.behavior);
     },
   );
 
@@ -510,6 +523,7 @@ export function RevaSessionProvider({
       speech,
       voiceReplies,
       setVoiceReplies,
+      sayAloud,
       playBehavior,
       stopBehavior,
       setRestingPose,
@@ -529,6 +543,7 @@ export function RevaSessionProvider({
       speech,
       voiceReplies,
       setVoiceReplies,
+      sayAloud,
       playBehavior,
       stopBehavior,
       holdRobot,

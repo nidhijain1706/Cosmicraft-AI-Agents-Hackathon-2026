@@ -1,10 +1,12 @@
-import { act, useState } from "react";
+import { Activity, act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RevaSessionProvider } from "@/components/RevaSession";
 import { AppWorkspace } from "@/components/app/AppWorkspace";
 import { APP_VIEWS, type AppViewId } from "@/components/app/appViews";
 import * as api from "@/lib/api";
+import { REMATCH_INVITE_BEHAVIOR } from "@/lib/sampleBehaviors";
+import { installFakeSpeech } from "@/test/fakeSpeech";
 import { render } from "@/test/render";
 import { CATALOG, storeState } from "@/test/store";
 import { streakStatus } from "@/test/streaks";
@@ -354,6 +356,57 @@ describe("Today", () => {
     render(<Harness />);
     await act(async () => {});
     expect(byTestId("today-bubble")!.textContent).toBe("Hello there, Welcome back!");
+  });
+
+  it("with Voice on, coming back into the app says only the welcome, never the memory recap", async () => {
+    const synth = installFakeSpeech();
+    withMemories();
+    const recap = "Welcome back, friend! Last Simon Says: Student lost (score 3, 4 rounds)—want a rematch?";
+    vi.mocked(api.getProactiveGreeting).mockResolvedValue({
+      session_id: "student_default",
+      is_returning_user: true,
+      dialogue: recap,
+      validation_status: "passed",
+      behavior: { ...REMATCH_INVITE_BEHAVIOR, dialogue: recap },
+      referenced_memories: [],
+      personality_state: {} as ProactiveResponse["personality_state"],
+    });
+    const spoken = () => synth.speak.mock.calls.map(([utterance]) => utterance.text);
+
+    // Next keeps the app in memory while the landing page shows, and re-runs
+    // its effects on the way back: <Activity> does the same here.
+    function App() {
+      const [mode, setMode] = useState<"visible" | "hidden">("visible");
+      return (
+        <>
+          <button
+            type="button"
+            data-testid="toggle-app"
+            onClick={() => setMode((m) => (m === "visible" ? "hidden" : "visible"))}
+          />
+          <Activity mode={mode}>
+            <Harness />
+          </Activity>
+        </>
+      );
+    }
+    render(<App />);
+    await act(async () => {});
+    expect(spoken()).toEqual([]); // Voice is off on a fresh load.
+
+    // Study: Voice on. Then the landing page, and back through "Meet REVA".
+    await act(async () => navLink("Study").click());
+    act(() => byTestId("buddy-voice")!.click());
+    await act(async () => navLink("Today").click());
+    expect(spoken()).toEqual([]); // Moving around inside the app says nothing.
+    await act(async () => byTestId("toggle-app")!.click()); // off to the landing page
+    await act(async () => byTestId("toggle-app")!.click()); // back through "Meet REVA"
+    await act(async () => {});
+
+    expect(api.getProactiveGreeting).toHaveBeenCalledTimes(2); // Loaded again on the way back...
+    expect(spoken()).toEqual(["Hello Aarav, Welcome back!"]); // ...but only the welcome is said.
+    expect(byTestId("today-bubble")!.textContent).toBe("Hello Aarav, Welcome back!");
+    vi.unstubAllGlobals();
   });
 
   it("clicking REVA opens Study", async () => {
