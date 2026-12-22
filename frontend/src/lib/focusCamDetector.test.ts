@@ -285,6 +285,28 @@ describe("createFocusCamDetector", () => {
     expect(camera.track.stop).toHaveBeenCalledTimes(1);
   });
 
+  it("gives MediaPipe strictly increasing timestamps, even if the clock stalls or steps back", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const clock = [1000, 1000, 900, 1500];
+    let call = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => clock[Math.min(call++, clock.length - 1)]);
+    const models = fakeModels([present]);
+    const detector = createFocusCamDetector({
+      onSignal: () => {},
+      getUserMedia: fakeCamera().getUserMedia,
+      loadModels: async () => models,
+      createVideo: fakeVideo,
+    });
+    await detector.start();
+    await vi.advanceTimersByTimeAsync(400 * 3);
+    detector.stop();
+    const stamps = models.read.mock.calls.map(([, ts]) => ts);
+    expect(stamps.length).toBeGreaterThanOrEqual(4);
+    for (let i = 1; i < stamps.length; i++) expect(stamps[i]).toBeGreaterThan(stamps[i - 1]);
+    expect(stamps.at(-1)).toBe(1500); // a clock that moves on is used as is
+    vi.restoreAllMocks();
+  });
+
   it("keeps the models across a pause, and frees them on dispose()", async () => {
     const loadModels = vi.fn(async () => fakeModels([present]));
     const detector = createFocusCamDetector({

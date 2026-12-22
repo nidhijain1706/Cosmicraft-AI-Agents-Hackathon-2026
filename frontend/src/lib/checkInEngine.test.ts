@@ -266,6 +266,21 @@ describe("checkInEngine: away and welcome back", () => {
     expect(run(600 * S, 610 * S)?.event).toMatchObject({ kind: "welcome_back", family: "head_turned" });
   });
 
+  it("doesn't welcome back an empty chair when a head-turned student walks away", () => {
+    const { engine, cam, run } = setup();
+    cam("head_turned", true, 0);
+    expect(run(0, 180 * S)?.event).toMatchObject({ kind: "check_in", checkIn: { family: "head_turned" } });
+    // They stand up and leave: no face, so head_turned goes off and away comes on.
+    cam("head_turned", false, 200 * S);
+    cam("away", true, 200 * S);
+    expect(run(200 * S, 260 * S)?.event.kind).not.toBe("welcome_back");
+    expect(engine.openCheckIn).toMatchObject({ family: "head_turned" });
+    // Back at the desk: welcomed once they've been present 5 s.
+    cam("away", false, 270 * S);
+    expect(run(270 * S, 274 * S)).toBeNull();
+    expect(run(275 * S, 275 * S)?.event).toMatchObject({ kind: "welcome_back", family: "head_turned" });
+  });
+
   it("doesn't welcome back after an answer (they were at the screen to click it)", () => {
     const { engine, cam, run } = setup();
     cam("away", true, 0);

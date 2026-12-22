@@ -573,6 +573,60 @@ describe("Focus Cam check-ins end to end", () => {
     expect(chatTexts()).toContain(GAME_RETURN_LINE);
   });
 
+  it.each([
+    ["turned off", "focus-cam-off"],
+    ["paused", "focus-cam-pause"],
+  ])("drops a check-in whose line arrives after Focus Cam was %s", async (_label, button) => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 21, 9, 0) });
+    // Hold the "away" check-in request until the student has switched Focus Cam off.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const backend = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      if (new URL(String(input)).pathname === "/v1/focus/awareness/checkin" && body?.signal === "away") await gate;
+      return backend(input, init);
+    });
+    await turnOnWithConsent();
+    scene = "away";
+    await advance(182_000);
+    expect(requests("/v1/focus/awareness/checkin").map((r) => r.body?.signal)).toContain("away");
+
+    await click(button);
+    await act(async () => release());
+    await flush();
+    expect(byTestId("checkin-replies")).toBeNull();
+    expect(chatTexts()).not.toContain("Everything okay? Take your time, I'll be here.");
+  });
+
+  it("says hello once when Focus Cam is switched on, off and on again while its settings load", async () => {
+    storage.store.set(FOCUS_CAM_CONSENT_KEY, "v1");
+    // Each settings GET waits until the test lets it through.
+    const gates: (() => void)[] = [];
+    const backend = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const isSettingsGet =
+        new URL(String(input)).pathname === "/v1/focus/awareness/settings" && (init?.method ?? "GET") === "GET";
+      if (isSettingsGet) await new Promise<void>((resolve) => gates.push(resolve));
+      return backend(input, init);
+    });
+    render(<Harness />);
+    await flush();
+    await click("focus-cam-on");
+    await click("focus-cam-off");
+    await click("focus-cam-on");
+    expect(gates).toHaveLength(2);
+
+    // The first load finishes (and its camera could start) before the second one does.
+    await act(async () => gates[0]());
+    await flush();
+    await act(async () => gates[1]());
+    await flush();
+    expect(requests("/v1/focus/awareness/checkin").map((r) => r.body?.signal)).toEqual(["cam_enabled"]);
+    expect(chatTexts().filter((text) => text === CAM_ON_LINE)).toHaveLength(1);
+    expect(byTestId("focus-cam-card")?.dataset.state).toBe("on");
+  });
+
   it("\"Short rest\" asks the Study card for a 10-minute break, then welcomes them back after it", async () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 21, 9, 0) });
     await turnOnWithConsent();

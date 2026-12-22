@@ -253,8 +253,10 @@ export class CheckInEngine {
 
     const waiting = this.pendingReturn;
     if (waiting) {
-      const series = this.seriesFor(waiting);
-      if (series.offFor(now) >= this.config.returnPresenceSec * 1000) {
+      const presentMs = this.config.returnPresenceSec * 1000;
+      // A head-turned student who then walks away isn't back: they also have to be at the desk.
+      const atDesk = waiting.family !== "head_turned" || this.series.away.offFor(now) >= presentMs;
+      if (atDesk && this.seriesFor(waiting).offFor(now) >= presentMs) {
         this.pendingReturn = null;
         if (this.open?.id === waiting.id) this.resolve(waiting, "returned", now);
         return { kind: "welcome_back", family: waiting.family, checkIn: waiting };

@@ -254,6 +254,8 @@ export function createFocusCamDetector(options: FocusCamDetectorOptions): FocusC
     return modelsLoading;
   }
   let last: Partial<Record<CameraSignal, boolean>> = {};
+  /** MediaPipe's detectForVideo throws unless each timestamp is later than the one before. */
+  let lastReadTs = Number.NEGATIVE_INFINITY;
   let mouthOpenSince: number | null = null;
   let mouthClosedSince: number | null = null;
 
@@ -272,7 +274,8 @@ export function createFocusCamDetector(options: FocusCamDetectorOptions): FocusC
       const at = now();
       let reading: FrameReading | null = null;
       try {
-        reading = models.read(video, performance.now());
+        lastReadTs = Math.max(lastReadTs + 1, performance.now());
+        reading = models.read(video, lastReadTs);
       } catch {
         reading = null; // One bad frame: skip it.
       }

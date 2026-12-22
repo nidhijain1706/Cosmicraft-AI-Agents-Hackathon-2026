@@ -385,14 +385,20 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
         const text = offlineCheckInLine(opened.signal, opened.host);
         return { text, replies: REPLIES_FOR[opened.family], behavior: { ...FOCUS_CHECKIN_BEHAVIOR, dialogue: text } };
       });
+      // It may have closed meanwhile (the student came back), or Focus Cam was turned off,
+      // paused or auto-paused for a break or game: then there's nothing to ask.
+      const stillAsking =
+        mountedRef.current &&
+        intentRef.current === "on" &&
+        pausedRef.current === null &&
+        engine.openCheckIn?.id === opened.id;
+      if (!stillAsking) return;
       if (!reply.ok) {
         // Shown from REVA's offline lines: still count it today, if the backend is back.
         void logAwarenessCheckin({ session_id: sessionId, increment_checkin: true, ...localDay() })
           .then((logged) => (checkinsTodayRef.current = logged.checkins_today))
           .catch(() => {});
       }
-      // It may have closed meanwhile (the student came back): then there's nothing to ask.
-      if (!mountedRef.current || engine.openCheckIn?.id !== opened.id) return;
       const replies = reply.replies.length > 0 ? reply.replies : REPLIES_FOR[opened.family];
       // A follow-up from an earlier check-in (e.g. the allowlist offer) may still be open:
       // close it so only the newest question has working buttons.
@@ -544,15 +550,20 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
     setRunning(false);
   }, [engine]);
 
+  /** Bumped by every Turn on and Turn off, so only the latest Turn on carries on after an await. */
+  const turnOnTokenRef = useRef(0);
 
   const turnOn = useCallback(async () => {
     if (intentRef.current === "on" || !hasFocusCamConsent()) return;
+    const token = ++turnOnTokenRef.current;
     changeIntent("on");
     setCamError(null);
     await loadSettings();
-    // Read the ref again: Turn off may have been pressed while settings loaded.
-    const stillOn = (): boolean => intentRef.current === "on";
-    if (!stillOn()) return;
+    // Turn off (and maybe Turn on again) may have been pressed while settings loaded:
+    // then a newer call owns the switch, and this one stops here. (A function, so the ref
+    // is read again after the await instead of TypeScript reusing its earlier narrowing.)
+    const stillOurs = (): boolean => token === turnOnTokenRef.current && intentRef.current === "on";
+    if (!stillOurs()) return;
     // The first start that gets the camera running saves "on" and says hello.
     helloDueRef.current = true;
     // During a break or game it stays switched on and starts once that ends.
@@ -565,6 +576,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
 
   const turnOff = useCallback(() => {
     const was = intentRef.current;
+    turnOnTokenRef.current++;
     changeIntent("off");
     helloDueRef.current = false;
     stopCamera();
