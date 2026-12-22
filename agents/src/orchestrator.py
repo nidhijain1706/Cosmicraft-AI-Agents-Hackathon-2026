@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -16,6 +17,13 @@ from agents.src.author_agent import (
 from agents.src.llm_client import LLMClient
 from agents.src.memory_agent import extract_memories, select_relevant_memories
 from agents.src.personality_agent import update_personality
+from agents.src.quiz_bank import (
+    build_offline_quiz_questions,
+    clamp_quiz_count,
+    normalize_quiz_difficulty,
+    normalize_quiz_topic,
+    sanitize_quiz_payload,
+)
 from agents.src.schemas import (
     SAFE_FALLBACK_BEHAVIOR,
     AgentName,
@@ -193,6 +201,125 @@ _STREAK_REACTION_KINDS = {
     "rest_day",
 }
 _STREAK_PROACTIVE_KINDS = {"streak_comeback", "rest_day"}
+_FOCUS_CHECKIN_SIGNALS = {
+    "cam_enabled",
+    "drowsy",
+    "eyes_closed",
+    "yawning",
+    "phone",
+    "site_check",
+    "tab_left",
+    "head_turned",
+    "away",
+    "welcome_back",
+    "drift_escalate",
+    "false_alarm",
+    "distress_care",
+}
+_SAFE_CHECKIN_INT_KEYS = (
+    "duration_sec",
+    "checkins_today",
+    "minutes_studied_today",
+    "drift_count",
+    "study_confirmations_for_host",
+)
+
+
+def _sanitize_hostname(raw_host: Any) -> str | None:
+    """Extract a clean hostname token only; never forward URL paths, queries, or blobs."""
+    if not isinstance(raw_host, str):
+        return None
+    text = raw_host.strip().lower()
+    if not text or text.startswith("data:") or "base64" in text:
+        return None
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    text = text.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    text = text.split(":", 1)[0].strip()
+    if not text or len(text) > 100 or any(ch.isspace() for ch in text):
+        return None
+    return text
+
+
+def _normalize_focus_checkin_event(
+    event: dict[str, Any],
+) -> tuple[dict[str, Any], str, str]:
+    """Whitelist sanitized text metadata for Focus Check-In orchestration (never images/URLs)."""
+    raw_signal = str(event.get("signal") or event.get("kind") or "away").strip().lower()
+    signal = raw_signal if raw_signal in _FOCUS_CHECKIN_SIGNALS else "away"
+    normalized: dict[str, Any] = {"signal": signal}
+
+    for key in _SAFE_CHECKIN_INT_KEYS:
+        val = event.get(key)
+        if _is_plain_int(val) and val >= 0:
+            normalized[key] = val
+
+    host = _sanitize_hostname(event.get("host"))
+    if host:
+        normalized["host"] = host
+
+    action = str(event.get("action") or "").strip().lower()
+    if action:
+        normalized["action"] = action[:40]
+
+    tuning_hint = str(event.get("tuning_hint") or "").strip()
+    if tuning_hint and "://" not in tuning_hint and not tuning_hint.startswith("data:"):
+        normalized["tuning_hint"] = tuning_hint[:120]
+
+    mood = str(event.get("mood") or "").strip().lower()
+    if mood:
+        normalized["mood"] = mood[:32]
+
+    if action == "false_alarm" or signal == "false_alarm":
+        intent = (
+            "Student marked the focus check-in as a false alarm. Give a light, warm apology "
+            "without blaming them and acknowledge any tuning preference."
+        )
+        mood_hint = "happy"
+    elif signal == "cam_enabled":
+        intent = "Focus camera just turned on cleanly. Reassure the student warmly."
+        mood_hint = "happy"
+    elif signal in {"drowsy", "eyes_closed", "yawning"}:
+        intent = (
+            "Student looks drowsy or sleepy. Gently offer a stretch, a 2-minute break in Games, "
+            "or a short rest without scolding."
+        )
+        mood_hint = "tired"
+    elif signal == "phone":
+        intent = (
+            "Student may be looking at their phone. Kindly ask if they are studying or "
+            "taking a little break."
+        )
+        mood_hint = "curious"
+    elif signal == "site_check":
+        intent = (
+            f"Student is on hostname '{host or 'another site'}'. Kindly ask without judgment "
+            "if this is for studying or a little break."
+        )
+        mood_hint = "curious"
+    elif signal == "tab_left":
+        intent = "Student stepped away from the Focus tab. Check in warmly without lecturing."
+        mood_hint = "curious"
+    elif signal == "welcome_back":
+        intent = "Student just returned to their desk. Welcome them back warmly."
+        mood_hint = "happy"
+    elif signal == "drift_escalate":
+        intent = (
+            "Student has drifted repeatedly after breaks. Gently affirm today's effort, or offer "
+            "Games, a lighter Study topic, or real rest."
+        )
+        mood_hint = "encouraging"
+    elif signal == "distress_care":
+        intent = (
+            "Student may be genuinely distressed. Respond with calm empathy and gently suggest "
+            "taking real care or talking with a trusted adult."
+        )
+        mood_hint = "stressed"
+    else:
+        intent = "Student has been away or turned away. Check in softly and give them space."
+        mood_hint = "calm"
+
+    return normalized, intent, mood_hint
 
 
 def _is_plain_int(value: Any) -> bool:
@@ -762,4 +889,97 @@ def run_streak_reaction(
             deadline_sec=deadline_sec,
             extra_context={"streak_event": normalized_event},
         )
+    )
+
+
+def run_focus_checkin_reaction(
+    event: dict[str, Any],
+    memories: list[Any] | None = None,
+    personality_state: PersonalityState | dict[str, Any] | None = None,
+    *,
+    llm_client: LLMClient | None = None,
+    deadline_sec: float = PIPELINE_DEADLINE_SEC,
+) -> OrchestratorResponse:
+    """Generate a warm, non-judgmental BehaviorJSON check-in for Focus Awareness events."""
+    parsed_memories, parsed_personality = _prepare_reaction_inputs(memories, personality_state)
+    normalized_event, intent, mood_hint = _normalize_focus_checkin_event(event)
+
+    return _consume_pipeline(
+        _iter_pipeline_events(
+            session_id=parsed_personality.session_id,
+            intent=intent,
+            user_msg="",
+            user_mood=mood_hint,
+            time_of_day=None,
+            trigger_type=TriggerType.FOCUS_TIMER,
+            memories=parsed_memories,
+            personality_state=parsed_personality,
+            extract_new_memories=False,
+            llm_client=llm_client,
+            memory_limit=4,
+            deadline_sec=deadline_sec,
+            extra_context={"focus_checkin_event": normalized_event},
+        )
+    )
+
+
+_QUIZ_SYSTEM_PROMPT = (
+    "You are REVA's Quiz Generator. Return ONLY a JSON object with keys "
+    "'topic' (string) and 'questions' (list). Each question must have exact keys: "
+    "'id' (string), 'prompt' (concise question), 'options' (3 to 4 distinct non-empty strings), "
+    "'correct_index' (integer 0..len(options)-1), and 'explanation' (1 short friendly sentence)."
+)
+
+
+def run_quiz_questions_generate(
+    topic: str,
+    count: int = 8,
+    difficulty: str = "mixed",
+    memories: list[Any] | None = None,
+    *,
+    llm_client: LLMClient | None = None,
+) -> dict[str, Any]:
+    """Generate schema-valid trivia questions for Quick Quiz Dash with offline fallback."""
+    client = llm_client or LLMClient()
+    clean_topic = normalize_quiz_topic(topic)
+    clamped_count = clamp_quiz_count(count)
+    clean_difficulty = normalize_quiz_difficulty(difficulty)
+    parsed_memories = _coerce_memories(memories)
+
+    user_payload = {
+        "topic": clean_topic,
+        "count": clamped_count,
+        "difficulty": clean_difficulty,
+        "memories": [
+            {"category": m.category, "key": m.key, "value": m.value} for m in parsed_memories[:4]
+        ],
+    }
+    call_context = {
+        "topic": clean_topic,
+        "count": clamped_count,
+        "difficulty": clean_difficulty,
+    }
+
+    try:
+        raw = client.generate_json(
+            system_prompt=_QUIZ_SYSTEM_PROMPT,
+            user_prompt=json.dumps(user_payload, ensure_ascii=False),
+            task="quiz_generate",
+            context=call_context,
+            fallback_on_error=False,
+        )
+    except Exception as exc:
+        logger.warning("Quiz generation failed; using deterministic offline bank (%s).", exc)
+        return {
+            "topic": clean_topic,
+            "source": "mock" if client.is_mock else "fallback",
+            "questions": build_offline_quiz_questions(clean_topic, clamped_count, clean_difficulty),
+        }
+
+    return sanitize_quiz_payload(
+        raw,
+        topic=clean_topic,
+        count=clamped_count,
+        difficulty=clean_difficulty,
+        is_mock=client.is_mock,
     )

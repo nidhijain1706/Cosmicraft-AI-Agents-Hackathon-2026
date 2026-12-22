@@ -98,7 +98,8 @@ def _is_socratic_study_mode(study_mode: str | bool | None, intent: str) -> bool:
 
 
 _REWARD_CONTEXT_KEYS = ("store_context", "streak_context", "store_event", "streak_event")
-_EXTRA_USER_PAYLOAD_KEYS = ("recent_surprises", *_REWARD_CONTEXT_KEYS)
+_FOCUS_CHECKIN_CONTEXT_KEY = "focus_checkin_event"
+_EXTRA_USER_PAYLOAD_KEYS = ("recent_surprises", *_REWARD_CONTEXT_KEYS, _FOCUS_CHECKIN_CONTEXT_KEY)
 
 
 def _build_system_prompt(
@@ -106,6 +107,7 @@ def _build_system_prompt(
     *,
     socratic: bool = False,
     include_rewards: bool = False,
+    include_focus_checkin: bool = False,
 ) -> str:
     parts = [
         _load_prompt("personality_system.md"),
@@ -117,6 +119,8 @@ def _build_system_prompt(
         parts.append(_load_prompt("surprise_me.md"))
     if include_rewards:
         parts.append(_load_prompt("rewards_companion.md"))
+    if include_focus_checkin:
+        parts.append(_load_prompt("focus_checkin.md"))
     return "\n\n---\n\n".join(parts)
 
 
@@ -141,6 +145,7 @@ def draft_behavior(
     include_rewards = bool(
         extra_context and any(extra_context.get(key) for key in _REWARD_CONTEXT_KEYS)
     )
+    include_focus_checkin = bool(extra_context and extra_context.get(_FOCUS_CHECKIN_CONTEXT_KEY))
 
     memory_dicts = [{"category": m.category, "key": m.key, "value": m.value} for m in memories]
     personality_dict = personality.model_dump(mode="json")
@@ -149,6 +154,7 @@ def draft_behavior(
         resolved_trigger,
         socratic=socratic,
         include_rewards=include_rewards,
+        include_focus_checkin=include_focus_checkin,
     )
     user_payload: dict[str, Any] = {
         "intent": intent,
