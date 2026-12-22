@@ -8,13 +8,15 @@
  * and a game can't run at the same time (`activityLock`). The break's "Play
  * Simon Says" shortcut opens Games.
  *
- * Below the timer is the opt-in Focus Cam card (#61). When REVA checks in,
- * her question and its buttons show beside her here (and in the Study chat).
+ * Below the timer are the opt-in Focus Cam (#61) and Screen Watch (#62)
+ * cards. When REVA checks in, her question and its buttons show beside her
+ * here (and in the Study chat).
  */
 
 import { FocusCheckInCard } from "@/components/FocusAwareness";
 import { FocusCameraControl } from "@/components/FocusCameraControl";
 import { FocusTimer } from "@/components/FocusTimer";
+import { ScreenWatchControl } from "@/components/ScreenWatchControl";
 import { FOCUS_BLOCKED_BY_GAME, useActivityLock } from "@/components/activityLock";
 import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
 import { useRevaRobot, useRevaStore } from "@/components/RevaSession";
@@ -53,7 +55,10 @@ export function FocusPanel({ initialTopic = null, onPlaySimon = focusSimonStart 
         <FocusCompanion active={focusActive} />
       </div>
 
-      <FocusCameraControl />
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <FocusCameraControl />
+        <ScreenWatchControl />
+      </div>
 
       <div className="flex flex-col gap-4 border-t border-tb-cloud-floor pt-10">
         <StreakPill />

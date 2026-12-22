@@ -54,8 +54,13 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/lib/gameResults.ts` | Saves a finished game: best on this device, then `POST /v1/games/result` (coins, memories), then the wallet refreshes |
 | `src/components/activityLock.tsx` | Lets only one of a focus sprint and a game run at a time (they share the robot); also shares break state and asks the Study card for a break |
 | `src/components/FocusCameraControl.tsx` | Focus Cam card on Focus: off by default, consent dialog (with a guardian note), `Camera on` light, Pause / Turn off |
+| `src/components/ScreenWatchControl.tsx` | Screen Watch card on Focus (#62): off by default, consent dialog, `Screen watch on` light with its mode, Pause / Turn off, the allowlist / blocklist editor |
+| `src/components/AwarenessConsentDialog.tsx` | The consent dialog both cards share (focus kept inside, Escape is "Not now") |
 | `src/components/FocusAwareness.tsx` | `FocusAwarenessProvider` (runs check-ins on every page) and REVA's check-in card (beside her on Focus, in a corner elsewhere) |
-| `src/lib/useFocusAwareness.ts` | Focus Cam -> engine -> REVA: asks via `POST /v1/focus/awareness/checkin` (offline lines as fallback) and acts on the buttons |
+| `src/lib/useFocusAwareness.ts` | Focus Cam and Screen Watch -> engine -> REVA: asks via `POST /v1/focus/awareness/checkin` (offline lines as fallback) and acts on the buttons; the allowlist offer and drift escalation |
+| `src/lib/screenWatcher.ts` | Screen Watch's two modes: the REVA Screen Watch extension (active tab's hostname) or the Page Visibility fallback (`tab_left`) |
+| `src/lib/backgroundInterval.ts` | A repeating timer that runs in a small worker, so Focus Awareness keeps time while REVA's tab is hidden (Chrome slows a hidden page's own timers to once a minute) |
+| `src/lib/siteLists.ts` | Default allowlist / blocklist, hostname-only checks (mirroring the backend), study / distraction / ambiguous sorting |
 | `src/lib/checkInEngine.ts` | The pure check-in engine: 80% sliding windows, priority, one at a time, cooldowns, paper-study suppression, pause |
 | `src/lib/focusCamDetector.ts` | On-device MediaPipe face + phone detection at 2.5 frames a second; emits text signals only |
 | `src/lib/awarenessConfig.ts` | Every check-in threshold, cooldown and priority in one place (overridden by `GET /v1/focus/awareness/settings`) |
@@ -195,6 +200,27 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
     off until they end. A sprint finished with Focus Cam on sends `focus_cam_active` (a small
     bonus, never a penalty). Thresholds come from `GET /v1/focus/awareness/settings`, cached in
     localStorage for offline visits; the switch is saved with `PUT`.
+- **Screen Watch** (opt-in, #62) on the Focus page, beside Focus Cam. Off by default, with its own
+  consent dialog. It feeds the same check-in engine in one of two modes, shown on the
+  `Screen watch on` light:
+  - **Extension connected**: the optional [REVA Screen Watch](../extensions/reva-screen-watch/README.md)
+    Chrome extension tells the page the active tab's hostname (nothing else). Study sites (the
+    allowlist, and REVA itself) never count; a blocklisted site or one on neither list (like
+    youtube.com) does, and after 3 minutes there (80% window) REVA asks "I see you're on
+    YouTube. Is this for studying, or a little break?" `[Studying] [Just a break] [Not now]`.
+    While she asks, the extension's toolbar button shows "!" and brings REVA's tab to the front.
+  - **Tab only** (no extension, any browser): the Page Visibility API says only whether REVA's
+    tab is hidden; 3 minutes away gives "Looks like you stepped away from this tab, all good?",
+    and coming back gives "Welcome back!".
+  - "Studying" quiets that site for 25 minutes; the second "Studying" for a site in one visit
+    brings "Should I treat this as a study site?" `[Yes, allowlist it] [Just this once]` (the
+    count is kept in memory only). "Just a break" opens a 5-minute Break window and welcomes
+    the student back. A site check-in within 20 minutes of a break ending is drifting: the
+    first is asked as usual, then REVA escalates gently (`drift_escalate`: encouragement, a game
+    in Games, a lighter topic or real rest).
+  - "Edit site lists" adds and removes hostnames (a pasted link is refused, with its site name
+    offered), or resets to the defaults; saved with `PUT /v1/focus/awareness/settings` and cached
+    for offline visits. Pause and Turn off disconnect at once, and breaks and games pause it.
 - **Memory Dashboard** reloads whenever a chat turn, sprint or game reports new memories
   (`memoryVersion`). Edits can't be blank; Reset All asks for confirmation first.
 - **Store**: every REVA on the site (Today, Study, Focus, the sidebar, the Wardrobe) wears

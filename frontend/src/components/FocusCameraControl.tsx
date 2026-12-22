@@ -9,8 +9,9 @@
  */
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState } from "react";
 
+import { AwarenessConsentDialog } from "@/components/AwarenessConsentDialog";
 import { useFocusAwareness } from "@/lib/useFocusAwareness";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
@@ -158,100 +159,38 @@ function statusText(state: string, pausedFor: "break" | "game" | null): string {
 
 /** Shown before the first time Focus Cam turns on. */
 function ConsentDialog({ onClose }: { onClose: (accepted: boolean) => void }) {
-  const titleId = useId();
-  const box = useRef<HTMLDivElement>(null);
-  const accept = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    accept.current?.focus();
-  }, []);
-
-  // Keep the keyboard inside the dialog; Escape is "Not now".
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      onClose(false);
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const focusable = [...(box.current?.querySelectorAll<HTMLElement>("button, a[href]") ?? [])];
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center bg-tb-ink/40 p-4"
-      // A click on the dimmed backdrop mustn't move focus out (Tab would then reach the page behind).
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) event.preventDefault();
-      }}
-    >
-      <div
-        ref={box}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        data-testid="focus-cam-consent"
-        onKeyDown={handleKeyDown}
-        className="flex max-h-[calc(100dvh-2rem)] w-[560px] max-w-full flex-col gap-4 overflow-y-auto rounded-[28px] bg-white p-7 text-[16.5px] leading-relaxed text-tb-ink shadow-[0_18px_48px_rgba(18,26,51,0.22)]"
-      >
-        <h2 id={titleId} className="text-[26px] font-semibold tracking-[-0.02em]">
-          Turn on Focus Cam?
-        </h2>
-        <p>Focus Cam lets REVA notice a few things and check in kindly. It looks for:</p>
-        <ul className="list-disc space-y-1 pl-6">
-          <li>being away from your desk</li>
-          <li>sleepy eyes or a drooping head</li>
-          <li>yawning a few times in a row</li>
-          <li>your head turned away for a while</li>
-          <li>using your phone with your head down</li>
-        </ul>
-        <p>
-          <strong className="font-semibold">Your video never leaves this device.</strong> Everything is worked out in
-          your browser. REVA never records, saves or uploads video or pictures. When she checks in, she sends only
-          what kind of check-in it is (like &ldquo;sleepy&rdquo;) and for how long.
-        </p>
-        <p>
-          You&rsquo;re in charge: a &ldquo;Camera on&rdquo; light shows while it&rsquo;s on, and Pause or Turn off
-          takes one click. It pauses itself during breaks and games, and it never costs you coins or your streak.
-          The first time, your browser downloads the face model (a few megabytes, no video goes out).
-        </p>
-        <p className="rounded-[16px] bg-tb-sunflower-tint px-4 py-3" data-testid="focus-cam-guardian-note">
+    <AwarenessConsentDialog
+      title="Turn on Focus Cam?"
+      acceptLabel="Turn on Focus Cam"
+      privacyHref="/privacy#focus-cam"
+      testIdPrefix="focus-cam"
+      onClose={onClose}
+      guardianNote={
+        <>
           <strong className="font-semibold">Under 18, or on a school or family device?</strong> Please check with a
           parent, guardian or teacher before you turn on the camera.
-        </p>
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <button
-            ref={accept}
-            type="button"
-            onClick={() => onClose(true)}
-            data-testid="focus-cam-consent-accept"
-            className={`${BUTTON} bg-tb-ink text-white hover:bg-tb-ink/85 ${FOCUS_RING}`}
-          >
-            Turn on Focus Cam
-          </button>
-          <button
-            type="button"
-            onClick={() => onClose(false)}
-            data-testid="focus-cam-consent-cancel"
-            className={`${BUTTON} bg-tb-cloud text-tb-ink hover:bg-tb-cloud-floor ${FOCUS_RING}`}
-          >
-            Not now
-          </button>
-          <Link href="/privacy#focus-cam" className={`${LINK} text-[15px]`}>
-            Privacy details
-          </Link>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <p>Focus Cam lets REVA notice a few things and check in kindly. It looks for:</p>
+      <ul className="list-disc space-y-1 pl-6">
+        <li>being away from your desk</li>
+        <li>sleepy eyes or a drooping head</li>
+        <li>yawning a few times in a row</li>
+        <li>your head turned away for a while</li>
+        <li>using your phone with your head down</li>
+      </ul>
+      <p>
+        <strong className="font-semibold">Your video never leaves this device.</strong> Everything is worked out in
+        your browser. REVA never records, saves or uploads video or pictures. When she checks in, she sends only what
+        kind of check-in it is (like &ldquo;sleepy&rdquo;) and for how long.
+      </p>
+      <p>
+        You&rsquo;re in charge: a &ldquo;Camera on&rdquo; light shows while it&rsquo;s on, and Pause or Turn off takes
+        one click. It pauses itself during breaks and games, and it never costs you coins or your streak. The first
+        time, your browser downloads the face model (a few megabytes, no video goes out).
+      </p>
+    </AwarenessConsentDialog>
   );
 }

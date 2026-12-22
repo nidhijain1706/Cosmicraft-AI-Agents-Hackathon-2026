@@ -540,6 +540,24 @@ def test_checkin_fallback_when_api_key_missing_or_orchestrator_fails(
             assert "focus & games" not in lowered
             assert "studio" not in lowered
 
+    # Post-break drift escalates in order (#62): encouragement, a game, then a lighter topic.
+    drift_steps = [
+        _build_focus_checkin_fallback_dialogue(
+            signal="drift_escalate",
+            host=None,
+            action=None,
+            minutes_studied_today=20,
+            checkins_today=2,
+            drift_count=count,
+            tuning_hint=None,
+            offer_allowlist=False,
+        )
+        for count in (1, 2, 3)
+    ]
+    assert "already done a lot today" in drift_steps[0]
+    assert "Games" in drift_steps[1]
+    assert "lighter topic" in drift_steps[2]
+
     # allowlist_yes without host must not fall through to the generic check-in fallback.
     allow_no_host_line = _build_focus_checkin_fallback_dialogue(
         signal="site_check",

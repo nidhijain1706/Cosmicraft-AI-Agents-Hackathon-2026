@@ -254,14 +254,32 @@ def test_focus_checkin_varies_phrasing_across_checkins_and_drift_steps() -> None
     }
     assert len(drowsy_lines) == 3
 
-    drift_lines = {
+    drift_lines = [
         run_focus_checkin_reaction(
             {"signal": "drift_escalate", "drift_count": idx, "minutes_studied_today": 35},
             llm_client=client,
         ).behavior.dialogue
-        for idx in (0, 1, 2)
-    }
-    assert len(drift_lines) == 3
+        for idx in (1, 2, 3, 4)
+    ]
+    assert len(set(drift_lines[:3])) == 3
+    # The first escalation encourages, the second offers Games, the third a lighter topic or rest.
+    assert "already done a lot today" in drift_lines[0]
+    assert "Games" in drift_lines[1]
+    assert "lighter topic" in drift_lines[2]
+    assert drift_lines[3] == drift_lines[0]
+
+
+def test_drift_escalation_intent_follows_the_steps() -> None:
+    """A real LLM is told which escalation step this is (#62)."""
+    intents = [
+        _normalize_focus_checkin_event({"signal": "drift_escalate", "drift_count": n})[1]
+        for n in (1, 2, 3, 4, 0)
+    ]
+    assert "Affirm the effort" in intents[0]
+    assert "Games" in intents[1] and "lighter" not in intents[1]
+    assert "lighter topic" in intents[2]
+    assert intents[3] == intents[0]
+    assert "Never scold" in intents[4]
 
 
 def test_focus_checkin_tester_retry_repairs_unsafe_draft() -> None:

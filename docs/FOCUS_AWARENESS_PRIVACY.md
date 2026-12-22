@@ -66,7 +66,7 @@ Computer-vision detectors are systematically less reliable under real-world stud
 - **Assets:** the WASM runtime loads from jsDelivr pinned to the installed `@mediapipe/tasks-vision` version (a test keeps them equal); the Face Landmarker (`float16`) and EfficientDet-Lite0 (`int8`, `categoryAllowlist: ["cell phone"]`) models load from Google's `storage.googleapis.com/mediapipe-models`. GPU delegate first, CPU fallback. Nothing downloads before consent.
 - **Signals:** eyes closed = mean EAR `< 0.18` **and** (when present) the `eyeBlink*` blendshapes `>= 0.5`; yawn = `jawOpen >= 0.6` held `>= 1.2 s`; head turned = nose `> 25%` of face width off centre; head down = nose `> 68%` of the eye-to-chin distance; phone = a `cell phone` detection **with** head down; away = no face. Frames with incomplete landmarks are skipped, not counted. These are first-pass values from geometry and need tuning with real students and webcams.
 - **Window rule:** a check-in needs the signal on now, a run lasting the full window, and `>= 80%` "on" inside it; a gap longer than the other 20% of the window restarts the run.
-- **Still screen** (paper-study suppression) means no active Screen Awareness signal (`site` / `tab_left`); until PR-34 ships, the screen counts as still.
+- **Still screen** (paper-study suppression) means no active Screen Awareness signal: no counted `site` (a study site, or a site the student just said they study on, doesn't count) and REVA's tab not hidden (`tab_left`). With Screen Watch off, the screen counts as still.
 - **Camera during pauses:** breaks, games and Pause stop the `MediaStream` tracks (the camera light goes off), and the camera reopens afterwards only if Focus Cam is still switched on.
 
 ---
@@ -95,12 +95,12 @@ REVA supports two opt-in modes behind one `screenWatcher.ts` interface:
     "service_worker": "background.js"
   },
   "externally_connectable": {
-    "matches": ["http://localhost:3000/*"]
+    "matches": ["http://localhost:3000/*", "http://127.0.0.1:3000/*"]
   }
 }
 ```
 
-*(If a local setup runs on `127.0.0.1:3000` or a deployed HTTPS origin, add that exact origin explicitly to `externally_connectable.matches` via build/release config; never use `<all_urls>`.)*
+*(As built in PR-34 the manifest also carries a `key` (a public key that fixes the extension's ID for every unpacked copy), `minimum_chrome_version: "116"` and an `action` (toolbar button, no permission). The matches name REVA's port 3000 on purpose: a pattern without a port would let any other local app or dev server connect and hear the student's hostnames. The worker checks the same origin again. For another port or a deployed HTTPS origin, put that exact origin in both places; never use `<all_urls>`.)*
 
 #### Strict MV3 Permission Boundaries
 - **Allowed:** `permissions: ["tabs"]` + scoped `externally_connectable.matches`.
@@ -125,6 +125,16 @@ REVA supports two opt-in modes behind one `screenWatcher.ts` interface:
 ```
 
 - When forwarding to `POST /v1/focus/awareness/checkin`, the frontend maps `hostname` -> `host` (or omits it in fallback mode).
+
+### Implementation Notes (PR-34, built)
+- **Where:** `extensions/reva-screen-watch/` (manifest, ~100-line `background.js`, install + privacy-check README), `frontend/src/lib/screenWatcher.ts` (both modes), `siteLists.ts` (defaults, hostname-only checks, sorting), `useFocusAwareness.ts` (wiring), `components/ScreenWatchControl.tsx` (card, consent, lists editor).
+- **Connection:** the page calls `chrome.runtime.connect(<extension ID>)` only while Screen Watch is on, starts in the Page Visibility fallback, and switches to extension mode on the extension's first message. It pings every 20 s (keeps the MV3 worker awake), falls back if the port closes, and retries every 30 s. The once-a-second check and the pings run on a timer inside a small dedicated worker (an in-memory `blob:` script from REVA's own origin; it only posts an empty "tick"), because Chrome slows a hidden page's own timers to once a minute, and Screen Watch matters exactly while REVA's tab is hidden. Pause, Turn off, breaks, games and leaving the app disconnect.
+- **Page -> extension:** only `{ type: "REVA_PING" }` and `{ type: "REVA_CHECKIN", open }` (a "!" badge while REVA asks; the toolbar button brings REVA's tab to the front).
+- **Sorting:** a hostname matches a list entry or any subdomain of it (`www.reddit.com` -> `reddit.com`); the more specific entry wins, and a tie counts as study. REVA's own host is always study. `null` (not a website, no window in front) counts as nothing.
+- **Answers:** "Studying" / "I'm fine" quiet **that host** for `studying_silence_sec`, "That's not right" for twice the cooldown (other sites still follow the 12-minute cooldown). "Studying" answers are counted per host **in memory for the current visit only** (`study_confirmations_for_host`, including the current answer), so the allowlist offer comes with the second one. "Yes, allowlist it" also updates the local lists at once.
+- **Drift:** a site check-in within 20 minutes of a break ending is a drift. The first is asked as a normal `site_check`; from the second on, REVA sends `drift_escalate` with `drift_count` 1, 2, 3... (encouragement -> a game -> a lighter topic or real rest, cycling).
+- **`tab_left`** waits for the tab to be visible for 5 s and then welcomes the student back (like `away`).
+- **Not detectable:** which app is in front outside the browser, and anything in a browser without the extension beyond "REVA's tab is hidden".
 - If `window.focus` / active tab stays on the same study app or an allowlisted host, the watcher marks the screen as **"still / study"** so Focus Cam can apply paper-study suppression.
 
 #### Host Classification Rules
@@ -138,7 +148,7 @@ When the extension is not installed, disabled, or unsupported (e.g., Firefox, Sa
 - Uses standard `document.visibilitychange` (`document.hidden`).
 - Measures away-from-tab duration only â€” **zero information** about which site or app the student opened.
 - After the configured threshold (`180s`, `>= 80%` window), emits `signal: "tab_left"` (with no `host`), prompting REVA gently: *"Looks like you stepped away from this tab, all good?"*
-- Returning fires `welcome_back` without judgment.
+- Returning (the tab visible for 5 s) fires `welcome_back` without judgment and closes the unanswered check-in.
 
 ### Tradeoffs Comparison
 
@@ -180,8 +190,8 @@ The frontend is already page-based on `origin/main` (Toy Box redesign, PRs #64â€
 | `FocusTimer` (Pomodoro 25/5, 45/5, 50/10, 90/15 via `GET /v1/focus/presets`, brown noise) | **Focus** (`FocusPanel.tsx`) | **Focus** (`FocusPanel.tsx`) | Done (#74, #80, #82) |
 | `FocusCompanion` (live REVA avatar beside clock) | **Focus** (`FocusPanel.tsx`) | **Focus** (`FocusPanel.tsx`, shows active check-in beside REVA) | Done (#74); extended in PR-33 |
 | `StreakPill` & `StreakWidget` | **Focus** (`FocusPanel.tsx`) + top-bar streak popover (`AppWorkspace.tsx`) | Unchanged | Done (#74) |
-| `FocusCameraControl` (opt-in MediaPipe cam + consent modal + `Camera on` pill) | *Not yet built* | **Focus** (`FocusPanel.tsx`) | Planned (PR-33) |
-| `ScreenWatchControl` (opt-in MV3/visibility + allowlist/blocklist + `Screen watch on` pill) | *Not yet built* | **Focus** (`FocusPanel.tsx`) | Planned (PR-34) |
+| `FocusCameraControl` (opt-in MediaPipe cam + consent modal + `Camera on` pill) | **Focus** (`FocusPanel.tsx`) | **Focus** (`FocusPanel.tsx`) | Done (PR-33) |
+| `ScreenWatchControl` (opt-in MV3/visibility + allowlist/blocklist + `Screen watch on` pill) | **Focus** (`FocusPanel.tsx`, beside Focus Cam) | **Focus** (`FocusPanel.tsx`) | Done (PR-34) |
 | `SimonSaysGame` + REVA bubble (`gameBubble()`) | **Games** (`/app/games`, `GamesPanel.tsx`) | **Games** (1st entry in `gamesRegistry.ts`) | Done (#74); registered (PR-31) |
 | **Star Match** (`4x3` / `4x4` memory match) | *Not yet built* | **Games** (`frontend/src/components/games/StarMatchGame.tsx`) | Done (PR-31) |
 | **Reva's Quick Quiz Dash** (offline bank + optional `POST /v1/games/quiz/generate`) | *Not yet built* | **Games** (`frontend/src/components/games/QuizDashGame.tsx`) | Done (PR-31; offline bank, generate endpoint optional until PR-32) |

@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Focus Awareness in the app (#61): Focus Cam -> check-in engine -> REVA.
+ * Focus Awareness in the app: Focus Cam (#61) and Screen Watch (#62) ->
+ * check-in engine -> REVA.
  *
  * When the engine decides to check in, REVA asks once, in the same words
  * everywhere: the line comes from `POST /v1/focus/awareness/checkin` (or her
@@ -15,8 +16,13 @@
  * backend, or offline), and after a break or a game she welcomes the
  * student back.
  *
- * Breaks and games pause everything: the engine forgets what it saw and the
- * camera turns off until they end.
+ * Breaks and games pause everything: the engine forgets what it saw, and
+ * the camera and Screen Watch turn off until they end.
+ *
+ * Screen Watch: after "Studying" on the same site twice in one visit, REVA
+ * offers to put it on the allowlist. A site check-in soon after a break
+ * counts as drifting; from the second time, REVA escalates gently instead of
+ * asking again (encouragement, then a game, then a lighter topic or rest).
  */
 
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -31,8 +37,25 @@ import {
   sanitizeThresholds,
   type CheckInFamily,
 } from "@/lib/awarenessConfig";
-import { CheckInEngine, type AwarenessSignalEvent, type CheckIn, type CheckInSignal, type EngineEvent } from "@/lib/checkInEngine";
+import {
+  CheckInEngine,
+  checkInSource,
+  type AwarenessSignalEvent,
+  type CheckIn,
+  type CheckInSignal,
+  type EngineEvent,
+} from "@/lib/checkInEngine";
+import { backgroundInterval } from "@/lib/backgroundInterval";
 import { createFocusCamDetector, FocusCamError, type FocusCamDetector } from "@/lib/focusCamDetector";
+import { createScreenWatcher, type ScreenWatcher, type ScreenWatchMode } from "@/lib/screenWatcher";
+import {
+  cacheSiteLists,
+  categorizeHost,
+  readCachedSiteLists,
+  sanitizeSiteList,
+  withStudySite,
+  type SiteLists,
+} from "@/lib/siteLists";
 import { FOCUS_CHECKIN_BEHAVIOR, SAFE_FALLBACK_BEHAVIOR } from "@/lib/sampleBehaviors";
 import { localDay } from "@/lib/useStreaks";
 import type {
@@ -101,6 +124,24 @@ export function offlineCheckInLine(signal: CheckInSignal, host?: string): string
   }
 }
 
+/** Gentle escalation after drifting again after a break (mirrors the backend's three steps). */
+export function offlineDriftLine(driftCount: number): string {
+  switch ((Math.max(1, driftCount) - 1) % 3) {
+    case 0:
+      return "You've already done a lot today! Want to ease back in together, or take a short breather?";
+    case 1:
+      return "Feeling a bit scattered? A quick 2-minute round in Games might help reset!";
+    default:
+      return "Totally okay to switch gears—want a lighter topic in Study, or should we take a real rest for now?";
+  }
+}
+
+const DRIFT_REPLIES: AwarenessQuickReply[] = [
+  { id: "play_game", label: "Play a game", action: "play_game" },
+  { id: "short_rest", label: "Short rest", action: "short_rest", duration_minutes: 10 },
+  { id: "im_fine", label: "I'm fine", action: "im_fine" },
+];
+
 export function offlineReplyLine(action: AwarenessAction): string {
   switch (action) {
     case "false_alarm":
@@ -156,23 +197,27 @@ function breakMinutesFor(reply: AwarenessQuickReply): number | null {
 // ---------------------------------------------------------------------------
 
 export const FOCUS_CAM_CONSENT_KEY = "reva:focus-cam-consent";
+export const SCREEN_WATCH_CONSENT_KEY = "reva:screen-watch-consent";
 const CONSENT_VERSION = "v1";
 
-export function hasFocusCamConsent(): boolean {
+function hasConsent(key: string): boolean {
   try {
-    return window.localStorage.getItem(FOCUS_CAM_CONSENT_KEY) === CONSENT_VERSION;
+    return window.localStorage.getItem(key) === CONSENT_VERSION;
   } catch {
     return false; // Blocked storage: ask every time.
   }
 }
 
-function saveFocusCamConsent(): void {
+function saveConsent(key: string): void {
   try {
-    window.localStorage.setItem(FOCUS_CAM_CONSENT_KEY, CONSENT_VERSION);
+    window.localStorage.setItem(key, CONSENT_VERSION);
   } catch {
     // Not remembered: the dialog shows again next time, which is the safe side.
   }
 }
+
+export const hasFocusCamConsent = (): boolean => hasConsent(FOCUS_CAM_CONSENT_KEY);
+export const hasScreenWatchConsent = (): boolean => hasConsent(SCREEN_WATCH_CONSENT_KEY);
 
 // ---------------------------------------------------------------------------
 // The controller
@@ -187,6 +232,9 @@ function saveFocusCamConsent(): void {
  */
 export type FocusCamState = "off" | "starting" | "on" | "paused" | "auto_paused";
 
+/** Screen Watch: like Focus Cam, without a slow start. */
+export type ScreenWatchState = "off" | "on" | "paused" | "auto_paused";
+
 /** The question REVA is asking right now, if any. */
 export interface ActiveCheckIn {
   messageId: string;
@@ -194,7 +242,11 @@ export interface ActiveCheckIn {
   replies: AwarenessQuickReply[];
   family: CheckInFamily;
   signal: CheckInSignal;
+  /** What the backend was asked about: the engine's signal, or `drift_escalate`. */
+  apiSignal: AwarenessSignal;
   host?: string;
+  /** A follow-up question (e.g. the allowlist offer): when it was asked, so it can lapse. */
+  followUpAt?: number;
 }
 
 export interface FocusAwarenessValue {
@@ -214,6 +266,21 @@ export interface FocusAwarenessValue {
   checkIn: ActiveCheckIn | null;
   /** The student picked one of the check-in's buttons. */
   respond: (reply: AwarenessQuickReply) => void;
+
+  screenState: ScreenWatchState;
+  /** How Screen Watch sees the screen while on: the extension, or only whether REVA's tab is hidden. */
+  screenMode: ScreenWatchMode | null;
+  hasScreenConsent: () => boolean;
+  giveScreenConsent: () => void;
+  turnOnScreen: () => Promise<void>;
+  pauseScreen: () => void;
+  resumeScreen: () => void;
+  turnOffScreen: () => void;
+  /** The allowlist and blocklist, once loaded (`loadSiteLists`). */
+  siteLists: SiteLists | null;
+  loadSiteLists: () => Promise<void>;
+  /** Save edited lists; resolves to an error to show, or `null` when saved. */
+  saveSiteLists: (lists: SiteLists) => Promise<string | null>;
 }
 
 export interface FocusAwarenessDeps {
@@ -230,6 +297,12 @@ export interface FocusAwarenessDeps {
   requestBreak: (minutes: number) => void;
   /** Tests pass a fake camera. */
   createDetector?: (onSignal: (event: AwarenessSignalEvent) => void, onCameraLost: () => void) => FocusCamDetector;
+  /** Tests pass a fake extension / page visibility. */
+  createScreenWatcher?: (
+    onSignal: (event: AwarenessSignalEvent) => void,
+    categorize: (hostname: string) => ReturnType<typeof categorizeHost>,
+    onModeChange: (mode: ScreenWatchMode) => void,
+  ) => ScreenWatcher;
 }
 
 interface Reply {
@@ -289,6 +362,22 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
   const depsRef = useRef(deps);
   const mountedRef = useRef(true);
 
+  // Screen Watch (#62).
+  const watcherRef = useRef<ScreenWatcher | null>(null);
+  const [screenIntent, setScreenIntent] = useState<"off" | "on" | "paused">("off");
+  const screenIntentRef = useRef(screenIntent);
+  const [screenRunning, setScreenRunning] = useState(false);
+  const [screenMode, setScreenMode] = useState<ScreenWatchMode | null>(null);
+  const [siteLists, setSiteListsState] = useState<SiteLists | null>(null);
+  const siteListsRef = useRef<SiteLists | null>(null);
+  /** "Studying" answers per site, this visit only (never saved: it would be browsing history). */
+  const studyCountsRef = useRef(new Map<string, number>());
+  /** Sites where the student said "Just this once" to the allowlist offer (this visit only). */
+  const declinedHostsRef = useRef(new Set<string>());
+  /** When the last break ended, until a site check-in after it counts as drifting. */
+  const breakEndedAtRef = useRef<number | null>(null);
+  const driftsRef = useRef(0);
+
   useEffect(() => {
     depsRef.current = deps;
     busyRef.current = busy;
@@ -297,6 +386,8 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
   const showCheckIn = useCallback((next: ActiveCheckIn | null) => {
     checkInRef.current = next;
     setCheckIn(next);
+    // The extension shows a badge while REVA asks (she may be in another tab).
+    watcherRef.current?.notifyCheckIn(next !== null);
   }, []);
 
   const changeIntent = useCallback((next: "off" | "on" | "paused") => {
@@ -334,7 +425,14 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
   const fetchLine = useCallback(
     async (
       signal: AwarenessSignal,
-      extra: { duration_sec?: number; host?: string; action?: AwarenessAction; tuning_hint?: string },
+      extra: {
+        duration_sec?: number;
+        host?: string;
+        action?: AwarenessAction;
+        tuning_hint?: string;
+        drift_count?: number;
+        study_confirmations_for_host?: number;
+      },
       offline: () => Reply,
     ): Promise<Reply & { ok: boolean }> => {
       try {
@@ -381,31 +479,65 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
 
   const ask = useCallback(
     async (opened: CheckIn) => {
-      const reply = await fetchLine(opened.signal, { duration_sec: opened.durationSec, host: opened.host }, () => {
-        const text = offlineCheckInLine(opened.signal, opened.host);
-        return { text, replies: REPLIES_FOR[opened.family], behavior: { ...FOCUS_CHECKIN_BEHAVIOR, dialogue: text } };
-      });
-      // It may have closed meanwhile (the student came back), or Focus Cam was turned off,
-      // paused or auto-paused for a break or game: then there's nothing to ask.
+      // A site check-in soon after a break: drifting. The second time on, REVA escalates gently.
+      let apiSignal: AwarenessSignal = opened.signal;
+      let driftCount: number | undefined;
+      const breakEndedAt = breakEndedAtRef.current;
+      const driftsBefore = driftsRef.current;
+      if (opened.family === "site" && breakEndedAt !== null) {
+        breakEndedAtRef.current = null;
+        if (Date.now() - breakEndedAt <= AWARENESS_TIMING.driftAfterBreakSec * 1000) {
+          driftsRef.current += 1;
+          if (driftsRef.current >= 2) {
+            apiSignal = "drift_escalate";
+            driftCount = driftsRef.current - 1;
+          }
+        }
+      }
+      const fallbackReplies = driftCount ? DRIFT_REPLIES : REPLIES_FOR[opened.family];
+      const reply = await fetchLine(
+        apiSignal,
+        { duration_sec: opened.durationSec, host: opened.host, drift_count: driftCount },
+        () => {
+          const text = driftCount ? offlineDriftLine(driftCount) : offlineCheckInLine(opened.signal, opened.host);
+          return { text, replies: fallbackReplies, behavior: { ...FOCUS_CHECKIN_BEHAVIOR, dialogue: text } };
+        },
+      );
+      // It may have closed meanwhile (the student came back), or the source that noticed it
+      // (Focus Cam, or Screen Watch for sites) was turned off, paused or auto-paused for a
+      // break or game: then there's nothing to ask.
+      const sourceOn = (opened.family === "site" ? screenIntentRef.current : intentRef.current) === "on";
       const stillAsking =
-        mountedRef.current &&
-        intentRef.current === "on" &&
-        pausedRef.current === null &&
-        engine.openCheckIn?.id === opened.id;
-      if (!stillAsking) return;
+        mountedRef.current && sourceOn && pausedRef.current === null && engine.openCheckIn?.id === opened.id;
+      if (!stillAsking) {
+        // Never shown: let the engine forget it (no quiet time for an unasked question), and
+        // don't count it as drifting.
+        engine.withdraw(opened.id);
+        driftsRef.current = driftsBefore;
+        if (breakEndedAtRef.current === null) breakEndedAtRef.current = breakEndedAt;
+        return;
+      }
       if (!reply.ok) {
         // Shown from REVA's offline lines: still count it today, if the backend is back.
         void logAwarenessCheckin({ session_id: sessionId, increment_checkin: true, ...localDay() })
           .then((logged) => (checkinsTodayRef.current = logged.checkins_today))
           .catch(() => {});
       }
-      const replies = reply.replies.length > 0 ? reply.replies : REPLIES_FOR[opened.family];
+      const replies = reply.replies.length > 0 ? reply.replies : fallbackReplies;
       // A follow-up from an earlier check-in (e.g. the allowlist offer) may still be open:
       // close it so only the newest question has working buttons.
       if (checkInRef.current) closeCheckInMessage();
       const messageId = say({ ...reply, replies }, true);
       engineCheckInIdRef.current = opened.id;
-      showCheckIn({ messageId, text: reply.text, replies, family: opened.family, signal: opened.signal, host: opened.host });
+      showCheckIn({
+        messageId,
+        text: reply.text,
+        replies,
+        family: opened.family,
+        signal: opened.signal,
+        apiSignal,
+        host: opened.host,
+      });
     },
     [closeCheckInMessage, engine, fetchLine, say, sessionId, showCheckIn],
   );
@@ -446,10 +578,32 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
         openTab?.("chat");
       }
 
+      const host = reply.host ?? current.host;
+      // "Studying" on the same site again: from the second time, the backend offers the allowlist.
+      let studyConfirmations: number | undefined;
+      // After "Just this once", REVA doesn't offer the allowlist for that site again this visit.
+      if (reply.action === "studying" && current.family === "site" && host && !declinedHostsRef.current.has(host)) {
+        studyConfirmations = (studyCountsRef.current.get(host) ?? 0) + 1;
+        studyCountsRef.current.set(host, studyConfirmations);
+      }
+      if (reply.action === "allowlist_no" && host) {
+        studyCountsRef.current.delete(host);
+        declinedHostsRef.current.add(host);
+      }
+      if (reply.action === "allowlist_yes" && host) {
+        // The backend adds it too; this way the site counts as study right away.
+        studyCountsRef.current.delete(host);
+        const lists = withStudySite(siteListsRef.current ?? readCachedSiteLists(), host);
+        siteListsRef.current = lists;
+        setSiteListsState(lists);
+        cacheSiteLists(lists);
+        watcherRef.current?.recategorize();
+      }
+
       const tuningHint = reply.action === "false_alarm" ? TUNING_HINT[current.family] : undefined;
       void fetchLine(
-        current.signal,
-        { action: reply.action, host: reply.host ?? current.host, tuning_hint: tuningHint },
+        current.apiSignal,
+        { action: reply.action, host, tuning_hint: tuningHint, study_confirmations_for_host: studyConfirmations },
         () => {
           const text = offlineReplyLine(reply.action);
           return { text, replies: [], behavior: { ...SAFE_FALLBACK_BEHAVIOR, dialogue: text } };
@@ -469,7 +623,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
           const followUp = answer.replies.length > 0;
           const messageId = say(answer, followUp);
           if (followUp) {
-            showCheckIn({ ...current, messageId, text: answer.text, replies: answer.replies });
+            showCheckIn({ ...current, messageId, text: answer.text, replies: answer.replies, followUpAt: Date.now() });
           }
         })
         .finally(() => {
@@ -479,7 +633,13 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
     [closeCheckInMessage, engine, fetchLine, say, sessionId, showCheckIn],
   );
 
-  /** Load the thresholds once (backend, else the last saved copy, else defaults). */
+  const applySiteLists = useCallback((lists: SiteLists) => {
+    siteListsRef.current = lists;
+    setSiteListsState(lists);
+    watcherRef.current?.recategorize();
+  }, []);
+
+  /** Load the thresholds and site lists once (backend, else the last saved copy, else defaults). */
   const loadSettings = useCallback(async () => {
     if (settingsLoadedRef.current) return;
     try {
@@ -488,11 +648,15 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
       cacheThresholds(thresholds);
       engine.setConfig(engineConfigFor(thresholds));
       checkinsTodayRef.current = settings.checkins_today ?? 0;
+      const lists = { allowlist: sanitizeSiteList(settings.allowlist), blocklist: sanitizeSiteList(settings.blocklist) };
+      cacheSiteLists(lists);
+      applySiteLists(lists);
       settingsLoadedRef.current = true;
     } catch {
       engine.setConfig(engineConfigFor(readCachedThresholds()));
+      applySiteLists(siteListsRef.current ?? readCachedSiteLists());
     }
-  }, [engine, sessionId]);
+  }, [applySiteLists, engine, sessionId]);
 
   /** Set below, once turnOff exists. */
   const cameraLostRef = useRef<() => void>(() => {});
@@ -544,11 +708,21 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
     }
   }, [announce, changeIntent, detector, saveEnabled]);
 
+  /** A source stopped: its question (or follow-up) on screen is about nothing REVA watches now. */
+  const closeCheckInFrom = useCallback(
+    (source?: "camera" | "screen") => {
+      const current = checkInRef.current;
+      if (current && (source === undefined || checkInSource(current) === source)) closeCheckInMessage();
+    },
+    [closeCheckInMessage],
+  );
+
   const stopCamera = useCallback(() => {
     detectorRef.current?.stop();
-    engine.clearSignals();
+    engine.clearSignals("camera");
+    closeCheckInFrom("camera");
     setRunning(false);
-  }, [engine]);
+  }, [closeCheckInFrom, engine]);
 
   /** Bumped by every Turn on and Turn off, so only the latest Turn on carries on after an await. */
   const turnOnTokenRef = useRef(0);
@@ -606,24 +780,134 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
     if (!pausedRef.current) void startCamera();
   }, [changeIntent, startCamera]);
 
-  const giveConsent = useCallback(() => saveFocusCamConsent(), []);
+  const giveConsent = useCallback(() => saveConsent(FOCUS_CAM_CONSENT_KEY), []);
+
+  // -------------------------------------------------------------------------
+  // Screen Watch (#62)
+  // -------------------------------------------------------------------------
+
+  const changeScreenIntent = useCallback((next: "off" | "on" | "paused") => {
+    screenIntentRef.current = next;
+    setScreenIntent(next);
+  }, []);
+
+  const watcher = useCallback((): ScreenWatcher => {
+    const categorize = (hostname: string) =>
+      categorizeHost(hostname, siteListsRef.current ?? readCachedSiteLists(), window.location.hostname);
+    const onModeChange = (mode: ScreenWatchMode) => {
+      if (mountedRef.current) setScreenMode(mode);
+    };
+    watcherRef.current ??= (depsRef.current.createScreenWatcher ?? defaultScreenWatcher)(
+      (event) => engine.ingest(event),
+      categorize,
+      onModeChange,
+    );
+    return watcherRef.current;
+  }, [engine]);
+
+  const startScreen = useCallback(() => {
+    const w = watcher();
+    w.start();
+    if (checkInRef.current) w.notifyCheckIn(true);
+    setScreenRunning(true);
+  }, [watcher]);
+
+  const stopScreen = useCallback(() => {
+    watcherRef.current?.stop();
+    engine.clearSignals("screen");
+    closeCheckInFrom("screen");
+    setScreenRunning(false);
+    setScreenMode(null);
+  }, [closeCheckInFrom, engine]);
+
+  const saveScreenEnabled = useCallback(
+    (enabled: boolean) => {
+      void updateAwarenessSettings({ session_id: sessionId, screen_watch_enabled: enabled, ...localDay() }).catch(() => {});
+    },
+    [sessionId],
+  );
+
+  const screenTokenRef = useRef(0);
+  const turnOnScreen = useCallback(async () => {
+    if (screenIntentRef.current === "on" || !hasScreenWatchConsent()) return;
+    const token = ++screenTokenRef.current;
+    changeScreenIntent("on");
+    await loadSettings();
+    // Turned off (or on again) while the lists loaded: the newer call carries on.
+    const stillOurs = (): boolean => token === screenTokenRef.current && screenIntentRef.current === "on";
+    if (!stillOurs() || !mountedRef.current) return;
+    saveScreenEnabled(true);
+    // During a break or game it stays switched on and starts once that ends.
+    if (!pausedRef.current) startScreen();
+  }, [changeScreenIntent, loadSettings, saveScreenEnabled, startScreen]);
+
+  const turnOffScreen = useCallback(() => {
+    const was = screenIntentRef.current;
+    screenTokenRef.current++;
+    changeScreenIntent("off");
+    stopScreen();
+    if (was !== "off") saveScreenEnabled(false);
+  }, [changeScreenIntent, saveScreenEnabled, stopScreen]);
+
+  const pauseScreen = useCallback(() => {
+    if (screenIntentRef.current !== "on") return;
+    changeScreenIntent("paused");
+    stopScreen();
+  }, [changeScreenIntent, stopScreen]);
+
+  const resumeScreen = useCallback(() => {
+    if (screenIntentRef.current !== "paused") return;
+    changeScreenIntent("on");
+    if (!pausedRef.current) startScreen();
+  }, [changeScreenIntent, startScreen]);
+
+  const giveScreenConsent = useCallback(() => saveConsent(SCREEN_WATCH_CONSENT_KEY), []);
+
+  const saveSiteLists = useCallback(
+    async (lists: SiteLists): Promise<string | null> => {
+      try {
+        const saved = await withTimeout((abort) =>
+          updateAwarenessSettings(
+            { session_id: sessionId, allowlist: lists.allowlist, blocklist: lists.blocklist, ...localDay() },
+            abort,
+          ),
+        );
+        const next = { allowlist: sanitizeSiteList(saved.allowlist), blocklist: sanitizeSiteList(saved.blocklist) };
+        cacheSiteLists(next);
+        if (mountedRef.current) applySiteLists(next);
+        return null;
+      } catch {
+        return "Couldn't save your site lists (is REVA's server running?). Nothing changed; try again in a moment.";
+      }
+    },
+    [applySiteLists, sessionId],
+  );
 
   // Breaks and games: pause the engine and the camera; afterwards, resume and
   // say something kind if a check-in started it.
   const onPausedChange = useEffectEvent((reason: "break" | "game" | null) => {
+    const was = pausedRef.current;
     pausedRef.current = reason;
     const awaiting = awaitingRef.current;
     if (reason) {
       engine.pause();
+      closeCheckInFrom();
       // Also cancels a camera that is still opening (the first model download takes a while).
       const wasRunning = detectorRef.current?.running;
       detectorRef.current?.stop();
       if (wasRunning) setRunning(false);
+      if (watcherRef.current?.running) {
+        watcherRef.current.stop();
+        setScreenRunning(false);
+        setScreenMode(null);
+      }
       if (awaiting && awaiting.kind === reason) awaiting.started = true;
       return;
     }
     engine.resume();
+    if (was === "break") breakEndedAtRef.current = Date.now();
     if (intentRef.current === "on" && !detectorRef.current?.running) void startCamera();
+    if (screenIntentRef.current === "on" && !watcherRef.current?.running) startScreen();
     if (awaiting?.started) {
       awaitingRef.current = null;
       if (awaiting.kind === "break") {
@@ -637,25 +921,31 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
     onPausedChange(pausedFor);
   }, [pausedFor]);
 
-  // Look at the signals once a second while the camera runs.
+  // Look at the signals once a second while the camera or Screen Watch runs (on a clock that
+  // keeps time while REVA's tab is hidden, which is when Screen Watch matters most).
+  const watching = running || screenRunning;
   const tick = useEffectEvent(() => {
     if (busyRef.current) return;
+    // A follow-up (the engine doesn't track it) lapses like any unanswered question.
+    const followUpAt = checkInRef.current?.followUpAt;
+    if (followUpAt !== undefined && Date.now() - followUpAt >= engine.expirySec * 1000) closeCheckInMessage();
     const event = engine.evaluate(Date.now());
     if (event) handleEvent(event);
   });
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(tick, AWARENESS_TIMING.evaluateEveryMs);
-    return () => clearInterval(timer);
-  }, [running]);
+    if (!watching) return;
+    return backgroundInterval(tick, AWARENESS_TIMING.evaluateEveryMs);
+  }, [watching]);
 
-  // Leaving the app: stop every camera track and free the models.
+  // Leaving the app: stop every camera track, free the models, let go of the extension.
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       detectorRef.current?.dispose();
       detectorRef.current = null;
+      watcherRef.current?.stop();
+      watcherRef.current = null;
     };
   }, []);
 
@@ -664,6 +954,11 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
   else if (intent === "paused") camState = "paused";
   else if (pausedFor) camState = "auto_paused";
   else camState = running && !starting ? "on" : "starting";
+
+  let screenState: ScreenWatchState;
+  if (screenIntent === "off") screenState = "off";
+  else if (screenIntent === "paused") screenState = "paused";
+  else screenState = pausedFor ? "auto_paused" : "on";
 
   return useMemo(
     () => ({
@@ -678,13 +973,53 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
       turnOff,
       checkIn,
       respond,
+      screenState,
+      screenMode: screenState === "on" ? screenMode : null,
+      hasScreenConsent: hasScreenWatchConsent,
+      giveScreenConsent,
+      turnOnScreen,
+      pauseScreen,
+      resumeScreen,
+      turnOffScreen,
+      siteLists,
+      loadSiteLists: loadSettings,
+      saveSiteLists,
     }),
-    [camState, camError, pausedFor, giveConsent, turnOn, pause, resume, turnOff, checkIn, respond],
+    [
+      camState,
+      camError,
+      pausedFor,
+      giveConsent,
+      turnOn,
+      pause,
+      resume,
+      turnOff,
+      checkIn,
+      respond,
+      screenState,
+      screenMode,
+      giveScreenConsent,
+      turnOnScreen,
+      pauseScreen,
+      resumeScreen,
+      turnOffScreen,
+      siteLists,
+      loadSettings,
+      saveSiteLists,
+    ],
   );
 }
 
 function defaultDetector(onSignal: (event: AwarenessSignalEvent) => void, onCameraLost: () => void): FocusCamDetector {
   return createFocusCamDetector({ onSignal, onCameraLost });
+}
+
+function defaultScreenWatcher(
+  onSignal: (event: AwarenessSignalEvent) => void,
+  categorize: (hostname: string) => ReturnType<typeof categorizeHost>,
+  onModeChange: (mode: ScreenWatchMode) => void,
+): ScreenWatcher {
+  return createScreenWatcher({ onSignal, categorize, onModeChange });
 }
 
 export const FocusAwarenessContext = createContext<FocusAwarenessValue | null>(null);

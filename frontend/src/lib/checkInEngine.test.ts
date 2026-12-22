@@ -322,3 +322,153 @@ describe("checkInEngine: pause for breaks and games", () => {
     expect(run(0, 400 * S)).toBeNull();
   });
 });
+
+describe("checkInEngine: Screen Awareness (#62)", () => {
+  it("ignores a quick tab switch, and asks once a site has held its full 3 minutes", () => {
+    const { screen, run } = setup();
+    screen("site", true, 0, "youtube.com");
+    screen("site", false, 40 * S); // back to study after 40 s
+    expect(run(0, 300 * S)).toBeNull();
+    screen("site", true, 400 * S, "youtube.com");
+    expect(run(400 * S, 700 * S)).toMatchObject({ at: 580 * S, event: { checkIn: { host: "youtube.com" } } });
+  });
+
+  it("asks about the site the student is on, after hopping between two distracting sites", () => {
+    const { screen, run } = setup();
+    screen("site", true, 0, "reddit.com");
+    screen("site", true, 100 * S, "youtube.com");
+    expect(run(0, 200 * S)?.event).toMatchObject({ checkIn: { signal: "site_check", host: "youtube.com" } });
+  });
+
+  it("\"Studying\" quiets only that site: another distracting site is asked about after the cooldown", () => {
+    const { engine, screen, run } = setup();
+    screen("site", true, 0, "youtube.com");
+    expect(run(0, 180 * S)?.at).toBe(180 * S);
+    engine.respond("studying", 181 * S);
+    expect(engine.isHostQuiet("youtube.com", 181 * S)).toBe(true);
+    const cooldownEnds = engine.quietUntilFor("site");
+    expect(cooldownEnds).toBe(181 * S + 720 * S); // the site family keeps the usual 12 minutes only
+    // Still on YouTube for the whole quiet time: no check-in about it.
+    expect(run(181 * S, 181 * S + 1500 * S - S)).toBeNull();
+
+    const other = setup();
+    other.screen("site", true, 0, "youtube.com");
+    other.run(0, 180 * S);
+    other.engine.respond("studying", 181 * S);
+    other.screen("site", true, 200 * S, "reddit.com");
+    // Asked once the 12-minute cooldown after the YouTube check-in is over.
+    expect(other.run(200 * S, 2000 * S)).toMatchObject({ at: 901 * S, event: { checkIn: { host: "reddit.com" } } });
+  });
+
+  it("counts a studied site again once its 25 quiet minutes are over", () => {
+    const { engine, screen, run } = setup();
+    screen("site", true, 0, "youtube.com");
+    run(0, 180 * S);
+    engine.respond("studying", 180 * S);
+    const quietEnds = 180 * S + 1500 * S;
+    expect(run(181 * S, quietEnds + 179 * S)).toBeNull();
+    expect(run(quietEnds + 180 * S, quietEnds + 180 * S)?.event).toMatchObject({ checkIn: { host: "youtube.com" } });
+  });
+
+  it("\"That's not right\" on a site quiets that site for 24 minutes", () => {
+    const { engine, screen } = setup();
+    screen("site", true, 0, "youtube.com");
+    engine.evaluate(180 * S);
+    engine.respond("false_alarm", 180 * S);
+    expect(engine.isHostQuiet("youtube.com", 180 * S + 1440 * S - 1)).toBe(true);
+    expect(engine.isHostQuiet("youtube.com", 180 * S + 1440 * S)).toBe(false);
+  });
+
+  it("tab_left (no extension) asks after 3 minutes away from the REVA tab, then welcomes them back", () => {
+    const { engine, screen, run } = setup();
+    screen("tab_left", true, 0);
+    screen("tab_left", false, 20 * S); // a quick look elsewhere
+    expect(run(0, 100 * S)).toBeNull();
+    screen("tab_left", true, 100 * S);
+    const asked = run(100 * S, 400 * S);
+    expect(asked).toMatchObject({ at: 280 * S, event: { checkIn: { family: "site", signal: "tab_left" } } });
+    expect((asked?.event as { checkIn: { host?: string } }).checkIn.host).toBeUndefined();
+    screen("tab_left", false, 300 * S);
+    expect(run(300 * S, 304 * S)).toBeNull();
+    expect(run(305 * S, 305 * S)?.event).toMatchObject({ kind: "welcome_back", family: "site" });
+    expect(engine.openCheckIn).toBeNull();
+  });
+
+  it("a camera that stops keeps the screen's signals, and the other way round", () => {
+    const { engine, cam, screen, run } = setup();
+    screen("site", true, 0, "youtube.com");
+    cam("away", true, 0);
+    engine.clearSignals("camera");
+    expect(run(0, 180 * S)?.event).toMatchObject({ checkIn: { family: "site" } });
+
+    const other = setup();
+    other.screen("site", true, 0, "youtube.com");
+    other.cam("away", true, 0);
+    other.engine.clearSignals("screen");
+    expect(other.run(0, 180 * S)?.event).toMatchObject({ checkIn: { family: "away" } });
+  });
+
+  it("stopping Screen Watch stops waiting for a tab-left welcome back, but not for an away one", () => {
+    const { engine, screen, run } = setup();
+    screen("tab_left", true, 0);
+    expect(run(0, 180 * S)?.event.kind).toBe("check_in");
+    engine.clearSignals("camera"); // Focus Cam turned off: the tab-left check-in still waits
+    screen("tab_left", false, 200 * S);
+    expect(run(200 * S, 205 * S)?.event).toMatchObject({ kind: "welcome_back", family: "site" });
+    const left = setup();
+    left.screen("tab_left", true, 0);
+    left.run(0, 180 * S);
+    left.engine.clearSignals("screen"); // Screen Watch turned off: nobody to wait for
+    expect(left.engine.openCheckIn).toBeNull(); // its question is withdrawn...
+    expect(left.run(181 * S, 600 * S)).toBeNull(); // ...so no welcome back, and nothing expires later
+    const away = setup();
+    away.cam("away", true, 0);
+    away.run(0, 180 * S);
+    away.engine.clearSignals("screen");
+    away.cam("away", false, 200 * S);
+    expect(away.run(200 * S, 205 * S)?.event.kind).toBe("welcome_back");
+  });
+
+  it("a stopped source's open check-in is withdrawn: it doesn't block the other source or start a quiet time", () => {
+    const { engine, cam, screen, run } = setup();
+    screen("site", true, 0, "youtube.com");
+    expect(run(0, 180 * S)?.event.checkIn.family).toBe("site");
+    engine.clearSignals("screen"); // Screen Watch turned off while REVA asks
+    expect(engine.openCheckIn).toBeNull();
+    expect(engine.quietUntilFor("away")).toBeLessThanOrEqual(180 * S); // no quiet time from it
+    cam("away", true, 200 * S); // Focus Cam can still ask straight away
+    expect(run(200 * S, 600 * S)?.event).toMatchObject({ kind: "check_in", checkIn: { family: "away" } });
+    engine.clearSignals("screen"); // ...and stopping Screen Watch leaves Focus Cam's question alone
+    expect(engine.openCheckIn?.family).toBe("away");
+  });
+
+  it("withdraw drops an unshown check-in without any cooldown", () => {
+    const { engine, screen, run } = setup();
+    screen("site", true, 0, "youtube.com");
+    const opened = run(0, 180 * S)!.event.checkIn;
+    expect(engine.withdraw(opened.id + 1)).toBe(false);
+    expect(engine.withdraw(opened.id)).toBe(true);
+    expect(engine.openCheckIn).toBeNull();
+    expect(engine.quietUntilFor("site")).toBeLessThanOrEqual(180 * S);
+    expect(run(181 * S, 185 * S)?.event.kind).toBe("check_in"); // still on the site: asks again
+  });
+
+  it("stopping Screen Watch re-judges eyes that look closed (the screen counts as still again)", () => {
+    const { engine, cam, screen, run } = setup();
+    screen("site", true, 0, "youtube.com");
+    cam("head_down", true, 0);
+    cam("eyes_closed", true, 0); // head down + eyes closed on a video: counts towards sleepy
+    engine.clearSignals("screen"); // Screen Watch off: now it looks like reading on paper
+    expect(run(1 * S, 400 * S)?.event.kind).toBeUndefined();
+  });
+
+  it("a studied site counts as a still screen, so reading on paper isn't called sleepy", () => {
+    const { engine, cam, screen, run } = setup();
+    screen("site", true, 0, "youtube.com");
+    run(0, 180 * S);
+    engine.respond("studying", 180 * S);
+    cam("head_down", true, 200 * S);
+    cam("eyes_closed", true, 200 * S);
+    expect(run(200 * S, 400 * S)?.event.kind).toBeUndefined();
+  });
+});
