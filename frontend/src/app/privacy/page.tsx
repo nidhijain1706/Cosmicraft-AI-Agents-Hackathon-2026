@@ -39,9 +39,10 @@ export default function PrivacyPage() {
           Focus Cam (optional, off by default)
         </h2>
         <p className="text-desk-pencil">
-          On the Focus page you can turn on Focus Cam. It lets REVA notice when you seem away from your desk, look
-          sleepy (eyes closing or head drooping), yawn a few times, keep your head turned away, or use your phone with
-          your head down, and then check in kindly. Nothing starts until you agree to a short explanation and press
+          On the Focus page you can turn on Focus Cam. It lets REVA notice when, for about a minute, you seem away
+          from your desk, look sleepy (eyes closing or head drooping), keep your head turned away, or use your phone
+          with your head down, or when you yawn a few times, and then check in kindly, at most once every five
+          minutes. Nothing starts until you agree to a short explanation and press
           the button.
         </p>
         <p className="text-desk-pencil">

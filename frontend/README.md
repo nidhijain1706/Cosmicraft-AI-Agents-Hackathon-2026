@@ -184,14 +184,19 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
   the models from Google) and reads 2.5 frames a second from a detached `<video>`: no canvas,
   no snapshot, no upload. Only text signals reach the check-in engine (`away`, `eyes_closed`,
   `yawn`, `head_turned`, `head_down`, `phone`). Pause and Turn off stop every camera track.
-  - **Check-ins**: when a signal holds for its window (drowsy 90 s, others 180 s, 3 yawns in 10
-    minutes) at 80% or more, REVA asks once: the line comes from
+  - **Check-ins**: when a signal holds for its window (1 minute for drowsy, phone, head turned and
+    away; 3 minutes for a site or REVA's tab; 3 yawns in 10 minutes) at 80% or more, REVA asks
+    once: the line comes from
     `POST /v1/focus/awareness/checkin` (offline lines after 8 s). It goes into the Study chat
     with its buttons, beside REVA on Focus, and as a small card on other pages, and is read aloud
-    if Voice is on. Drowsy > phone > site > head turned > away; one at a time; 12 minutes quiet
-    after any answer, 25 for that kind after "Studying" / "I'm fine", 24 after "That's not
-    right" (which also saves a tuning hint), and "Not now" asks once more later. Head down with
-    a still screen and no phone (reading on paper) never counts as drowsy.
+    if Voice is on. Drowsy > phone > site > head turned > away; one at a time; at least 5
+    minutes from one check-in to the next (counted from when REVA asked, so a student still on
+    the phone after an unanswered one is asked again 5 minutes later), 25 for that kind after
+    "Studying" / "I'm fine", 10 after "That's not right" (which also saves a tuning hint), and
+    "Not now" asks once more 5 minutes later. Head down with a still screen and no phone
+    (reading on paper) doesn't count as drowsy for its first 2 minutes; kept up longer, it is
+    asked about as a nap. A face lost for a few seconds while its eyes were closed still counts
+    as eyes-closed, so a dozing student isn't missed when the camera keeps losing their face.
   - **Buttons**: "Play a game" opens Games and REVA says "Fresh brain! Ready to continue?" when
     the game ends; "Short rest" (10 minutes), "Just a break" (5) and "Stretch break" (2) open
     the Study card's Break window already counting down, and REVA welcomes the student back

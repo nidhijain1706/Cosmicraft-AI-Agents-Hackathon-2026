@@ -1556,14 +1556,14 @@ Every entry in `allowlist`, `blocklist`, and `host` must pass strict hostname va
 #### Canonical `AwarenessSignal` Values
 | Signal | Source / Category | Priority Group | Meaning / Flow |
 | :--- | :--- | :---: | :--- |
-| `"drowsy"` | `camera` | **1 (highest)** | Sustained sleepy eyes / head droop (`90s` default, configurable `60–120s`) |
+| `"drowsy"` | `camera` | **1 (highest)** | Sustained sleepy eyes / head droop (`60s` default, configurable `60–120s`) |
 | `"eyes_closed"` | `camera` | **1 (`drowsy`)** | Sustained eye closure (EAR threshold); shares `drowsy` priority |
 | `"yawning"` | `camera` | **1 (`drowsy`)** | Repeated yawning (`3` yawns in `600s` default) |
-| `"phone"` | `camera` | **2** | Cell phone detected in sustained use (`180s` default) |
+| `"phone"` | `camera` | **2** | Cell phone detected in sustained use (`60s` default) |
 | `"site_check"` | `screen` (MV3) | **3 (`site`)** | Blocklisted or ambiguous hostname (e.g., `youtube.com`) past `180s` default |
 | `"tab_left"` | `screen` (visibility) | **3 (`site`)** | Page Visibility fallback — student left REVA tab past `180s` default (no `host`) |
-| `"head_turned"` | `camera` | **4** | Head turned away from screen (`180s` default) |
-| `"away"` | `camera` | **5** | Student absent from frame (`180s` default) |
+| `"head_turned"` | `camera` | **4** | Head turned away from screen (`60s` default) |
+| `"away"` | `camera` | **5** | Student absent from frame (`60s` default) |
 | `"cam_enabled"` | lifecycle | — | First confirmation after Focus Cam consent (`"I'm here with you..."`) |
 | `"welcome_back"` | lifecycle | — | Student returned after `away`, `head_turned`, or `tab_left` |
 | `"drift_escalate"` | engine | — | Gentle post-break drift escalation (encouragement → game → lighter topic/rest) |
@@ -1580,21 +1580,21 @@ drowsy (drowsy | eyes_closed | yawning)  >  phone  >  site (site_check | tab_lef
 
 | Constant | Default | Allowed Bounds | Rule |
 | :--- | :---: | :---: | :--- |
-| `DROWSY_THRESHOLD_SEC` | `90` | `60–120` s | Sustained drowsy / eyes-closed trigger window |
-| `PHONE_THRESHOLD_SEC` | `180` | `60–180` s | Sustained phone-use trigger (max `3` min) |
-| `HEAD_TURNED_THRESHOLD_SEC` | `180` | `60–180` s | Sustained head-turned trigger (max `3` min) |
-| `AWAY_THRESHOLD_SEC` | `180` | `60–180` s | Sustained away-from-desk trigger (max `3` min) |
+| `DROWSY_THRESHOLD_SEC` | `60` | `60–120` s | Sustained drowsy / eyes-closed trigger window (`1` min) |
+| `PHONE_THRESHOLD_SEC` | `60` | `60–180` s | Sustained phone-use trigger (`1` min; max `3` min) |
+| `HEAD_TURNED_THRESHOLD_SEC` | `60` | `60–180` s | Sustained head-turned trigger (`1` min; max `3` min) |
+| `AWAY_THRESHOLD_SEC` | `60` | `60–180` s | Sustained away-from-desk trigger (`1` min; max `3` min) |
 | `SITE_THRESHOLD_SEC` | `180` | `60–180` s | Sustained blocklisted/ambiguous site or tab-left trigger (max `3` min) |
 | `YAWN_COUNT_THRESHOLD` | `3` | `2–6` | Number of yawns inside `YAWN_WINDOW_SEC` |
 | `YAWN_WINDOW_SEC` | `600` | `300–900` s | Sliding window for yawn counting (`10` min default) |
 | `WINDOW_PRESENCE_RATIO` | `0.8` | `0.6–1.0` | Signal must be active for `>= 80%` of the sliding window; resets cleanly if signal clearly stops |
-| `SIGNAL_COOLDOWN_SEC` | `720` | `600–900` s | Post-check-in cooldown (`10–15` min; default `12` min) |
+| `SIGNAL_COOLDOWN_SEC` | `300` | `300–900` s | Minimum time from one check-in to the next, counted from when REVA asked (`5–15` min; default `5` min). An unanswered check-in expires after `5` min, so a signal that keeps going is asked about again every `5` min |
 | `STUDYING_SILENCE_SEC` | `1500` | `1200–1800` s | Silence duration after `"Studying"` or `"I'm fine"` (`20–30` min; default `25` min) |
 
 - **Default `allowlist`:** `["docs.google.com", "en.wikipedia.org", "khanacademy.org", "scholar.google.com", "localhost"]`
 - **Default `blocklist`:** `["instagram.com", "tiktok.com", "twitch.tv", "reddit.com", "netflix.com"]`
 - **Ambiguous / dual-use hosts (e.g., `youtube.com`):** Intentionally left in **neither** default list so REVA asks kindly instead of assuming.
-- **Paper-study suppression:** `head_down` + still screen + no `phone` detected suppresses the check-in completely (`head_down` is an internal detector posture cue used only for suppression and drowsiness fusion, never sent as a standalone check-in signal).
+- **Paper-study suppression:** `head_down` + still screen + no `phone` detected suppresses the drowsy count for the first `2` min of an unbroken stretch (reading on paper); kept up longer it counts as dozing off over the desk (`head_down` is an internal detector posture cue used only for suppression and drowsiness fusion, never sent as a standalone check-in signal).
 - **Break & game auto-pause:** Check-in engine pauses during **Focus Timer breaks**, the **Study card's Break window**, and **any active game**.
 
 ### 11.3 `focus_awareness_settings` SQLite Persistence (`backend/app/db.py` — PR-29)
@@ -1602,7 +1602,7 @@ Stores **only** per-session opt-in flags, JSON thresholds, JSON hostname lists, 
 - `session_id` (`TEXT PRIMARY KEY`)
 - `focus_cam_enabled` (`INTEGER NOT NULL DEFAULT 0`)
 - `screen_watch_enabled` (`INTEGER NOT NULL DEFAULT 0`)
-- `thresholds_json` (`TEXT NOT NULL`)
+- `thresholds_json` (`TEXT NOT NULL`): the merged thresholds plus `"_version": 2`. A row saved without `_version` (before the Focus Cam timings became `1` min and the cooldown `5` min) stored every threshold, chosen or not, so on read a value there equal to its old default (`drowsy 90`, `phone 180`, `head_turned 180`, `away 180`, `cooldown 720`) is taken as today's default; other values are kept. The next save writes `_version`, after which every stored value is kept as is.
 - `allowlist_json` (`TEXT NOT NULL`)
 - `blocklist_json` (`TEXT NOT NULL`)
 - `checkins_today` (`INTEGER NOT NULL DEFAULT 0`)
@@ -1626,15 +1626,15 @@ Returns the session's opt-in toggles (both `false` by default), editable site li
   "focus_cam_enabled": false,
   "screen_watch_enabled": false,
   "thresholds": {
-    "drowsy_threshold_sec": 90,
-    "phone_threshold_sec": 180,
-    "head_turned_threshold_sec": 180,
-    "away_threshold_sec": 180,
+    "drowsy_threshold_sec": 60,
+    "phone_threshold_sec": 60,
+    "head_turned_threshold_sec": 60,
+    "away_threshold_sec": 60,
     "site_threshold_sec": 180,
     "yawn_count_threshold": 3,
     "yawn_window_sec": 600,
     "window_presence_ratio": 0.8,
-    "signal_cooldown_sec": 720,
+    "signal_cooldown_sec": 300,
     "studying_silence_sec": 1500
   },
   "allowlist": [
@@ -1670,7 +1670,7 @@ Updates opt-in toggles, student-edited hostname lists, and/or thresholds (partia
   "blocklist": ["instagram.com", "tiktok.com"],
   "thresholds": {
     "drowsy_threshold_sec": 90,
-    "signal_cooldown_sec": 720
+    "signal_cooldown_sec": 600
   }
 }
 ```

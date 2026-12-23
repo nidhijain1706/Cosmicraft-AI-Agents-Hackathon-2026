@@ -15,19 +15,21 @@ import type { AwarenessThresholds } from "@/types/reva";
 
 /** Backend defaults (§11.4). */
 export const DEFAULT_AWARENESS_THRESHOLDS: Readonly<AwarenessThresholds> = {
-  // Drowsy / eyes closed / head droop: 90 s (allowed 60 to 120 s).
-  drowsy_threshold_sec: 90,
-  phone_threshold_sec: 180,
-  head_turned_threshold_sec: 180,
-  away_threshold_sec: 180,
+  // Focus Cam: 1 minute each for drowsy / eyes closed, phone, head turned and away from the desk.
+  drowsy_threshold_sec: 60,
+  phone_threshold_sec: 60,
+  head_turned_threshold_sec: 60,
+  away_threshold_sec: 60,
+  // Screen Watch: about 3 minutes on a distracting or unknown site, or away from REVA's tab.
   site_threshold_sec: 180,
   // Yawning: 3 yawns within 10 minutes.
   yawn_count_threshold: 3,
   yawn_window_sec: 600,
   // "Mostly present": the signal is on for at least 80% of its window.
   window_presence_ratio: 0.8,
-  // Quiet time after any check-in: 12 minutes (10 to 15).
-  signal_cooldown_sec: 720,
+  // At least 5 minutes from one check-in to the next (5 to 15), counted from when REVA asked:
+  // a student still on the phone after an unanswered check-in is asked again 5 minutes later.
+  signal_cooldown_sec: 300,
   // "Studying" / "I'm fine": that kind of check-in stays quiet 25 minutes (20 to 30).
   studying_silence_sec: 1500,
 };
@@ -42,7 +44,7 @@ export const AWARENESS_THRESHOLD_RANGES: Readonly<Record<keyof AwarenessThreshol
   yawn_count_threshold: [2, 6],
   yawn_window_sec: [300, 900],
   window_presence_ratio: [0.6, 1],
-  signal_cooldown_sec: [600, 900],
+  signal_cooldown_sec: [300, 900],
   studying_silence_sec: [1200, 1800],
 };
 
@@ -69,10 +71,22 @@ export const AWARENESS_TIMING = {
   checkInRequestTimeoutMs: 8000,
   /** Screen Watch: a site check-in this soon after a break ends counts as drifting (20 minutes). */
   driftAfterBreakSec: 1200,
+  /**
+   * Head down with eyes that look closed is how reading on paper looks, so it doesn't count as
+   * sleepy at first. Kept up this long without a break, it is more likely dozing off over the
+   * desk, and from then on it counts (so a slumped nap is asked about after about 3 minutes).
+   */
+  paperStudyGraceSec: 120,
+  /**
+   * The face tracker often loses a face whose eyes are closed (a nodding head, a tilted angle).
+   * For this long after it does, the student still counts as eyes-closed, so flickering between
+   * "eyes closed" and "no face" doesn't split a nap between two timers that then never fill.
+   */
+  faceLossCarrySec: 10,
 } as const;
 
 /** Where the last thresholds from the backend are kept for offline visits. */
-export const AWARENESS_THRESHOLDS_STORAGE_KEY = "reva:awareness-thresholds";
+export const AWARENESS_THRESHOLDS_STORAGE_KEY = "reva:awareness-thresholds:v2";
 
 /**
  * Thresholds from untrusted input (the backend, localStorage): each value
@@ -133,6 +147,8 @@ export interface CheckInEngineConfig {
   falseAlarmSilenceSec: number;
   expirySec: number;
   returnPresenceSec: number;
+  paperStudyGraceSec: number;
+  faceLossCarrySec: number;
 }
 
 export function engineConfigFor(thresholds: AwarenessThresholds = DEFAULT_AWARENESS_THRESHOLDS): CheckInEngineConfig {
@@ -153,5 +169,7 @@ export function engineConfigFor(thresholds: AwarenessThresholds = DEFAULT_AWAREN
     falseAlarmSilenceSec: t.signal_cooldown_sec * AWARENESS_TIMING.falseAlarmCooldownMultiplier,
     expirySec: AWARENESS_TIMING.checkInExpirySec,
     returnPresenceSec: AWARENESS_TIMING.returnPresenceSec,
+    paperStudyGraceSec: AWARENESS_TIMING.paperStudyGraceSec,
+    faceLossCarrySec: AWARENESS_TIMING.faceLossCarrySec,
   };
 }

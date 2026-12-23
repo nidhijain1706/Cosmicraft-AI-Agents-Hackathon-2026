@@ -11,9 +11,11 @@ from uuid import uuid4
 
 from app.db import db_session, get_db_path, init_db
 from app.economy_config import (
+    AWARENESS_THRESHOLDS_VERSION,
     DEFAULT_AWARENESS_ALLOWLIST,
     DEFAULT_AWARENESS_BLOCKLIST,
     GAME_DAILY_COIN_CAP,
+    LEGACY_AWARENESS_DEFAULTS,
     calculate_sprint_rewards,
     default_awareness_thresholds,
     get_focus_cam_bonus_coins,
@@ -66,6 +68,34 @@ def _parse_json_object(raw: str | None) -> dict[str, Any]:
     except json.JSONDecodeError:
         return {}
     return parsed if isinstance(parsed, dict) else {}
+
+
+_THRESHOLDS_VERSION_KEY = "_version"
+
+
+def _stored_thresholds(raw: str | None) -> dict[str, Any]:
+    """Today's defaults overlaid with a row's saved thresholds.
+
+    Rows saved before `AWARENESS_THRESHOLDS_VERSION` stored every threshold, chosen or not;
+    in those, a value equal to its old default reads as today's default (e.g. the Focus Cam
+    timings that went from 3 minutes to 1, and the 12-minute cooldown that became 5).
+    """
+    saved = _parse_json_object(raw)
+    legacy = saved.pop(_THRESHOLDS_VERSION_KEY, None) != AWARENESS_THRESHOLDS_VERSION
+    merged = default_awareness_thresholds()
+    for key, value in saved.items():
+        if key not in merged:
+            continue
+        if legacy and LEGACY_AWARENESS_DEFAULTS.get(key) == value:
+            continue
+        merged[key] = value
+    return merged
+
+
+def _thresholds_json(thresholds: AwarenessThresholds) -> str:
+    return json.dumps(
+        {**thresholds.model_dump(), _THRESHOLDS_VERSION_KEY: AWARENESS_THRESHOLDS_VERSION}
+    )
 
 
 def _parse_json_str_list(raw: str | None, fallback: tuple[str, ...]) -> list[str]:
@@ -141,8 +171,7 @@ def _row_to_awareness_settings(
             updated_at=utc_now_iso(),
         )
 
-    merged_thresholds = default_awareness_thresholds()
-    merged_thresholds.update(_parse_json_object(row["thresholds_json"]))
+    merged_thresholds = _stored_thresholds(row["thresholds_json"])
     stored_date = row["checkins_date"]
     checkins_today = int(row["checkins_today"]) if stored_date == target_date_iso else 0
     return FocusAwarenessSettingsResponse(
@@ -623,8 +652,7 @@ class ActivitiesRepository:
             else:
                 cur_cam = bool(existing["focus_cam_enabled"])
                 cur_screen = bool(existing["screen_watch_enabled"])
-                cur_thresholds = default_awareness_thresholds()
-                cur_thresholds.update(_parse_json_object(existing["thresholds_json"]))
+                cur_thresholds = _stored_thresholds(existing["thresholds_json"])
                 cur_allowlist = _parse_json_str_list(
                     existing["allowlist_json"],
                     DEFAULT_AWARENESS_ALLOWLIST,
@@ -673,7 +701,7 @@ class ActivitiesRepository:
                     session_id,
                     1 if new_cam else 0,
                     1 if new_screen else 0,
-                    json.dumps(validated_thresholds.model_dump()),
+                    _thresholds_json(validated_thresholds),
                     json.dumps(new_allowlist),
                     json.dumps(new_blocklist),
                     cur_checkins,

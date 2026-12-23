@@ -380,7 +380,7 @@ class AwarenessThresholds(BaseModel):
     yawn_count_threshold: int = Field(default=YAWN_COUNT_THRESHOLD, ge=2, le=6)
     yawn_window_sec: int = Field(default=YAWN_WINDOW_SEC, ge=300, le=900)
     window_presence_ratio: float = Field(default=WINDOW_PRESENCE_RATIO, ge=0.6, le=1.0)
-    signal_cooldown_sec: int = Field(default=SIGNAL_COOLDOWN_SEC, ge=600, le=900)
+    signal_cooldown_sec: int = Field(default=SIGNAL_COOLDOWN_SEC, ge=300, le=900)
     studying_silence_sec: int = Field(default=STUDYING_SILENCE_SEC, ge=1200, le=1800)
 
 
@@ -397,7 +397,7 @@ class AwarenessThresholdsPatch(BaseModel):
     yawn_count_threshold: int | None = Field(default=None, ge=2, le=6)
     yawn_window_sec: int | None = Field(default=None, ge=300, le=900)
     window_presence_ratio: float | None = Field(default=None, ge=0.6, le=1.0)
-    signal_cooldown_sec: int | None = Field(default=None, ge=600, le=900)
+    signal_cooldown_sec: int | None = Field(default=None, ge=300, le=900)
     studying_silence_sec: int | None = Field(default=None, ge=1200, le=1800)
 
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  AWARENESS_THRESHOLD_RANGES,
   AWARENESS_THRESHOLDS_STORAGE_KEY,
   AWARENESS_TIMING,
   CHECK_IN_PRIORITY,
@@ -21,19 +22,20 @@ function memory() {
 }
 
 describe("awarenessConfig", () => {
-  it("uses the issue's timings by default (the same defaults as the backend)", () => {
+  it("asks after 1 minute for Focus Cam, 3 for Screen Watch, at least 5 minutes apart (as the backend)", () => {
     expect(DEFAULT_AWARENESS_THRESHOLDS).toEqual({
-      drowsy_threshold_sec: 90,
-      phone_threshold_sec: 180,
-      head_turned_threshold_sec: 180,
-      away_threshold_sec: 180,
+      drowsy_threshold_sec: 60,
+      phone_threshold_sec: 60,
+      head_turned_threshold_sec: 60,
+      away_threshold_sec: 60,
       site_threshold_sec: 180,
       yawn_count_threshold: 3,
       yawn_window_sec: 600,
       window_presence_ratio: 0.8,
-      signal_cooldown_sec: 720,
+      signal_cooldown_sec: 300,
       studying_silence_sec: 1500,
     });
+    expect(AWARENESS_THRESHOLD_RANGES.signal_cooldown_sec).toEqual([300, 900]);
     expect(CHECK_IN_PRIORITY).toEqual(["drowsy", "phone", "site", "head_turned", "away"]);
     // 2 to 3 frames a second.
     expect(1000 / AWARENESS_TIMING.cameraFrameIntervalMs).toBeGreaterThanOrEqual(2);
@@ -79,17 +81,26 @@ describe("awarenessConfig", () => {
     expect(readCachedThresholds(null)).toEqual(DEFAULT_AWARENESS_THRESHOLDS);
   });
 
+  it("doesn't bring back a copy cached under the old timings (a new storage key)", () => {
+    const storage = memory();
+    storage.store.set("reva:awareness-thresholds", JSON.stringify({ phone_threshold_sec: 180, signal_cooldown_sec: 720 }));
+    expect(readCachedThresholds(storage)).toEqual(DEFAULT_AWARENESS_THRESHOLDS);
+    expect(AWARENESS_THRESHOLDS_STORAGE_KEY).not.toBe("reva:awareness-thresholds");
+  });
+
   it("turns thresholds into the engine's windows and quiet times", () => {
     expect(engineConfigFor()).toEqual({
-      windowSec: { drowsy: 90, phone: 180, site: 180, head_turned: 180, away: 180 },
+      windowSec: { drowsy: 60, phone: 60, site: 180, head_turned: 60, away: 60 },
       presenceRatio: 0.8,
       yawnCount: 3,
       yawnWindowSec: 600,
-      cooldownSec: 720,
+      cooldownSec: 300,
       silenceSec: 1500,
-      falseAlarmSilenceSec: 1440,
+      falseAlarmSilenceSec: 600,
       expirySec: 300,
       returnPresenceSec: 5,
+      paperStudyGraceSec: 120,
+      faceLossCarrySec: 10,
     });
   });
 });
