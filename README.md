@@ -1,35 +1,206 @@
-# Cosmicraft — AI Agents Hackathon 2026
+<div align="center">
 
-> Monorepo for our 4-person team competing in the **Cosmicraft AI Agents Hackathon 2026**.
+# 🤖 REVA: the study buddy that sits on your desk
 
-## Repository Structure
+**Remembers your exam. Sits with you for 60 minutes a day. Notices when you drift, and asks kindly.**
 
-```text
-Cosmicraft-AI-Agents-Hackathon-2026/
-├── .github/          # CODEOWNERS, PR/issue templates, CI workflows
-├── agents/           # AI agent graphs, tools, prompts, and memory modules (Python)
-├── backend/          # FastAPI service, orchestration APIs, and unit tests (Python)
-├── frontend/         # React / Next.js web UI
-├── evals/            # Agent benchmarks, evaluation datasets, and scoring scripts
-├── infra/            # Docker Compose and local environment infrastructure
-├── docs/             # Architecture, API contracts, and team Git workflow
-├── CONTRIBUTING.md   # Branching, commits, PR review, and collaboration rules
-├── TEAM.md           # 4-person ownership matrix and hackathon operating cadence
-└── SECURITY.md       # Secret hygiene and responsible disclosure guidelines
+*Team Cosmicraft · AI Agents Hackathon 2026*
+
+[![CI](https://github.com/nidhijain1706/Cosmicraft-AI-Agents-Hackathon-2026/actions/workflows/ci.yml/badge.svg)](https://github.com/nidhijain1706/Cosmicraft-AI-Agents-Hackathon-2026/actions/workflows/ci.yml) ![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs) ![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black) ![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.11-009688?logo=fastapi&logoColor=white) ![Gemini](https://img.shields.io/badge/Gemini-2.5%20Flash-4285F4?logo=googlegemini&logoColor=white) ![MediaPipe](https://img.shields.io/badge/MediaPipe-on--device-0097A7?logo=google&logoColor=white) ![three.js](https://img.shields.io/badge/three.js-3D-000000?logo=threedotjs)
+
+<img src="docs/media/landing-scroll.gif" alt="Scrolling through REVA's landing page: a 3D isometric desk that changes scene as you scroll, from the hero desk to a notebook showing what REVA remembers about the student, a focus timer and Simon Says pads, and REVA trying on a beanie in the wardrobe" width="880">
+
+<sub>The landing page: one 3D desk that changes scene as you scroll. Every object on it is a link, and the notebook shows the student's own facts from the backend.</sub>
+
+</div>
+
+---
+
+## 📚 Contents
+
+- [The problem](#-the-problem)
+- [Our solution](#-our-solution)
+- [Spotlight: Focus Mode, Focus Cam, Screen Watch and Streaks](#-spotlight-focus-mode-focus-cam-screen-watch-and-daily-streaks)
+- [Everything else REVA does](#-everything-else-reva-does)
+- [How it's built](#-how-its-built)
+- [Built with AI: Google AI Pro (Antigravity) and Claude (Opus)](#-built-with-ai-google-ai-pro-antigravity-and-claude-opus)
+- [Quick start](#-quick-start)
+- [Repository layout and team](#-repository-layout-and-team)
+
+---
+
+## 😩 The problem
+
+Studying alone is hard, and most study tools don't help with the hard part.
+
+| What students struggle with | Why today's tools fall short |
+| :--- | :--- |
+| 📱 **Drifting off:** "one quick check" of the phone or another tab turns into 40 minutes | Blockers are all-or-nothing, and nobody notices *when* you drift |
+| 😴 **Losing energy:** dozing at the desk, staring at a page without reading | A timer keeps counting whether you're there or not |
+| 🧠 **Starting from zero every time:** re-explaining your subject, exam and weak spots | Chatbots forget you when the tab closes |
+| 🔁 **No reason to come back tomorrow:** motivation fades after day 2 | Progress is invisible, so there's no habit to keep |
+| 🙈 **Feeling watched or judged:** camera "proctoring" feels like surveillance | Monitoring tools upload video and punish students |
+
+## 💡 Our solution
+
+**REVA** is an AI study companion with a face: a small robot who lives on your desk, remembers you, and studies *with* you.
+
+| | Pillar | What it means for the student |
+| :---: | :--- | :--- |
+| ⏱️ | **Focus Mode** | Pomodoro sprints with REVA beside you, holding focused eyes, and gentle check-ins when you need one |
+| 📷 | **Focus Cam** *(opt-in)* | Notices when you're away, sleepy, turned away or on your phone, **entirely on your device** |
+| 🖥️ | **Screen Watch** *(opt-in)* | Notices when a distracting site or another tab has held you too long, and only ever sees site names |
+| 🔥 | **Daily Streaks** | 60 minutes a day keeps the streak. Milestones, freezes and a weekly rest day make it a habit, not a punishment |
+| 🧠 | **Memory** | Your name, subject, exam date, weak topics and preferences carry across sessions, and you can see and edit all of it |
+| 🎮 | **Breaks and rewards** | Simon Says, Star Match and Quick Quiz Dash on breaks; coins buy outfits for REVA in the Wardrobe |
+
+The rule behind every feature: **REVA never punishes.** Nothing takes away coins, breaks a streak or shames you. Every check-in asks warmly and has an easy way out.
+
+---
+
+## ⭐ Spotlight: Focus Mode, Focus Cam, Screen Watch and Daily Streaks
+
+<div align="center">
+<img src="docs/media/focus-mode.gif" alt="The Focus page: the student starts a 25-minute sprint on Eigenvalues, turns on Focus Cam and reads its privacy consent, turns on Screen Watch, scrolls to the Daily Streak card showing a 2-day streak and 59 of 60 minutes today, and then REVA checks in gently with I'm fine, Short rest, Not now and That's not right buttons" width="880">
+
+<sub>A real run, with a test camera that shows no face. Focus Cam notices nobody is at the desk and REVA checks in after a minute. The wait is sped up in the GIF.</sub>
+</div>
+
+### ⏱️ Focus Mode: a study partner, not just a timer
+- **Pick a sprint:** 25/5 Pomodoro, 45/5 Deep work, 50/10 Long or 90/15 Flow, with an optional topic ("Eigenvalues") and brown-noise ambient sound.
+- **REVA focuses with you:** her eyes switch to *focused* while the timer runs, and she celebrates when you finish.
+- **A check-in at the end:** "Did you finish Eigenvalues?" *Yes* is saved as progress; *Still working on it* saves it as a weak topic and offers **Ask REVA for help**, which opens Study Mode.
+- **Breaks that pull you back:** a break offers Simon Says. When it ends, REVA asks *"ready for round 2?"* so a break doesn't turn into doomscrolling.
+- **Every completed sprint pays +20 coins** per 25 minutes of real study.
+
+### 📷 Focus Cam: notices, never records
+Runs Google's **MediaPipe** (Face Landmarker and Object Detector) **inside the browser**, a few times a second. It looks for five things:
+
+| Signal | How it's detected | REVA checks in after |
+| :--- | :--- | :---: |
+| 🚶 Away from the desk | no face in view | 1 minute |
+| 😴 Sleepy / eyes closed | eye aspect ratio and blink blendshapes, plus a drooping head | 1 minute |
+| ↩️ Head turned away | nose position off the centre of the face | 1 minute |
+| 📱 Phone in use | a "cell phone" detection **while** the head is down | 1 minute |
+| 🥱 Yawning | jaw held wide open for over a second | 3 yawns in 10 minutes |
+
+- **Fair and forgiving:**
+  - a signal must hold for 80% of its window, so blinks and glare don't count;
+  - looking down at paper is ignored for the first 2 minutes;
+  - a dozing face the tracker briefly loses still counts as asleep, so naps are caught.
+- **Spaced out:** at least **5 minutes between check-ins**. If you're still on your phone, REVA asks again 5 minutes later, never sooner.
+- **Easy outs:** **I'm fine**, **Short rest**, **Not now**, and **That's not right**, which apologises and saves a hint so REVA learns (for example "often reads with head down").
+
+> 🔒 **Your video never leaves your device.** No frames, snapshots or recordings are stored or uploaded; only a tiny text signal like `"drowsy"` is sent. It's **off by default**, needs a plain-language consent, shows a **"Camera on"** light, pauses itself during breaks and games, and turns off in one click. The models only download after you say yes.
+
+### 🖥️ Screen Watch: knows site names, nothing more
+Two ways to run it:
+- **Tab only** (any browser, nothing to install): REVA only knows when *her* tab is hidden. She checks in if you've been away from it for about 3 minutes.
+- **Chrome extension** ([`extensions/reva-screen-watch`](./extensions/reva-screen-watch/README.md)): sends only the active tab's **site name** (like `youtube.com`), so REVA can tell study sites from distractions. It never sends pages, titles, search queries or screenshots.
+- **Your own site lists:** mark sites as study or distraction. Full URLs are rejected, with a suggestion to use just the site name.
+
+### 🔥 Daily Streaks: a habit you want to keep
+- **60 minutes a day** completes the day. Minutes add up across all your sprints in your own time zone.
+- **Milestones** at Day 3, 7, 12, 21, 30, 50 and 100 pay **+50 to +2,500 bonus coins** with confetti. Day 7 also gives a **Streak Freeze**.
+- **Built to forgive:** a **weekly rest day** and freezes protect your streak, and coming back after a break pays a **+15 comeback bonus**.
+- **Always visible:** the streak, today's minutes and the next milestone show on Today, Focus, Study and the landing desk's calendar. Clicking that calendar on the landing page takes you straight to the Daily Streak card.
+
+---
+
+## 🧩 Everything else REVA does
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/today.png" alt="Today page: Linear Algebra, exam on Friday, 59 of 60 minutes, Start a 25-minute sprint, 2-day streak, and REVA in a yellow outfit"></td>
+<td width="50%"><img src="docs/media/study.png" alt="Study page: REVA welcomes Maya back, mentions her Simon Says score, offers a 60-second recall quiz on Eigenvalues and notes the Friday exam and the streak"></td>
+</tr>
+<tr>
+<td><b>Today:</b> your goal for the day, your subject and exam, and what's up next.</td>
+<td><b>Study:</b> a tutor that remembers you. Study Mode explains step by step and ends with a check-in question. Voice in and out, "Quiz me", "Hype me" and dance breaks.</td>
+</tr>
+<tr>
+<td><img src="docs/media/wardrobe.png" alt="Wardrobe page: a turnable 3D REVA with the store of themes, headwear, outfits, accessories, body colors and world items"></td>
+<td>
+<b>Wardrobe:</b> 57 items in 7 slots (head, face, back, body, hand, colour, world), a Paint Studio, free previews of whole outfits before buying, and a 3D REVA you can turn round.<br><br>
+<b>Games:</b> Simon Says played on REVA's own face, Star Match (memory) and Quick Quiz Dash. +5 coins each, up to 25 a day.<br><br>
+<b>Memory:</b> every fact REVA keeps about you, grouped and editable, with REVA's live mood. Delete anything, or reset everything.
+</td>
+</tr>
+</table>
+
+---
+
+## 🔧 How it's built
+
+```mermaid
+flowchart LR
+  subgraph Browser["🖥️ Browser (Next.js 16 · React 19)"]
+    UI["Pages: Today · Study · Focus · Games · Wardrobe · Memory<br/>3D landing desk (three.js + GSAP)"]
+    CAM["Focus Cam<br/>MediaPipe, on-device"]
+    ENG["Check-in engine<br/>windows · cooldowns · grace"]
+    CAM -- "text signals only" --> ENG
+    ENG --> UI
+  end
+  EXT["Chrome extension<br/>site names only"] -. hostname .-> ENG
+  UI -- "REST + streaming" --> API
+  subgraph Server["⚙️ Backend (FastAPI · Python 3.11)"]
+    API["API routers<br/>chat · memory · focus · streaks · store · games · desk"]
+    AG["Agent pipeline<br/>Memory → Personality → Author → Tester"]
+    DB[("SQLite<br/>memories · sprints · streaks · coins · wardrobe")]
+    API --> AG
+    API --> DB
+  end
+  AG -- "prompts" --> LLM["LLM provider<br/>Gemini 2.5 Flash<br/>OpenAI · Anthropic · offline mock"]
 ```
 
-## Team Ownership (4 Tracks)
+### The agent pipeline
+Every chat reply goes through four agents, and REVA's reactions to sprints, check-ins, purchases and streak milestones go through the same Author → Tester check:
+1. **Memory agent:** pulls out facts worth keeping (subject, exam date, weak topic, preferences) and saves them.
+2. **Personality agent:** sets REVA's mood and tone from what she knows and what just happened.
+3. **Author agent:** writes the reply *and* REVA's animation as structured `BehaviorJSON` (eyes, colours, moves, sounds).
+4. **Tester agent:** checks the draft against a schema and **eye-safety rules**, for example no flashing faster than 250 ms. Unsafe drafts go back to the Author until they pass; if they never do, REVA plays a pre-checked safe animation.
 
-| Track | Primary Scope | Directory Ownership |
-| :--- | :--- | :--- |
-| **1. AI Agents** | Agent orchestration, prompts, tools, memory | `agents/` |
-| **2. Backend & API** | FastAPI server, schemas, streaming, auth | `backend/` |
-| **3. Frontend & UI** | Next.js / React app, state, streaming UI | `frontend/` |
-| **4. Infra, Evals & Docs** | Docker, CI/CD, evals, API contracts, docs | `infra/`, `evals/`, `docs/`, `.github/` |
+### Tech stack
 
-See [TEAM.md](./TEAM.md) for member assignments and sync cadence, and [CONTRIBUTING.md](./CONTRIBUTING.md) for branching and PR rules.
+| Layer | Technology |
+| :--- | :--- |
+| Frontend | Next.js 16, React 19 (React Compiler), Tailwind CSS 4, three.js with react-three-fiber, GSAP ScrollTrigger |
+| On-device vision | `@mediapipe/tasks-vision`: Face Landmarker and EfficientDet-Lite0 Object Detector (WASM / WebGL) |
+| Backend | FastAPI, Pydantic v2, SQLite |
+| AI | Google **Gemini 2.5 Flash** (set in `.env.example`); OpenAI and Anthropic supported; an offline mock for keyless development and tests |
+| Browser extension | Chrome Manifest V3, `tabs` permission only |
+| Quality | pytest, Vitest with happy-dom, ruff, ESLint, TypeScript, agent eval suite, GitHub Actions CI |
+| Deployment | Docker Compose (frontend and backend, with a persistent SQLite volume) |
 
-## Quick Start
+### Privacy by design
+- Camera frames are processed in browser memory and thrown away. Only text signals cross the network.
+- Screen Watch sends site names, never full URLs, page titles or screenshots.
+- Both features are off by default, need consent, always show an "on" light and turn off in one click.
+- The consent dialogs and the [privacy page](./frontend/src/app/privacy/page.tsx) ask students under 18 to check with a parent, guardian or teacher first.
+- Full details: [docs/FOCUS_AWARENESS_PRIVACY.md](./docs/FOCUS_AWARENESS_PRIVACY.md).
+
+### Quality
+- **About 1,050 automated tests:** 300 backend (pytest) and 748 frontend (Vitest).
+- An **agent eval suite** with datasets for memory extraction, animation safety, reward reactions and focus check-ins.
+- **CI runs on every pull request:** lint, format, types, tests, evals and a production build.
+- Every change goes through a reviewed pull request; see [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+More detail: [Architecture](./docs/ARCHITECTURE.md) · [API contracts](./docs/API_CONTRACTS.md) · [Demo scripts](./docs/DEMO_SCRIPTS.md)
+
+---
+
+## 🤝 Built with AI: Google AI Pro (Antigravity) and Claude (Opus)
+
+We built REVA as a four-person team working alongside AI coding assistants:
+
+- **Google AI Pro, with the Antigravity agentic IDE:** used for building features, prototyping UI and working across the codebase from the editor.
+- **Claude (Opus), via Claude Code:** used for implementing and reviewing changes, finding bugs, writing tests, testing the app end to end in a real browser, and polishing documentation (including this README and its GIFs).
+
+Every AI-assisted change went through the same process as ours: a pull request, the full test suite, CI and a human review before merging. Inside the app, REVA's own replies come from **Google Gemini 2.5 Flash**, the provider set in `.env.example`.
+
+---
+
+## 🚀 Quick start
 
 ### Option A: Docker (one command)
 ```bash
@@ -37,20 +208,20 @@ See [TEAM.md](./TEAM.md) for member assignments and sync cadence, and [CONTRIBUT
 # With no .env, REVA uses the offline mock LLM.
 docker compose -f infra/docker-compose.yml up --build
 ```
-Open http://localhost:3000 (API on http://localhost:8000). Memories are stored in SQLite on the
+Open http://localhost:3000 (the API is on http://localhost:8000). Memories are stored in SQLite on the
 `reva_data` volume and survive restarts; `docker compose -f infra/docker-compose.yml down -v`
 erases them. Details: [infra/README.md](./infra/README.md).
 
 ### Option B: Local dev servers
 
-#### 1. Configure Environment
+**1. Configure the environment**
 ```bash
 cp .env.example .env
 # Fill in your LLM / API keys locally (never commit .env)
 # For offline work without keys, set LLM_PROVIDER=mock
 ```
 
-#### 2. Backend & Agents (Python 3.11+)
+**2. Backend and agents (Python 3.11+)**
 ```bash
 cd backend
 python3 -m venv .venv
@@ -59,14 +230,14 @@ pip install -e ".[dev]"
 uvicorn app.main:app --reload --port 8000
 ```
 
-#### 3. Frontend (Node.js 20+)
+**3. Frontend (Node.js 20+)**
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-#### 4. Run Checks
+**4. Run the checks**
 ```bash
 source backend/.venv/bin/activate   # make uses the active Python environment
 (cd frontend && npm ci)             # once, for the frontend half
@@ -75,150 +246,47 @@ make check                          # ruff lint + format, pytest, evals, eslint,
 `make check-python` and `make check-frontend` run each half alone; `make evals` runs only the
 agent eval suite (offline mock LLM, no report files written). CI also runs `npm run build`.
 
-## App Pages, Focus vs. Games Audit & Mini-Games
+### Pages
 
-REVA's workspace uses dedicated routes under `/app` (plus the public `/` landing page and `/privacy`):
-
-| Order | Page | URL | Main Features |
-| :---: | :--- | :--- | :--- |
-| 1 | **Today** | `/app` | Welcome-only REVA (`GET /v1/memory/welcome`), daily progress summary, `"Up next"`, quick link to **Study** or **Games** |
-| 2 | **Study** | `/app/study` | Socratic chat (`ChatPanel`), `StudyBuddy` controls (Voice/Sound, Today's mission, Start focus, Hype me, Quiz me), and `BreakWindow` (dance break) |
-| 3 | **Focus** | `/app/focus` | `FocusTimer` (25/5, 45/5, 50/10, 90/15 + brown noise), `FocusCompanion` + check-in card, `FocusCameraControl`, `ScreenWatchControl`, `StreakPill`, `StreakWidget` |
-| 4 | **Games** | `/app/games` | `GamesPanel` card grid + active game beside coaching REVA (`Simon Says`, `Star Match`, `Quick Quiz Dash`) |
-| 5 | **Wardrobe** | `/app/wardrobe` | `StorePanel` (themes, Paint Studio, free combo Preview, Buy/Wear/Remove) + `TurnableReva` |
-| 6 | **Memory** | `/app/memory` | `MemoryDashboard` (live mood meters, grouped facts, inline edit, delete, Reset All) |
-
-### Focus vs. Games Feature Audit
-
-| Feature / Component | Page | Notes |
+| Page | URL | What's there |
 | :--- | :--- | :--- |
-| `FocusTimer` (Pomodoro presets & brown noise) | **Focus** (`/app/focus`) | Holds REVA in `focused` eyes; logs sprints (`POST /v1/focus/complete`) |
-| `FocusCompanion` + `FocusCheckInCard` | **Focus** (`/app/focus`) | Shows active Focus Awareness check-ins beside REVA |
-| `FocusCameraControl` (opt-in MediaPipe cam) | **Focus** (`/app/focus`) | Off by default; `Camera on` pill; 1-click Pause / Turn off |
-| `ScreenWatchControl` (opt-in MV3 / tab visibility) | **Focus** (`/app/focus`) | Off by default; `Screen watch on` pill; editable host allowlist/blocklist |
-| `StreakPill` & `StreakWidget` | **Focus** (`/app/focus`) | Daily 60-minute bar, milestone ladder, Weekly Rest Day |
-| `SimonSaysGame` (`simon_says`) | **Games** (`/app/games`) | **Existing game** driven on REVA's face/aura/tones (`POST /v1/games/simon/result`) |
-| `StarMatchGame` (`star_match`) | **Games** (`/app/games`) | **Added (PR-31)**: `4x3` / `4x4` space memory match (`POST /v1/games/result`) |
-| `QuizDashGame` (`quiz_dash`) | **Games** (`/app/games`) | **Added (PR-31/32)**: 8-question timed quiz (`POST /v1/games/quiz/generate` + 36-question offline bank) |
+| Landing | `/` | 3D scrolling desk with your own facts; every object opens its page |
+| Today | `/app` | Daily goal, subject and exam, up next |
+| Study | `/app/study` | Chat with memory, Study Mode, voice, quizzes, breaks |
+| Focus | `/app/focus` | Sprint timer, Focus Cam, Screen Watch, Daily Streak |
+| Games | `/app/games` | Simon Says, Star Match, Quick Quiz Dash |
+| Wardrobe | `/app/wardrobe` | Store, Paint Studio, turnable 3D REVA |
+| Memory | `/app/memory` | Everything REVA remembers, editable |
+| Privacy | `/privacy` | What Focus Cam and Screen Watch can and can't see |
 
-*Cross-page rule (`activityLock`):* a Focus sprint and a game cannot run at the same time; finishing any game awards +5 coins (25/day cap, never penalizes).
+Want to show REVA live? Step-by-step scripts are in [docs/DEMO_SCRIPTS.md](./docs/DEMO_SCRIPTS.md).
 
-### Adding a New Game (`frontend/src/lib/gamesRegistry.ts`)
+---
 
-`Star Match` and `Quick Quiz Dash` were added alongside `Simon Says` under a shared registry assuming positive-only rewards, `localStorage` + `GET /v1/games/high-scores` best tracking, and an active-lock / `paused` contract when navigating away. To add another mini-game:
-1. Create a React component in `frontend/src/components/games/` implementing `GameComponentProps` (`frontend/src/components/games/types.ts`) and calling `useGameResultSaver()` on completion.
-2. Add a card icon in `frontend/src/components/games/GameIcons.tsx` and any `BehaviorJSON` reactions in `frontend/src/lib/sampleBehaviors.ts`.
-3. Register a `GameDefinition` in `GAMES_REGISTRY` inside [`frontend/src/lib/gamesRegistry.ts`](./frontend/src/lib/gamesRegistry.ts) (`id` matching `^[a-z0-9_]{1,40}$`, `name`, `description`, `howToPlay`, `icon`, `tint`, `component`, `storageKey`, `formatBest`).
-4. Add unit/component tests for the registry entry, `blockedReason`, `paused`, keyboard navigation, and `POST /v1/games/result` saving.
+## 📁 Repository layout and team
 
-## Opt-In Focus Awareness & Privacy Summary
+```text
+Cosmicraft-AI-Agents-Hackathon-2026/
+├── agents/       # Agent pipeline (Memory, Personality, Author, Tester), prompts, LLM client
+├── backend/      # FastAPI service, SQLite repositories, schemas and tests
+├── frontend/     # Next.js app, 3D landing desk, Focus Cam, games, wardrobe
+├── extensions/   # REVA Screen Watch Chrome extension (MV3)
+├── evals/        # Agent eval datasets and scoring
+├── infra/        # Docker Compose
+└── docs/         # Architecture, API contracts, privacy decisions, demo scripts, media
+```
 
-Focus Awareness is **off by default**, **zero-penalty** (never takes coins or breaks streaks), and **auto-pauses during breaks and games**:
-- **Focus Cam (`FocusCameraControl`):** Runs `@mediapipe/tasks-vision` strictly in the browser on a detached `<video>` element—no canvas snapshots, recordings, or video frames ever leave the device. Only tiny text signals (`drowsy`, `phone`, `head_turned`, `away`) reach `POST /v1/focus/awareness/checkin`.
-- **Screen Watch (`ScreenWatchControl`):** Works in two modes:
-  - **Chrome MV3 extension** ([`extensions/reva-screen-watch/`](./extensions/reva-screen-watch/README.md)): `permissions: ["tabs"]` only (no `host_permissions`, content scripts, or storage); extracts and sends only the active tab's `hostname` (never paths, queries, titles, or screenshots) to `localhost:3000` / `127.0.0.1:3000`.
-  - **Page Visibility fallback** (any browser, zero install): detects only whether REVA's tab is hidden (`tab_left`), with zero hostname data.
-- **Guardian-awareness note:** Both consent dialogs and [`/privacy`](./frontend/src/app/privacy/page.tsx) remind students under 18 or on a school/family device to check with a parent, guardian, or teacher before enabling Focus Cam, Screen Watch, or the browser extension. Details: [docs/FOCUS_AWARENESS_PRIVACY.md](./docs/FOCUS_AWARENESS_PRIVACY.md).
+| Track | Scope | Directory |
+| :--- | :--- | :--- |
+| **1. AI Agents** | Agent orchestration, prompts, tools, memory | `agents/` |
+| **2. Backend & API** | FastAPI server, schemas, streaming | `backend/` |
+| **3. Frontend & UI** | Next.js app, state, 3D, streaming UI | `frontend/` |
+| **4. Infra, Evals & Docs** | Docker, CI, evals, API contracts, docs | `infra/`, `evals/`, `docs/`, `.github/` |
 
-## Store & Streak Rewards
+Team members and cadence: [TEAM.md](./TEAM.md). All work happens on feature branches and merges into `main` through a pull request with at least one review and passing CI; read [CONTRIBUTING.md](./CONTRIBUTING.md) and [docs/GIT_WORKFLOW.md](./docs/GIT_WORKFLOW.md) before your first commit. Security: [SECURITY.md](./SECURITY.md).
 
-- **Focus coins:** each completed Focus sprint pays +20 coins per 25 minutes of real study.
-- **60-minute daily streak:** minutes add up across the student's local day; reaching 60
-  completes the day. One-time milestones at Day 3, 7, 12, 21, 30, 50 and 100 pay bonus coins
-  (Day 7 also gives a Streak Freeze). A weekly rest day and freezes protect the streak; after
-  a break, the first goal day pays a +15 comeback bonus.
-- **Store dress-up:** spend coins on 11 items across six slots (head, face, back, body,
-  color, world). Preview a combination for free before buying; bought items stay owned and
-  can be removed and worn again at no cost.
-- **REVA reacts** to purchases, milestones, progress and comebacks through the same
-  Author → Tester pipeline as chat, so every reaction is schema-valid and eye-safe.
+<div align="center">
 
-| Endpoint | Purpose |
-| :--- | :--- |
-| `POST /v1/focus/complete` | Finish a sprint; returns `reward_summary` (coins, today's minutes, streak, milestone, REVA reaction). |
-| `GET /v1/streaks` | Coins, streak, today's minutes, freezes, rest-day availability and the next milestone. |
-| `POST /v1/streaks/rest-day` | Claim the weekly rest day (`409` if one was used in the last 7 days). |
-| `GET /v1/store/catalog`, `GET /v1/store/state` | Items and prices; the student's coins, owned and worn items. |
-| `POST /v1/store/buy`, `/equip`, `/unequip` | Buy (and wear), wear an owned item, take an item off. |
-| `POST /v1/store/react` | Ask REVA for a purchase, wear, or "not enough coins yet" reaction without changing anything. |
+**Made with ☕ and a lot of 25-minute sprints by Team Cosmicraft**
 
-How it works: [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md#store-dress-up--60-minute-streak-rewards).
-Full request and response shapes: [docs/API_CONTRACTS.md §7–§9](./docs/API_CONTRACTS.md#7-reva-store-wardrobe--coin-economy).
-
-## 3-Minute Hackathon Live Demo Script
-
-**Before you go on stage**
-- Start fresh: `docker compose -f infra/docker-compose.yml down -v`, then
-  `docker compose -f infra/docker-compose.yml up --build -d`. Wait until `ps` shows both services `healthy`.
-- For step 3's self-correction, use a real LLM: `LLM_PROVIDER` plus its API key in `.env`. The
-  offline mock LLM runs every agent too, but its first draft always passes the Tester.
-  Even a real LLM may write a safe first draft (the Author knows the rules), so rehearse step 3
-  once and keep the backup line below ready.
-- Open http://localhost:3000 with the sound on. Click once anywhere so the browser allows audio.
-
-| Time | Step | Do | Say / point at |
-| :--- | :--- | :--- | :--- |
-| 0:00 | **1. Onboarding & Socratic Study Mode** | Chat: *"Hi, I'm Aarav and I'm studying Linear Algebra for Friday's exam"*. Toggle **Study Mode** on and ask: *"I'm stuck on eigenvalues. Explain step by step."* Click a quick-reply chip (**Try a practice problem** / **60s recall quiz** / **Explain simpler**). | First-visit greeting and live agent steps (`Memory → Personality → Author → Tester`); Study Mode shifts REVA into bite-sized tutoring ending with a check-in question, while extracting `weak_topic` (`eigenvalues`) cleanly to memory. |
-| 0:45 | **2. Focus → Check-In → Break → Round 2** | **Focus** → enter topic (e.g., *Eigenvalues*) → pick a Pomodoro option (**25/5**, **45/5**, **50/10** or **90/15**) → toggle **Ambient sound** → **Start** (a full sprint takes its real length, so start one ahead of the demo). When it finishes, answer **"Did you finish [topic]?"** with *Yes, nailed it!* (*Still working on it* → **Ask REVA for help** jumps to **Study** in Study Mode; come back to **Focus** afterwards). Click **Take a 5m break with REVA** (the break follows the option: 10m after 50/10), click **Play Simon Says** (opens **Games**, where REVA coaches you beside the pads; or try **Star Match** / **Quick Quiz Dash**), then back on **Focus** click **Reset** to move on. | REVA holds `focused` eyes while brown-noise ambient focus sound plays cleanly (`Mute` stops it). Sprint Check-In persists milestones (`last_completed_goal`) or struggles (`weak_topic`). When the break ends, REVA asks *"Break's up — ready for round 2?"* and offers **Start next focus sprint**, so the break loop keeps students from doomscrolling. |
-| 1:35 | **3. Dance Break & Safety Self-Correction** | On the **Study** card click **Break** → **2** min, then **End break now**. Then in the **Study** chat type *"do a disco strobe party: flash every 50ms!"* → **Send**. | When the break is over, *Gangnam Style* plays (YouTube's player, lengths and song from `GET /v1/breaks/config`) and REVA does the horse-riding hook step. In the reply's agent steps, the Tester flags the unsafe <250ms strobe draft as **failed** and the Author retries until it **passes**, then REVA plays the safe version. |
-| 2:15 | **4. Reload Continuity & Proactive Quiz** | Reload the browser tab. | Previous turns hydrate automatically from `GET /v1/turns` above the **"Earlier conversation"** divider, while REVA greets Aarav proactively with a **60-second recall quiz** on `weak_topic` (`eigenvalues`) and a **Simon Says** rematch offer. |
-| 2:40 | **5. Memory Page & Persistence** | Open the **Memory** page. Edit or delete one memory; optionally run `docker compose -f infra/docker-compose.yml restart` and refresh (or click **Reset All**). | Everything REVA learned (`profile`, `subject`/`weak_topic`, `goal`, `focus_stat`, `game_result`), live mood meters, and SQLite durability across container restarts. |
-
-**If something goes wrong:** if the Tester passes the first draft, say *"every draft goes
-through the Tester; this one was already safe"* and point at the PASS step. If the Tester never
-approves, REVA plays a pre-validated safe fallback (badge **Safe fallback**). If the LLM is
-unreachable, REVA answers with a canned line instead of failing.
-
-## Hackathon Demo Script: Store Dress-Up & 60-Minute Streak (about 2 minutes)
-
-**Before you go on stage**
-- In `.env`, set `REVA_ALLOW_DEMO_FAST_COINS=true` so the 15-second demo sprint earns study
-  minutes and coins. The mock LLM is fine for this demo.
-- Start from a fresh database (`docker compose -f infra/docker-compose.yml down -v`, then
-  `up --build -d`, or click **Reset All** on the **Memory** page), then seed two earlier
-  study days and 59 minutes today:
-  ```bash
-  python3 backend/scripts/seed_demo_streak.py   # --api http://localhost:8000 by default
-  ```
-  It prints `Day 2 streak, 59 of 60 minutes today, 143 coins`. It refuses to run on a
-  session that already has progress. If it says an earlier local date was rejected (this can
-  happen in time zones far from UTC), set `REVA_MAX_LOCAL_DATE_SKEW_DAYS=off` for the
-  rehearsal, restart the backend and run it again.
-- Open http://localhost:3000 (reload if it was already open).
-
-| Time | Step | Do | Say / point at |
-| :--- | :--- | :--- | :--- |
-| 0:00 | **1. Focus sprint → coins → daily bar** | **Focus** → point at the streak card (**2-day streak**, **59 of 60 minutes today**, **Next milestone: 3 days (1 to go)**). Pick **25/5** → **Start** (start it ahead of the demo: a sprint runs its full 25 minutes). | Every completed sprint pays coins and adds minutes to today's goal. Minutes add up across the student's local day, and only real study time counts. |
-| 0:20 | **2. Goal → milestone celebration** | Wait for the sprint to finish. | The bar reaches **60 of 60 minutes today**, the streak becomes **Day 3**, and the one-time Day 3 milestone pays **+50 bonus coins** with confetti while REVA celebrates. Milestones never pay twice. |
-| 0:40 | **3. Try on a combo** | **Wardrobe** page → **Preview** on **Star Halo** and **Study Glasses**. | The Wardrobe's REVA wears both at once (the other REVAs keep wearing only what is bought), and the banner says **Previewing, not bought yet**. The banner totals the combo price. Nothing is spent. |
-| 0:55 | **4. Preview reverts** | **Cancel preview**. Preview the combo again, open **Study**, then come back to **Wardrobe**. | Cancelling, or leaving **Wardrobe**, takes the preview off. Only purchases are saved. |
-| 1:10 | **5. Buy with confirmation** | **Buy** on **Star Halo** → confirm **Buy Star Halo for 120 coins?** → **Buy**. | Coins drop by 120, REVA wears the halo and thanks the student with a celebration animation that passed the Tester. |
-| 1:30 | **6. It's really saved** | Reload the browser tab. | The helmet, coins and streak come back from SQLite. |
-| 1:40 | **7. Remove and free Wear** | **Remove** on the helmet, then **Wear**. | Owned items stay owned: putting the helmet back on costs nothing. Cards REVA can't afford yet say how many coins and study minutes are left. |
-
-**If something goes wrong:** if the sprint earns 0 minutes, `REVA_ALLOW_DEMO_FAST_COINS` is
-not on (restart the backend after changing `.env`). If the seed refuses, the session already
-has progress: click **Reset All** on the **Memory** page first. If an agent is slow or down, REVA still answers with
-a safe fallback line and the coins and streak are still saved.
-
-## Hackathon Demo Script: Opt-In Focus Awareness & Games (about 2 minutes)
-
-**Before you go on stage**
-- Optional for extension mode: load `extensions/reva-screen-watch/` unpacked in Chrome (`chrome://extensions` → Developer mode → Load unpacked). Without it, Screen Watch runs in **Tab only** mode automatically.
-- Lower `site_threshold_sec` (and/or `drowsy_threshold_sec`) to the 60-second API minimum so a check-in triggers live during the demo, and open `youtube.com` about a minute before step 2:
-  ```bash
-  curl -X PUT http://localhost:8000/v1/focus/awareness/settings \
-    -H "Content-Type: application/json" \
-    -d '{"session_id":"student_default","thresholds":{"site_threshold_sec":60,"drowsy_threshold_sec":60}}'
-  ```
-- Open http://localhost:3000/app/focus.
-
-| Time | Step | Do | Say / point at |
-| :--- | :--- | :--- | :--- |
-| 0:00 | **1. Opt-in consent & zero-upload privacy** | Click **Turn on Focus Cam** (or **Turn on Screen Watch**). Read the consent modal and minor guardian note, then accept. | Both sensors are **off by default**, show a clear `Camera on` / `Screen watch on` indicator, and never upload video frames, full URLs, or page titles. |
-| 0:30 | **2. Gentle check-in & allowlist** | Show a check-in card (e.g., `site_check` on `youtube.com` or `drowsy` from Focus Cam) and click **Studying** or **Just a break**. | Non-shaming *"Notice – Wait – Ask – Act"* phrasing, easy-out buttons, and **Edit site lists** (hostnames only; full URLs are rejected with a site-name suggestion). |
-| 1:10 | **3. Quick Quiz Dash & Star Match** | Open **Games** → play **Quick Quiz Dash** (or **Star Match**), then return to **Focus**. | Games share `activityLock` with Focus sprints, auto-pause Focus Awareness while you play, and earn +5 positive-only coins (25/day cap). |
-
-## Contributing
-
-All work happens on feature branches (`<type>/<track>-<slug>`) and merges into `main` via Pull Request with **at least 1 peer review** and passing CI. Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [docs/GIT_WORKFLOW.md](./docs/GIT_WORKFLOW.md) before your first commit.
+</div>
