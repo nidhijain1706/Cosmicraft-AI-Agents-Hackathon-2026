@@ -87,16 +87,30 @@ GAME_DAILY_COIN_CAP: int = 25
 FOCUS_CAM_BONUS_COINS: int = 5
 
 # Shared "Notice - Wait - Ask - Act" Check-In Engine timing defaults.
-DROWSY_THRESHOLD_SEC: int = 90
-PHONE_THRESHOLD_SEC: int = 180
-HEAD_TURNED_THRESHOLD_SEC: int = 180
-AWAY_THRESHOLD_SEC: int = 180
+# Focus Cam: 1 minute each for drowsy / eyes closed, phone, head turned and away from the desk.
+DROWSY_THRESHOLD_SEC: int = 60
+PHONE_THRESHOLD_SEC: int = 60
+HEAD_TURNED_THRESHOLD_SEC: int = 60
+AWAY_THRESHOLD_SEC: int = 60
+# Screen Watch: about 3 minutes on a distracting or unknown site, or away from REVA's tab.
 SITE_THRESHOLD_SEC: int = 180
 YAWN_COUNT_THRESHOLD: int = 3
 YAWN_WINDOW_SEC: int = 600
 WINDOW_PRESENCE_RATIO: float = 0.8
-SIGNAL_COOLDOWN_SEC: int = 720
+# At least 5 minutes from one check-in to the next (counted from when REVA asked).
+SIGNAL_COOLDOWN_SEC: int = 300
 STUDYING_SILENCE_SEC: int = 1500
+
+# Saved settings carry this version. Rows saved before it (no version) stored every threshold,
+# chosen or not, so a value there equal to its old default below is read as today's default.
+AWARENESS_THRESHOLDS_VERSION: int = 2
+LEGACY_AWARENESS_DEFAULTS: dict[str, int] = {
+    "drowsy_threshold_sec": 90,
+    "phone_threshold_sec": 180,
+    "head_turned_threshold_sec": 180,
+    "away_threshold_sec": 180,
+    "signal_cooldown_sec": 720,
+}
 
 # Default Screen Awareness hostname lists (dual-use hosts like youtube.com are ambiguous).
 DEFAULT_AWARENESS_ALLOWLIST: tuple[str, ...] = (

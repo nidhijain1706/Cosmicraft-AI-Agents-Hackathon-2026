@@ -858,3 +858,77 @@ def test_new_endpoints_never_call_init_db_per_request(
             client.get("/v1/games/high-scores", params={"session_id": "noddl"}).status_code == 200
         )
         assert calls == 0
+
+
+def test_focus_cam_checks_in_after_one_minute_and_check_ins_are_five_minutes_apart(
+    api_client: TestClient,
+) -> None:
+    """Focus Cam signals default to 1 minute, Screen Watch to 3, and the cooldown to 5 (min 5)."""
+    body = api_client.get("/v1/focus/awareness/settings", params={"session_id": "timings_u"}).json()
+    thresholds = body["thresholds"]
+    for key in (
+        "drowsy_threshold_sec",
+        "phone_threshold_sec",
+        "head_turned_threshold_sec",
+        "away_threshold_sec",
+    ):
+        assert thresholds[key] == 60, key
+    assert thresholds["site_threshold_sec"] == 180
+    assert thresholds["signal_cooldown_sec"] == 300
+
+    def put_cooldown(value: int) -> int:
+        return api_client.put(
+            "/v1/focus/awareness/settings",
+            json={"session_id": "timings_u", "thresholds": {"signal_cooldown_sec": value}},
+        ).status_code
+
+    assert put_cooldown(299) == 422
+    assert put_cooldown(901) == 422
+    assert put_cooldown(300) == 200
+
+
+def test_settings_saved_with_the_old_defaults_read_as_the_new_ones(
+    api_client: TestClient,
+    temp_db_path: Path,
+) -> None:
+    """Rows saved before the timing change stored every threshold: old defaults become new ones."""
+    old_blob = (
+        '{"drowsy_threshold_sec": 90, "phone_threshold_sec": 180, '
+        '"head_turned_threshold_sec": 180, "away_threshold_sec": 150, '
+        '"site_threshold_sec": 120, "yawn_count_threshold": 3, "yawn_window_sec": 600, '
+        '"window_presence_ratio": 0.8, "signal_cooldown_sec": 720, "studying_silence_sec": 1500}'
+    )
+    with db_session(temp_db_path) as conn:
+        conn.execute(
+            "INSERT INTO focus_awareness_settings (session_id, focus_cam_enabled, "
+            "screen_watch_enabled, thresholds_json, allowlist_json, blocklist_json, "
+            "checkins_today, checkins_date, updated_at) "
+            "VALUES ('legacy_u', 1, 0, ?, '[]', '[]', 0, NULL, '2026-12-01T00:00:00Z')",
+            (old_blob,),
+        )
+
+    thresholds = api_client.get(
+        "/v1/focus/awareness/settings", params={"session_id": "legacy_u"}
+    ).json()["thresholds"]
+    # Old defaults: the new ones.
+    assert thresholds["drowsy_threshold_sec"] == 60
+    assert thresholds["phone_threshold_sec"] == 60
+    assert thresholds["head_turned_threshold_sec"] == 60
+    assert thresholds["signal_cooldown_sec"] == 300
+    # Values that weren't the old defaults were chosen: kept.
+    assert thresholds["away_threshold_sec"] == 150
+    assert thresholds["site_threshold_sec"] == 120
+
+    # Once saved again (now versioned), a value the student picks is kept even if it
+    # equals an old default.
+    resp = api_client.put(
+        "/v1/focus/awareness/settings",
+        json={"session_id": "legacy_u", "thresholds": {"phone_threshold_sec": 180}},
+    )
+    assert resp.status_code == 200
+    again = api_client.get(
+        "/v1/focus/awareness/settings", params={"session_id": "legacy_u"}
+    ).json()["thresholds"]
+    assert again["phone_threshold_sec"] == 180
+    assert again["drowsy_threshold_sec"] == 60
+    assert again["away_threshold_sec"] == 150

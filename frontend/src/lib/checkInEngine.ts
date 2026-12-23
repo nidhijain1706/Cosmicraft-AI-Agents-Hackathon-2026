@@ -6,17 +6,20 @@
  * engine decides when REVA should ask, and the app does the asking (see
  * `useFocusAwareness`).
  *
- * - **Notice / Wait:** each kind of check-in has a sliding window (90 s for
- *   drowsy, 180 s for the rest). It triggers only once the signal has been
+ * - **Notice / Wait:** each kind of check-in has a sliding window (1 minute
+ *   for Focus Cam's drowsy, phone, head turned and away; about 3 minutes for
+ *   Screen Watch's sites and tab). It triggers only once the signal has been
  *   going for the whole window, is on now, and was on for at least 80% of it.
  *   A blink or a glance away doesn't reset the count; a clear stop (off for
  *   longer than the other 20% of the window) starts it over.
  * - **Ask:** one check-in at a time; if several hold at once, the most
  *   important wins (drowsy > phone > site > head turned > away).
- * - **Act:** the student's answer sets how long REVA stays quiet:
- *   12 minutes after any check-in, 25 minutes for that kind after "Studying"
- *   or "I'm fine", 24 minutes after "That's not right", and "Not now" backs
- *   off and tries once more later.
+ * - **Act:** at least 5 minutes from one check-in to the next, counted from
+ *   when REVA asked (so if nobody answers and the signal goes on, she asks
+ *   again 5 minutes after the last time). The student's answer can make her
+ *   quieter for that kind: 25 minutes after "Studying" or "I'm fine", twice
+ *   the cooldown after "That's not right", and "Not now" backs off 5 minutes
+ *   and tries once more later.
  *
  * Screen Awareness (#62) feeds the same engine: `site` (a blocklisted or
  * unknown site, with its hostname) and `tab_left` (the REVA tab is hidden,
@@ -26,7 +29,10 @@
  *
  * Head down with the screen still (no distracting site, REVA's tab in view)
  * and no phone in sight looks like reading or writing on paper, so
- * closed-looking eyes don't count then. Breaks and games pause the engine and
+ * closed-looking eyes don't count then, for the first 2 minutes: kept up
+ * longer, it is more likely a nap over the desk. A face lost while its eyes
+ * were closed still counts as eyes-closed for a few seconds, so a dozing
+ * student whose face the tracker keeps losing is still noticed. Breaks and games pause the engine and
  * clear what it has seen.
  *
  * Pure and clock-free: callers pass the time, so it runs the same in tests.
@@ -104,6 +110,13 @@ class StepSeries {
   set(t: number, active: boolean): void {
     const last = this.points.at(-1);
     if ((last?.active ?? false) === active) return;
+    // Undone at the same moment (two signals of one camera frame arriving one after the other):
+    // the change never lasted, so it leaves no trace.
+    const before = this.points.at(-2);
+    if (last && t <= last.t && (before?.active ?? false) === active && (before || !this.trimmed)) {
+      this.points.pop();
+      return;
+    }
     // Out-of-order timestamps are clamped so time never runs backwards.
     this.points.push({ t: last ? Math.max(t, last.t) : t, active });
   }
@@ -178,7 +191,20 @@ export class CheckInEngine {
     away: new StepSeries(),
   };
   /** Raw states the paper-study rule combines. */
-  private raw = { eyesClosed: false, headDown: false, phone: false, site: false, tabLeft: false, yawn: false };
+  private raw = {
+    eyesClosed: false,
+    headDown: false,
+    phone: false,
+    site: false,
+    tabLeft: false,
+    yawn: false,
+    away: false,
+  };
+  /** The face was lost while its eyes were closed: when, and whether the head was down (ms). */
+  private closedFaceLost: { at: number; headDown: boolean } | null = null;
+  /** Since when it has looked like reading on paper without a real break, and when it last did (ms). */
+  private paperStudySince: number | null = null;
+  private paperStudySeenAt: number | null = null;
   private yawns: number[] = [];
   private siteHost: string | undefined;
   /** Sites the student said they study on: not asked about until then (ms). */
@@ -245,6 +271,14 @@ export class CheckInEngine {
         this.series.head_turned.set(t, active);
         break;
       case "away":
+        // The detector reports a lost face before it clears that face's signals, so
+        // `raw.eyesClosed` still says how the eyes looked just before.
+        if (active && !this.raw.away && this.raw.eyesClosed) {
+          this.closedFaceLost = { at: t, headDown: this.raw.headDown };
+        } else if (!active) {
+          this.closedFaceLost = null;
+        }
+        this.raw.away = active;
         this.series.away.set(t, active);
         break;
     }
@@ -257,9 +291,24 @@ export class CheckInEngine {
    * they don't count towards "drowsy".
    */
   private refreshDrowsy(t: number): void {
+    const lost = this.closedFaceLost;
+    const carried = this.raw.away && lost !== null && t - lost.at <= this.config.faceLossCarrySec * 1000;
+    const eyesClosed = this.raw.eyesClosed || carried;
+    const headDown = this.raw.headDown || (carried && lost.headDown);
     const screenStill = !this.series.site.active && !this.raw.tabLeft;
-    const paperStudy = this.raw.headDown && !this.raw.phone && screenStill;
-    this.series.drowsy_eyes.set(t, this.raw.eyesClosed && !paperStudy);
+    const looksLikePaper = eyesClosed && headDown && !this.raw.phone && screenStill;
+    if (looksLikePaper) {
+      // Only a real break starts the count again, not a moment between two signals of one frame
+      // or a short loss of the face.
+      const broke = this.paperStudySeenAt === null || t - this.paperStudySeenAt > this.config.faceLossCarrySec * 1000;
+      if (this.paperStudySince === null || broke) this.paperStudySince = t;
+      this.paperStudySeenAt = t;
+    }
+    const paperStudy =
+      looksLikePaper &&
+      this.paperStudySince !== null &&
+      t - this.paperStudySince < this.config.paperStudyGraceSec * 1000;
+    this.series.drowsy_eyes.set(t, eyesClosed && !paperStudy);
   }
 
   /** A site counts while it is on, unless the student said they study there. */
@@ -358,7 +407,10 @@ export class CheckInEngine {
     if (this.open && (source === undefined || checkInSource(this.open) === source)) this.withdraw(this.open.id);
     if (source !== "screen") {
       for (const name of ["drowsy_eyes", "phone", "head_turned", "away"] as const) this.series[name].clear();
-      this.raw = { ...this.raw, eyesClosed: false, headDown: false, phone: false, yawn: false };
+      this.raw = { ...this.raw, eyesClosed: false, headDown: false, phone: false, yawn: false, away: false };
+      this.closedFaceLost = null;
+      this.paperStudySince = null;
+      this.paperStudySeenAt = null;
       this.yawns = [];
       if (this.pendingReturn && this.pendingReturn.signal !== "tab_left") this.pendingReturn = null;
     }
@@ -385,7 +437,10 @@ export class CheckInEngine {
     if (this.open?.id === checkIn.id) this.open = null;
     const { family } = checkIn;
     const { cooldownSec, silenceSec, falseAlarmSilenceSec } = this.config;
-    this.quietUntil = Math.max(this.quietUntil, now + cooldownSec * 1000);
+    // The cooldown runs from when REVA asked, so two check-ins are always at least this far
+    // apart, and an ignored one that expires lets her ask again once the time is up.
+    const cooldownEnd = checkIn.openedAt + cooldownSec * 1000;
+    this.quietUntil = Math.max(this.quietUntil, cooldownEnd);
     const quietFamily = (sec: number) => {
       this.familyQuietUntil[family] = Math.max(this.familyQuietUntil[family] ?? 0, now + sec * 1000);
     };
@@ -407,7 +462,9 @@ export class CheckInEngine {
       this.notNowCount[family] = 0;
       if (outcome === "studying" || outcome === "im_fine") quietFamily(silenceSec);
       else if (outcome === "false_alarm") quietFamily(falseAlarmSilenceSec);
-      else if (outcome === "expired") quietFamily(cooldownSec);
+      else if (outcome === "expired") {
+        this.familyQuietUntil[family] = Math.max(this.familyQuietUntil[family] ?? 0, cooldownEnd);
+      }
     }
     // Only an unanswered (or still open) away check-in waits for a welcome back.
     if (outcome !== "expired" && outcome !== "returned" && this.pendingReturn?.id === checkIn.id) {
