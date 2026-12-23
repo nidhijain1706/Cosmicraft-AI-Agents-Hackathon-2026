@@ -49,6 +49,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
     getGameHighScores: vi.fn(() => Promise.resolve({ session_id: "student_default", scores: {} })),
     recordGameResult: vi.fn(),
     generateQuizQuestions: vi.fn(() => Promise.reject(new Error("not built yet"))),
+    // The Study card's Break window asks for its config on mount. Left to the real
+    // module, that request goes to a backend that isn't there; on a slow runner the
+    // failure lands after the test file has torn down its window, and React's late
+    // update fails the run ("window is not defined"). It never answers here instead.
+    getBreakConfig: vi.fn(() => new Promise(() => {})),
     // Focus Cam: the backend is down here, so REVA uses her offline lines.
     getAwarenessSettings: vi.fn(() => Promise.reject(new Error("offline"))),
     updateAwarenessSettings: vi.fn(() => Promise.reject(new Error("offline"))),

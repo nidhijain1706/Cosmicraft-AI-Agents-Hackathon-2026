@@ -1797,3 +1797,39 @@ Receives tiny text/event context, invokes `RevaService.generate_focus_checkin()`
 - Uses current page names only (`"Today"`, `"Study"`, `"Focus"`, `"Games"`, `"Wardrobe"`, `"Memory"` — never `"Studio"` or `"Focus & Games"`).
 - Never produces shaming/accusatory phrases (`"wasting time"`, `"stop using"`, `"you were sleeping"`, `"lazy"`).
 - Returns standard `OrchestratorResponse` (`BehaviorJSON`, `validation_status`, `retry_count`, `personality_state`, `trace`, `memory_updates`).
+
+---
+
+## 12. Landing Page Desk
+
+### 12.1 `GET /v1/desk`
+What the landing page's desk prints: the student's own facts in one read, so the notebook, streak calendar, wardrobe chest and check-in note show the real student instead of an example. Read-only.
+
+**Query Parameters:**
+- `session_id` (`string`, optional, default `"student_default"`)
+- `local_date` (`string | null`, optional, `YYYY-MM-DD`; same rules as `GET /v1/streaks`, `422` when malformed or out of range)
+- `timezone_offset_min` (`int | null`, optional, `-840..840`)
+
+**Response (`200 OK`):**
+```json
+{
+  "session_id": "student_default",
+  "name": "Nidhi",
+  "subject": "Organic Chemistry",
+  "exam": "Monday",
+  "weak_topic": "SN2 reactions",
+  "likes": "worked examples",
+  "simon_high_score": 7,
+  "current_streak": 4,
+  "today_minutes": 25,
+  "daily_goal_minutes": 60,
+  "coins": 120
+}
+```
+- Facts are `null` until REVA learns them (a new student gets every fact `null` and every count `0`, `daily_goal_minutes` `60`). Facts are trimmed, whitespace collapsed, at most `40` characters.
+- Picked from memories, newest first: `name` = the `name` memory (as `GET /v1/memory/welcome`); `subject` = `current_subject`, else any other `subject` memory except `weak_topic`; `exam` = `exam_date`, else any `goal` memory; `weak_topic` = `weak_topic`; `likes` = `user_preference`, else any other `preference` memory. REVA's private `focus_tuning_hint` is never shown.
+- `simon_high_score` from `GET /v1/games/high-scores` (`simon_says`); `current_streak`, `today_minutes`, `daily_goal_minutes` and `coins` as `GET /v1/streaks` returns them for the same day.
+- The frontend (`components/landing/DeskData.tsx`) shows neutral placeholders ("Tell REVA", "Not set yet", `0`) until this answers, or when it can't be reached; never an example student.
+
+### 12.2 Desk objects as links
+On the landing page each desk object opens its part of the app (`DESK_LINKS` in `components/landing/world.ts`): REVA → Today (`/app`), the notebook, pencil and monitor → Study (`/app/study`), the tomato timer and check-in note → Focus (`/app/focus`), the streak calendar → the Daily Streak card (`/app/focus#streak`, which scrolls into view), the Simon Says pads → Games (`/app/games`), the drawer chest and coins → Wardrobe (`/app/wardrobe`). The SVG stills use real links (one tab stop per destination); the 3D desk casts a ray from the pointer (hover shows a pointer cursor and the object's name, nothing moves; Cmd/Ctrl-click opens a new tab).

@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * The Desk Diorama as a flat isometric SVG still: the same world as the 3D
  * scene (`world.ts`), drawn with 3 flat tones per solid and a thin Ink Navy
@@ -5,12 +7,23 @@
  * JavaScript; the 3D canvas replaces it when it can run.
  *
  * `scene` picks the camera (an SVG viewBox) and the scene's details: the
- * notebook's facts, the timer reading, the open drawer.
+ * notebook's facts, the timer reading, the open drawer. The facts are the
+ * student's own (`useDeskFacts`), and each object links to its part of the
+ * app (`DESK_LINKS`): one tab stop per destination, the other parts of the
+ * same object (the other Simon pads, the chest under the drawer) click
+ * through too. While the 3D desk is up, it takes the clicks instead.
  */
 
+
+import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { useDeskFacts } from "./DeskData";
+import { checkInQuestion, notebookRuns, sceneDescription, type DeskFacts } from "./deskFacts";
 import {
+  DESK_LINKS,
+  deskLinkFor,
+  type DeskLinkId,
   COS30,
   DESK,
   DESK_LABELS,
@@ -56,6 +69,7 @@ function TopText({ x, y, z = 0, size, children, weight = 500, fill = T.ink, ital
   const [sx, sy] = project(x, y, z);
   return (
     <text
+      aria-hidden
       transform={`matrix(${COS30} 0.5 ${-COS30} 0.5 ${sx} ${sy})`}
       fontSize={size}
       fontWeight={weight}
@@ -80,7 +94,7 @@ function LeftFaceText({ x, y, z, size, children, weight = 500, fill = T.ink }: {
 }) {
   const [sx, sy] = project(x, y, z);
   return (
-    <text transform={`matrix(${COS30} 0.5 0 1 ${sx} ${sy})`} fontSize={size} fontWeight={weight} fill={fill} className="font-display">
+    <text aria-hidden transform={`matrix(${COS30} 0.5 0 1 ${sx} ${sy})`} fontSize={size} fontWeight={weight} fill={fill} className="font-display">
       {children}
     </text>
   );
@@ -98,7 +112,7 @@ function RightFaceText({ x, y, z, size, children, weight = 500, fill = T.ink }: 
 }) {
   const [sx, sy] = project(x, y, z);
   return (
-    <text transform={`matrix(${COS30} -0.5 0 1 ${sx} ${sy})`} fontSize={size} fontWeight={weight} fill={fill} className="font-display">
+    <text aria-hidden transform={`matrix(${COS30} -0.5 0 1 ${sx} ${sy})`} fontSize={size} fontWeight={weight} fill={fill} className="font-display">
       {children}
     </text>
   );
@@ -115,7 +129,10 @@ function Coin({ x, y, z = 0 }: { x: number; y: number; z?: number }) {
   );
 }
 
-function Notebook({ facts }: { facts: boolean }) {
+/** The notebook's top starts at desk (4, 1.4), 0.33 up. */
+const NOTEBOOK_ORIGIN = { x: 4, y: 1.4, z: 0.33 };
+
+function Notebook({ facts }: { facts: DeskFacts | null }) {
   const lines = (x0: number) =>
     [2.1, 2.6, 3.1, 3.6, 4.1].map((y) => (
       <polyline key={`${x0}-${y}`} points={`${pt(x0 + 0.3, y, 0.33)} ${pt(x0 + 2.1, y, 0.33)}`} stroke="#c8d6f5" strokeWidth={0.09} />
@@ -125,18 +142,20 @@ function Notebook({ facts }: { facts: boolean }) {
       <polyline points={`${pt(6.5, 1.4, 0.33)} ${pt(6.5, 4.6, 0.33)}`} stroke={T.ink} strokeWidth={0.05} />
       {facts ? (
         <g>
-          <TopText x={4.35} y={2.15} z={0.33} size={0.5} weight={600}>Aarav</TopText>
-          <TopText x={4.35} y={2.75} z={0.33} size={0.22} fill={T.pencil}>Studying</TopText>
-          <TopText x={4.35} y={3.15} z={0.33} size={0.3} weight={600}>Linear Algebra</TopText>
-          <TopText x={4.35} y={3.7} z={0.33} size={0.22} fill={T.pencil}>Exam</TopText>
-          <TopText x={4.35} y={4.1} z={0.33} size={0.3} weight={600}>Friday</TopText>
           <polygon points={`${pt(6.75, 2.55, 0.33)} ${pt(8.9, 2.55, 0.33)} ${pt(8.9, 2.95, 0.33)} ${pt(6.75, 2.95, 0.33)}`} fill={T.highlighter} />
-          <TopText x={6.8} y={2.15} z={0.33} size={0.22} fill={T.pencil}>Weak spot</TopText>
-          <TopText x={6.8} y={2.88} z={0.33} size={0.38} weight={600}>Eigenvalues</TopText>
-          <TopText x={6.8} y={3.4} z={0.33} size={0.22} fill={T.pencil}>Simon high score</TopText>
-          <TopText x={6.8} y={3.75} z={0.33} size={0.3} weight={600}>5</TopText>
-          <TopText x={6.8} y={4.1} z={0.33} size={0.22} fill={T.pencil}>Likes</TopText>
-          <TopText x={6.8} y={4.45} z={0.33} size={0.3} weight={600}>hints first</TopText>
+          {notebookRuns(facts).map((run) => (
+            <TopText
+              key={`${run.x}-${run.y}`}
+              x={NOTEBOOK_ORIGIN.x + run.x}
+              y={NOTEBOOK_ORIGIN.y + run.y}
+              z={NOTEBOOK_ORIGIN.z}
+              size={run.size}
+              weight={run.weight}
+              fill={run.muted ? T.pencil : T.ink}
+            >
+              {run.text}
+            </TopText>
+          ))}
         </g>
       ) : (
         <g>
@@ -167,16 +186,16 @@ function MonitorScreen() {
   );
 }
 
-function Calendar() {
+function Calendar({ facts }: { facts: DeskFacts }) {
   const y = 7.5;
   return (
     <g>
-      <LeftFaceText x={0.95} y={y} z={1.55} size={0.5} weight={600}>3 days</LeftFaceText>
+      <LeftFaceText x={0.95} y={y} z={1.55} size={0.5} weight={600}>{facts.streakLabel}</LeftFaceText>
       {[0, 1, 2, 3, 4, 5, 6].map((i) => {
         const [cx, cy] = project(1.1 + i * 0.38, y, 0.95);
-        return <circle key={i} cx={cx} cy={cy} r={0.13} fill={i < 3 ? T.blue : "#d5e0f7"} />;
+        return <circle key={i} cx={cx} cy={cy} r={0.13} fill={i < Math.min(7, facts.streakDays) ? T.blue : "#d5e0f7"} />;
       })}
-      <LeftFaceText x={0.95} y={y} z={0.5} size={0.16} fill={T.pencil}>Sunday is rest</LeftFaceText>
+      <LeftFaceText x={0.95} y={y} z={0.5} size={0.16} fill={T.pencil}>{facts.todayLine}</LeftFaceText>
     </g>
   );
 }
@@ -219,7 +238,8 @@ function Pencil() {
 }
 
 /** The check-in note: REVA asks if the sprint's goal got done. */
-function CheckInNote() {
+function CheckInNote({ facts }: { facts: DeskFacts }) {
+  const question = checkInQuestion(facts);
   const x = 9.9;
   const y = 6.9;
   const s = 2.2;
@@ -229,8 +249,8 @@ function CheckInNote() {
       <polygon points={`${pt(x + s, y, 0.12)} ${pt(x + s, y + s, 0.12)} ${pt(x + s, y + s, 0)} ${pt(x + s, y, 0)}`} fill="#c9a812" stroke={T.ink} strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
       <polygon points={`${pt(x, y, 0.12)} ${pt(x + s, y, 0.12)} ${pt(x + s, y + s, 0.12)} ${pt(x, y + s, 0.12)}`} fill={T.highlighter} stroke={T.ink} strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
       <TopText x={x + 0.3} y={y + 0.5} z={0.12} size={0.18} fill={T.pencil}>REVA asks</TopText>
-      <TopText x={x + 0.3} y={y + 0.9} z={0.12} size={0.26} weight={600}>Did you finish</TopText>
-      <TopText x={x + 0.3} y={y + 1.25} z={0.12} size={0.26} weight={600}>Eigenvalues?</TopText>
+      <TopText x={x + 0.3} y={y + 0.9} z={0.12} size={0.26} weight={600}>{question.line}</TopText>
+      <TopText x={x + 0.3} y={y + 1.25} z={0.12} size={question.topic.size} weight={600}>{question.topic.text}</TopText>
       <polygon points={`${pt(x + 0.3, y + 1.5, 0.12)} ${pt(x + 0.95, y + 1.5, 0.12)} ${pt(x + 0.95, y + 1.82, 0.12)} ${pt(x + 0.3, y + 1.82, 0.12)}`} fill={T.ink} />
       <TopText x={x + 0.45} y={y + 1.75} z={0.12} size={0.18} weight={600} fill="#ffffff">Yes</TopText>
       <TopText x={x + 1.15} y={y + 1.75} z={0.12} size={0.18} fill={T.ink}>Not yet</TopText>
@@ -249,12 +269,36 @@ function Reva({ src, x, y, height }: { src: string; x: number; y: number; height
   );
 }
 
-const SCENE_LABELS: Record<SceneId, string> = {
-  hero: "REVA on an isometric study desk with a notebook, a tomato timer, Simon Says pads, a streak calendar, a monitor and a drawer chest",
-  memory: "Close-up of REVA's notebook: Aarav, studying Linear Algebra, exam Friday, weak spot Eigenvalues, Simon high score 5, likes hints first",
-  focus: "The tomato timer, the streak calendar on 3 days and the four Simon Says pads, with 18:42 left on the clock and a note asking: did you finish Eigenvalues?",
-  wardrobe: "REVA in a Cozy Beanie and glasses beside the open wardrobe drawer full of coins: 745 coins to spend",
+/** The object that holds each link's tab stop; the other parts of it are mouse-only. */
+const TAB_STOP: Record<DeskLinkId, string> = {
+  reva: "reva",
+  study: "notebook",
+  focus: "tomato",
+  streak: "calendar",
+  games: "pad-blue",
+  wardrobe: "drawer",
 };
+
+/** A desk object as a link to its part of the app. */
+function DeskLink({ object, children }: { object: string; children: ReactNode }) {
+  const id = deskLinkFor(object);
+  if (!id) return <>{children}</>;
+  const link = DESK_LINKS[id];
+  const tabStop = TAB_STOP[id] === object;
+  return (
+    <Link
+      href={link.href}
+      aria-label={tabStop ? link.label : undefined}
+      aria-hidden={tabStop ? undefined : true}
+      tabIndex={tabStop ? undefined : -1}
+      data-desk-link={id}
+      data-desk-object={object}
+      className="pointer-events-auto cursor-pointer outline-desk-blue transition-opacity hover:opacity-90 focus-visible:outline-3 group-data-[stage=3d]/landing:pointer-events-none"
+    >
+      {children}
+    </Link>
+  );
+}
 
 export function IsoDesk({ scene, variant = "desktop", className }: { scene: SceneId; variant?: "desktop" | "mobile"; className?: string }) {
   const def = SCENES.find((s) => s.id === scene)!;
@@ -262,15 +306,16 @@ export function IsoDesk({ scene, variant = "desktop", className }: { scene: Scen
   const viewBox = viewBoxFor(variant === "desktop" ? def.camera : def.mobile, w, h).map((n) => n.toFixed(3)).join(" ");
   const shows = (id: string) => !def.hide.includes(id);
   const drawerSolid = drawer(scene === "wardrobe");
+  const facts = useDeskFacts();
 
   const decorate: Partial<Record<string, ReactNode>> = {
-    notebook: <Notebook facts={scene === "memory"} />,
+    notebook: <Notebook facts={scene === "memory" ? facts : null} />,
     monitor: <MonitorScreen />,
-    calendar: <Calendar />,
+    calendar: <Calendar facts={facts} />,
     chest:
       scene === "wardrobe" ? (
         <g>
-          <RightFaceText x={15.8} y={6.2} z={2.2} size={0.85} weight={600}>745</RightFaceText>
+          <RightFaceText x={15.8} y={6.2} z={2.2} size={0.85} weight={600}>{facts.coins}</RightFaceText>
           <RightFaceText x={15.8} y={6.2} z={1.6} size={0.3} fill={T.pencil}>coins to spend</RightFaceText>
         </g>
       ) : (
@@ -313,8 +358,8 @@ export function IsoDesk({ scene, variant = "desktop", className }: { scene: Scen
     <svg
       viewBox={viewBox}
       preserveAspectRatio="xMidYMid slice"
-      role="img"
-      aria-label={SCENE_LABELS[scene]}
+      role="group"
+      aria-label={sceneDescription(scene, facts)}
       data-scene={scene}
       className={className}
     >
@@ -335,26 +380,42 @@ export function IsoDesk({ scene, variant = "desktop", className }: { scene: Scen
           <TopText x={11.85} y={9.15} size={0.32} weight={600}>Cozy Beanie, 90 coins</TopText>
         </g>
       )}
-      {scene === "focus" && <CheckInNote />}
-      {shows("pencil") && <Pencil />}
+      {scene === "focus" && (
+        <DeskLink object="note">
+          <CheckInNote facts={facts} />
+        </DeskLink>
+      )}
+      {shows("pencil") && (
+        <DeskLink object="pencil">
+          <Pencil />
+        </DeskLink>
+      )}
       {shows("coins") && (
-        <g>
-          <Coin x={10.9} y={8.9} />
-          <Coin x={11.3} y={9.3} />
-          <Coin x={11.3} y={9.3} z={0.22} />
-        </g>
+        <DeskLink object="coins">
+          <g>
+            <Coin x={10.9} y={8.9} />
+            <Coin x={11.3} y={9.3} />
+            <Coin x={11.3} y={9.3} z={0.22} />
+          </g>
+        </DeskLink>
       )}
       {shows("star") && <Star />}
       {layers.map((layer) =>
         layer.kind === "reva" ? (
-          <Reva key="reva" {...def.reva!} />
+          <DeskLink key="reva" object="reva">
+            <Reva {...def.reva!} />
+          </DeskLink>
         ) : layer.kind === "tomato" ? (
-          <Tomato key="tomato" />
+          <DeskLink key="tomato" object="tomato">
+            <Tomato />
+          </DeskLink>
         ) : (
-          <g key={layer.solid.id}>
-            <SolidShape solid={layer.solid} />
-            {decorate[layer.solid.id]}
-          </g>
+          <DeskLink key={layer.solid.id} object={layer.solid.id}>
+            <g>
+              <SolidShape solid={layer.solid} />
+              {decorate[layer.solid.id]}
+            </g>
+          </DeskLink>
         ),
       )}
     </svg>

@@ -5,6 +5,7 @@ import { render } from "@/test/render";
 const webgl = vi.hoisted(() => ({ ok: true }));
 vi.mock("@/components/reva3d/webgl", () => ({ canUseWebGL: () => webgl.ok }));
 vi.mock("next/dynamic", () => ({ default: () => () => <div data-testid="desk-3d" /> }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 import { LandingStage, wants3D } from "./LandingStage";
 

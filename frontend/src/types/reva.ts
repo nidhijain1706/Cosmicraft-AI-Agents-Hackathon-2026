@@ -796,6 +796,24 @@ export interface BreakConfigResponse {
   };
 }
 
+/**
+ * GET /v1/desk: the landing page's desk, with the student's own facts. A fact is null until
+ * REVA learns it; the counts start at 0.
+ */
+export interface DeskResponse {
+  session_id: string;
+  name: string | null;
+  subject: string | null;
+  exam: string | null;
+  weak_topic: string | null;
+  likes: string | null;
+  simon_high_score: number;
+  current_streak: number;
+  today_minutes: number;
+  daily_goal_minutes: number;
+  coins: number;
+}
+
 export interface StreakStatusResponse {
   session_id: string;
   coins: number;

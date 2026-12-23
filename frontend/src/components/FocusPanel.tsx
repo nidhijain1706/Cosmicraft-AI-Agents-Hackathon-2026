@@ -11,7 +11,12 @@
  * Below the timer are the opt-in Focus Cam (#61) and Screen Watch (#62)
  * cards. When REVA checks in, her question and its buttons show beside her
  * here (and in the Study chat).
+ *
+ * The streak card is `#streak`: the landing desk's calendar links to
+ * `/app/focus#streak`, and the page scrolls to it once it's drawn.
  */
+
+import { useEffect } from "react";
 
 import { FocusCheckInCard } from "@/components/FocusAwareness";
 import { FocusCameraControl } from "@/components/FocusCameraControl";
@@ -37,9 +42,43 @@ function focusSimonStart() {
   start?.focus();
 }
 
+export const STREAK_ANCHOR = "streak";
+
 export function FocusPanel({ initialTopic = null, onPlaySimon = focusSimonStart }: FocusPanelProps = {}) {
   const { focusActive, gameActive, setFocusActive, setFocusBreakActive } = useActivityLock();
   const camOn = useFocusAwareness()?.camState === "on";
+
+  // Arriving at /app/focus#streak: the card renders after the browser looked for it, so scroll
+  // there now, and keep it in view while the page above and the card itself finish loading
+  // (for a few seconds, and only until the student scrolls or types).
+  useEffect(() => {
+    if (window.location.hash !== `#${STREAK_ANCHOR}`) return;
+    const card = document.getElementById(STREAK_ANCHOR);
+    const panel = card?.closest<HTMLElement>('[data-testid="focus-panel"]');
+    if (!card) return;
+    let settled = false;
+    const scroll = (behavior: ScrollBehavior) => {
+      if (!settled) card.scrollIntoView?.({ behavior, block: "start" });
+    };
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const frame = requestAnimationFrame(() => scroll(reduce ? "auto" : "smooth"));
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => scroll("auto"));
+    if (panel) observer?.observe(panel);
+    observer?.observe(card);
+    const settle = () => {
+      settled = true;
+      observer?.disconnect();
+    };
+    const timer = window.setTimeout(settle, 3000);
+    const events = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+    for (const name of events) window.addEventListener(name, settle, { passive: true, once: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      settle();
+      for (const name of events) window.removeEventListener(name, settle);
+    };
+  }, []);
 
   return (
     <div data-testid="focus-panel" className="flex flex-col gap-12">
@@ -60,7 +99,7 @@ export function FocusPanel({ initialTopic = null, onPlaySimon = focusSimonStart 
         <ScreenWatchControl />
       </div>
 
-      <div className="flex flex-col gap-4 border-t border-tb-cloud-floor pt-10">
+      <div id={STREAK_ANCHOR} className="flex scroll-mt-24 flex-col gap-4 border-t border-tb-cloud-floor pt-10">
         <StreakPill />
         <StreakWidget />
       </div>

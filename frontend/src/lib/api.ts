@@ -56,6 +56,7 @@ import {
   type StorePaintRequest,
   type StorePaintResponse,
   type StreakStatusResponse,
+  type DeskResponse,
   type ReactionPayload,
   type SurpriseRequest,
   type SurpriseResponse,
@@ -391,6 +392,13 @@ export interface LocalDay {
   local_date: string;
   timezone_offset_min: number;
 }
+
+/** The landing page's desk: name, subject, exam, weak spot, likes, Simon score, streak and coins. */
+export const getDesk = (sessionId = DEFAULT_SESSION_ID, day?: LocalDay, signal?: AbortSignal) =>
+  apiFetch<DeskResponse>("/v1/desk", {
+    query: { session_id: sessionId, local_date: day?.local_date, timezone_offset_min: day?.timezone_offset_min },
+    signal,
+  });
 
 export const getStreakStatus = (
   sessionId = DEFAULT_SESSION_ID,

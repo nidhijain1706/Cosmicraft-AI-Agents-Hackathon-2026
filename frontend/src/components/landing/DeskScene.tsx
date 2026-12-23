@@ -14,6 +14,12 @@
  * Loaded only on desktop, with WebGL and without reduced motion (see
  * `LandingStage`). `frameloop="demand"`: frames render only while something
  * moves.
+ *
+ * The desk prints the student's own facts (`facts`, repainted when they
+ * arrive), and its objects are links (`DESK_LINKS`): hovering one shows a
+ * pointer and its name (nothing moves), clicking it opens that part of the app. The canvas
+ * sits behind the page, so a listener on the window casts the ray, leaving
+ * clicks on the page's own text and buttons alone.
  */
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -24,22 +30,36 @@ import * as THREE from "three";
 
 import { createReva, outlined, toon, type RevaRig, type RigWearables } from "@/three/reva";
 
+import { DESK_PLACEHOLDERS, type DeskFacts } from "./deskFacts";
+import { PAGE_TARGETS, deskLinkAt } from "./deskPointer";
 import {
   BEANIE_TAG,
-  CALENDAR_FRONT,
-  CHECK_IN_NOTE,
-  CHEST_COINS,
   FOCUS_CLOCK,
-  NOTEBOOK_FACTS,
   NOTEBOOK_LINES,
   SCREEN_REST,
+  calendarFront,
+  checkInNote,
+  chestCoins,
   deskLabel,
   loadDeskFonts,
   makeTexture,
+  notebookFacts,
   type Drawing,
 } from "./deskTextures";
 import { FACING_VIEWER, RevaTour, SCENE_REACTIONS, angleDelta, type TourReaction } from "./revaTour";
-import { DESK, DESK_LABELS, DESK_TONES as T, SCENES, SOLIDS, TOMATO_SPOT, drawer, type SceneCamera, type Solid } from "./world";
+import {
+  DESK,
+  DESK_LABELS,
+  DESK_LINKS,
+  DESK_TONES as T,
+  SCENES,
+  SOLIDS,
+  TOMATO_SPOT,
+  drawer,
+  type DeskLinkId,
+  type SceneCamera,
+  type Solid,
+} from "./world";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -109,7 +129,7 @@ type Face = "top" | "front" | "side";
 /** A textured plane on a surface: `top` lies on a top face, `front` faces +y (lower left), `side` faces +x (lower right). */
 function printed(drawing: Drawing, face: Face, x: number, y: number, z: number, repaints: Array<() => void>): THREE.Mesh {
   const { texture, repaint } = makeTexture(drawing);
-  repaints.push(repaint);
+  repaints.push(() => repaint());
   const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(drawing.w, drawing.h), material);
   const eps = 0.012;
@@ -126,8 +146,12 @@ function printed(drawing: Drawing, face: Face, x: number, y: number, z: number, 
     mesh.position.copy(v3(x + eps, y - drawing.w / 2, z - drawing.h / 2));
   }
   mesh.renderOrder = 2;
+  mesh.userData.repaint = repaint;
   return mesh;
 }
+
+/** Repaint a `printed` plane with a new drawing of the same size. */
+const repaintWith = (mesh: THREE.Mesh, drawing: Drawing) => (mesh.userData.repaint as (next: Drawing) => void)(drawing);
 
 function coin(x: number, y: number, z: number): THREE.Mesh {
   const geometry = new THREE.CylinderGeometry(0.62, 0.62, 0.14, 40);
@@ -149,6 +173,8 @@ interface World {
   drawerClosedZ: number;
   star: THREE.Object3D;
   repaints: Array<() => void>;
+  /** Print the student's facts on the notebook, calendar, chest and note. */
+  showFacts: (facts: DeskFacts) => void;
   dispose: () => void;
 }
 
@@ -156,8 +182,9 @@ function buildWorld(): World {
   const root = new THREE.Group();
   const entries: Entry[] = [];
   const repaints: Array<() => void> = [];
-  const add = (obj: THREE.Object3D, visible: Visible, options: Partial<Pick<Entry, "fade" | "drop">> = {}) => {
+  const add = (obj: THREE.Object3D, visible: Visible, options: Partial<Pick<Entry, "fade" | "drop">> & { object?: string } = {}) => {
     root.add(obj);
+    if (options.object) obj.traverse((child) => (child.userData.deskObject = options.object));
     entries.push({ obj, visible, fade: options.fade ?? "opacity", drop: options.drop, base: obj.position.clone(), materials: collectMaterials(obj) });
   };
   const always: Visible = () => 1;
@@ -176,7 +203,7 @@ function buildWorld(): World {
     block: "b",
     chest: "chest",
   };
-  for (const solid of SOLIDS) add(solidMesh(solid), unlessHidden(solid.id), { drop: drops[solid.id] });
+  for (const solid of SOLIDS) add(solidMesh(solid), unlessHidden(solid.id), { drop: drops[solid.id], object: solid.id });
 
   // The drawer slides out along +y in the Wardrobe scene; its coins ride along.
   const closed = drawer(false);
@@ -188,30 +215,33 @@ function buildWorld(): World {
   drawerCoins.add(coin(-0.6, -0.4, 0), coin(-0.1, 0.1, 0), coin(-0.1, 0.1, 0.22));
   drawerCoins.position.set(0, closed.h / 2 - 0.07, 0);
   drawerGroup.add(drawerCoins);
-  add(drawerGroup, unlessHidden("drawer"), { drop: "chest" });
+  add(drawerGroup, unlessHidden("drawer"), { drop: "chest", object: "drawer" });
   const drawerCoinsEntry: Entry = { obj: drawerCoins, visible: inScenes("wardrobe"), fade: "scale", base: drawerCoins.position.clone(), materials: [] };
   entries.push(drawerCoinsEntry);
 
   // Printed surfaces.
   const notebook = SOLIDS.find((s) => s.id === "notebook")!;
   const nbTop = notebook.z + notebook.h;
-  add(printed(NOTEBOOK_LINES, "top", notebook.x, notebook.y, nbTop, repaints), (i) => (SCENES[i].id === "memory" ? 0 : unlessHidden("notebook")(i)), { drop: "a" });
-  add(printed(NOTEBOOK_FACTS, "top", notebook.x, notebook.y, nbTop, repaints), inScenes("memory"), { drop: "a" });
+  add(printed(NOTEBOOK_LINES, "top", notebook.x, notebook.y, nbTop, repaints), (i) => (SCENES[i].id === "memory" ? 0 : unlessHidden("notebook")(i)), { drop: "a", object: "notebook" });
+  const notebookPage = printed(notebookFacts(DESK_PLACEHOLDERS), "top", notebook.x, notebook.y, nbTop, repaints);
+  add(notebookPage, inScenes("memory"), { drop: "a", object: "notebook" });
   const spine = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints([v3(6.5, notebook.y, nbTop + 0.015), v3(6.5, notebook.y + notebook.d, nbTop + 0.015)]),
     edgeMaterial(),
   );
-  add(spine, unlessHidden("notebook"), { drop: "a" });
+  add(spine, unlessHidden("notebook"), { drop: "a", object: "notebook" });
 
   const screenY = 0.9;
-  add(printed(SCREEN_REST, "front", 10.85, screenY, 4.8, repaints), unlessHidden("monitor"), { drop: "a" });
+  add(printed(SCREEN_REST, "front", 10.85, screenY, 4.8, repaints), unlessHidden("monitor"), { drop: "a", object: "monitor" });
 
   const calendar = SOLIDS.find((s) => s.id === "calendar")!;
-  add(printed(CALENDAR_FRONT, "front", calendar.x, calendar.y + calendar.d, calendar.h, repaints), unlessHidden("calendar"), { drop: "b" });
+  const calendarFace = printed(calendarFront(DESK_PLACEHOLDERS), "front", calendar.x, calendar.y + calendar.d, calendar.h, repaints);
+  add(calendarFace, unlessHidden("calendar"), { drop: "b", object: "calendar" });
 
   const chest = SOLIDS.find((s) => s.id === "chest")!;
-  add(printed(CHEST_COINS, "side", chest.x + chest.w, chest.y + chest.d, chest.h, repaints), inScenes("wardrobe"), { drop: "chest" });
-  add(coin(14.6, 4.8, chest.h), (i) => (SCENES[i].id === "wardrobe" ? 0 : unlessHidden("chest")(i)), { drop: "chest" });
+  const chestSide = printed(chestCoins(DESK_PLACEHOLDERS), "side", chest.x + chest.w, chest.y + chest.d, chest.h, repaints);
+  add(chestSide, inScenes("wardrobe"), { drop: "chest", object: "chest" });
+  add(coin(14.6, 4.8, chest.h), (i) => (SCENES[i].id === "wardrobe" ? 0 : unlessHidden("chest")(i)), { drop: "chest", object: "chest" });
 
   for (const label of DESK_LABELS) {
     const visible = label.text === "Focus" ? inScenes("hero", "focus") : inScenes("hero");
@@ -225,13 +255,14 @@ function buildWorld(): World {
   // The check-in note: a thin Highlighter slab.
   const noteSolid: Solid = { id: "note", x: 9.9, y: 6.9, z: 0, w: 2.2, d: 2.2, h: 0.12, tones: { top: T.highlighter, left: "#e0bd1d", right: "#c9a812" } };
   const note = solidMesh(noteSolid);
-  note.add(printed(CHECK_IN_NOTE, "top", -noteSolid.w / 2, -noteSolid.d / 2, noteSolid.h / 2, repaints));
-  add(note, unlessHidden("note"));
+  const noteTop = printed(checkInNote(DESK_PLACEHOLDERS), "top", -noteSolid.w / 2, -noteSolid.d / 2, noteSolid.h / 2, repaints);
+  note.add(noteTop);
+  add(note, unlessHidden("note"), { object: "note" });
 
   // Coins on the desk.
   const coins = new THREE.Group();
   coins.add(coin(10.9, 8.9, 0), coin(11.3, 9.3, 0), coin(11.3, 9.3, 0.22));
-  add(coins, unlessHidden("coins"));
+  add(coins, unlessHidden("coins"), { object: "coins" });
 
   // Pencil: body, eraser and a cone tip.
   const pencil = new THREE.Group();
@@ -243,7 +274,7 @@ function buildWorld(): World {
   tip.rotation.z = Math.PI / 2;
   tip.position.copy(v3(5.6, 5.38, 0.13));
   pencil.add(tip);
-  add(pencil, unlessHidden("pencil"));
+  add(pencil, unlessHidden("pencil"), { object: "pencil" });
 
   // Tomato timer: toon sphere, leaf and its plate ring.
   const tomato = new THREE.Group();
@@ -255,7 +286,7 @@ function buildWorld(): World {
   ring.rotation.x = -Math.PI / 2;
   ring.position.copy(v3(TOMATO_SPOT.x, TOMATO_SPOT.y, 0.01));
   tomato.add(ball, leaf, ring);
-  add(tomato, unlessHidden("tomato"), { fade: "scale", drop: "b" });
+  add(tomato, unlessHidden("tomato"), { fade: "scale", drop: "b", object: "tomato" });
 
   // The star above the notebook.
   const star = outlined(new THREE.OctahedronGeometry(0.75), toon(T.highlighter), 0.035);
@@ -273,6 +304,9 @@ function buildWorld(): World {
   rig.root.add(shadow);
   shadow.position.y = 0.005;
   shadow.scale.setScalar(1 / REVA_SCALE);
+  rig.root.traverse((child) => (child.userData.deskObject = "reva"));
+  // Her shadow is the desk: pointing at bare desk beside her opens nothing.
+  shadow.userData.deskObject = "";
 
   return {
     root,
@@ -282,6 +316,12 @@ function buildWorld(): World {
     drawerClosedZ: drawerGroup.position.z,
     star,
     repaints,
+    showFacts: (facts) => {
+      repaintWith(notebookPage, notebookFacts(facts));
+      repaintWith(calendarFace, calendarFront(facts));
+      repaintWith(chestSide, chestCoins(facts));
+      repaintWith(noteTop, checkInNote(facts));
+    },
     dispose: () => {
       rig.dispose();
       root.traverse((child) => {
@@ -416,7 +456,13 @@ function applyState(
 
 const LOADED_KEY = "reva-landing-loaded";
 
-function Desk({ onReady }: { onReady: () => void }) {
+interface DeskProps {
+  onReady: () => void;
+  facts: DeskFacts;
+  navigate: (href: string) => void;
+}
+
+function Desk({ onReady, facts, navigate }: DeskProps) {
   const world = useMemo(() => buildWorld(), []);
   const camera = useThree((s) => s.camera) as THREE.OrthographicCamera;
   const size = useThree((s) => s.size);
@@ -433,6 +479,71 @@ function Desk({ onReady }: { onReady: () => void }) {
   const touring = useRef(false);
 
   useEffect(() => () => world.dispose(), [world]);
+
+  // The student's facts: repaint the notebook, calendar, chest and note when they arrive.
+  useEffect(() => {
+    world.showFacts(facts);
+    invalidate();
+  }, [world, facts, invalidate]);
+
+  // Pointing: hover shows a pointer and the object's name (nothing moves), a click opens its page.
+  const hovered = useRef<DeskLinkId | null>(null);
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    const landing = document.querySelector<HTMLElement>("[data-landing]");
+    const ndc = new THREE.Vector2();
+    const linkAt = (event: MouseEvent): DeskLinkId | null => {
+      if (landing?.dataset.stage !== "3d") return null;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(PAGE_TARGETS)) return null;
+      const rect = gl.domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      ndc.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      return deskLinkAt(world.root, camera, ndc);
+    };
+    const setHover = (link: DeskLinkId | null) => {
+      if (link === hovered.current) return;
+      hovered.current = link;
+      if (landing) {
+        landing.style.cursor = link ? "pointer" : "";
+        if (link) landing.title = DESK_LINKS[link].label;
+        else landing.removeAttribute("title");
+      }
+    };
+    let frame = 0;
+    let last: PointerEvent | null = null;
+    const onMove = (event: PointerEvent) => {
+      last = event;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (last) setHover(linkAt(last));
+      });
+    };
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      const link = linkAt(event);
+      if (!link) return;
+      event.preventDefault();
+      const { href } = DESK_LINKS[link];
+      if (event.metaKey || event.ctrlKey) window.open(href, "_blank", "noopener");
+      else navigate(href);
+    };
+    const onLeave = () => setHover(null);
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("click", onClick);
+    document.documentElement.addEventListener("pointerleave", onLeave);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("click", onClick);
+      document.documentElement.removeEventListener("pointerleave", onLeave);
+      if (landing) {
+        landing.style.cursor = "";
+        landing.removeAttribute("title");
+      }
+    };
+  }, [world, camera, gl, navigate]);
 
   // Text needs the page's fonts: repaint once they are in.
   useEffect(() => {
@@ -612,7 +723,7 @@ function Desk({ onReady }: { onReady: () => void }) {
   return <primitive object={world.root} />;
 }
 
-export default function DeskScene({ onReady }: { onReady: () => void }) {
+export default function DeskScene({ onReady, facts = DESK_PLACEHOLDERS, navigate }: DeskProps) {
   return (
     <Canvas
       flat
@@ -625,7 +736,7 @@ export default function DeskScene({ onReady }: { onReady: () => void }) {
     >
       <ambientLight intensity={1.62} />
       <directionalLight position={[-3, 6, 6]} intensity={1.5} />
-      <Desk onReady={onReady} />
+      <Desk onReady={onReady} facts={facts} navigate={navigate} />
     </Canvas>
   );
 }

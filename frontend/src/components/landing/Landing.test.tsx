@@ -1,10 +1,40 @@
-import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DeskFactsProvider } from "@/components/landing/DeskData";
+import { deskFactsFrom } from "@/components/landing/deskFacts";
 import { Landing, REPO_URL } from "@/components/landing/Landing";
 import { IsoDesk } from "@/components/landing/IsoDesk";
 import { SCENES, project, viewBoxFor } from "@/components/landing/world";
+import * as api from "@/lib/api";
 import { render } from "@/test/render";
+import type { DeskResponse } from "@/types/reva";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  getDesk: vi.fn(),
+}));
+const getDesk = vi.mocked(api.getDesk);
+
+const STUDENT: DeskResponse = {
+  session_id: "student_default",
+  name: "Nidhi",
+  subject: "Organic Chemistry",
+  exam: "Monday",
+  weak_topic: "SN2 reactions",
+  likes: "worked examples",
+  simon_high_score: 7,
+  current_streak: 4,
+  today_minutes: 25,
+  daily_goal_minutes: 60,
+  coins: 120,
+};
+
+beforeEach(() => {
+  getDesk.mockReset();
+  getDesk.mockReturnValue(new Promise<DeskResponse>(() => {}));
+});
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
@@ -76,6 +106,29 @@ describe("Landing", () => {
     ]);
   });
 
+  it("fills the desk with the student's own facts once they load", async () => {
+    getDesk.mockResolvedValue(STUDENT);
+    render(<Landing />);
+    await act(async () => {});
+    expect(getDesk).toHaveBeenCalledTimes(1);
+    const memory = scene("memory").querySelector("svg[data-scene=memory]")!;
+    expect(memory.textContent).toContain("Nidhi");
+    expect(memory.textContent).toContain("SN2 reactions");
+    expect(memory.textContent).not.toContain("Aarav");
+    expect(memory.getAttribute("aria-label")).toContain("Nidhi, studying Organic Chemistry");
+    expect(scene("hero").querySelector("svg")!.textContent).toContain("4 days");
+    expect(scene("wardrobe").querySelector("svg")!.textContent).toContain("120");
+  });
+
+  it("keeps neutral placeholders when the backend can't be reached", async () => {
+    getDesk.mockRejectedValue(new Error("offline"));
+    render(<Landing />);
+    await act(async () => {});
+    const memory = scene("memory").querySelector("svg[data-scene=memory]")!;
+    expect(memory.textContent).toContain("Tell REVA");
+    expect(memory.textContent).not.toContain("Aarav");
+  });
+
   it("gives every scene a described still for desktop and phones", () => {
     render(<Landing />);
     for (const { id } of SCENES) {
@@ -105,7 +158,9 @@ describe("IsoDesk", () => {
   });
 
   it("shows each scene's own details and leaves out what it hides", () => {
-    render(<IsoDesk scene="hero" />);
+    const facts = deskFactsFrom(STUDENT);
+    const withFacts = (node: ReactNode) => <DeskFactsProvider facts={facts}>{node}</DeskFactsProvider>;
+    render(withFacts(<IsoDesk scene="hero" />));
     const hero = document.querySelector("svg")!;
     expect(hero.textContent).not.toContain("Aarav");
     expect(hero.querySelector('[data-solid="chest"]')).not.toBeNull();
@@ -114,19 +169,51 @@ describe("IsoDesk", () => {
     expect(hero.textContent).not.toContain("Studio");
     document.body.innerHTML = "";
 
-    render(<IsoDesk scene="memory" />);
+    render(withFacts(<IsoDesk scene="memory" />));
     const memory = document.querySelector("svg")!;
-    expect(memory.textContent).toContain("Aarav");
-    expect(memory.textContent).toContain("Eigenvalues");
+    expect(memory.textContent).toContain("Nidhi");
+    expect(memory.textContent).toContain("SN2 reactions");
+    expect(memory.textContent).toContain("worked examples");
     expect(memory.querySelector('[data-solid="chest"]')).toBeNull();
     document.body.innerHTML = "";
 
     document.body.innerHTML = "";
 
-    render(<IsoDesk scene="wardrobe" />);
+    render(withFacts(<IsoDesk scene="focus" />));
+    const focus = document.querySelector("svg")!;
+    expect(focus.textContent).toContain("SN2 reactions?");
+    expect(focus.textContent).toContain("4 days");
+    expect(focus.textContent).toContain("25 of 60 min today");
+    document.body.innerHTML = "";
+
+    render(withFacts(<IsoDesk scene="wardrobe" />));
     const wardrobe = document.querySelector("svg")!;
-    expect(wardrobe.textContent).toContain("745");
+    expect(wardrobe.textContent).toContain("120");
     expect(wardrobe.textContent).toContain("Cozy Beanie, 90 coins");
     expect(wardrobe.querySelector("image")!.getAttribute("href")).toBe("/landing/reva-dressed.webp");
+  });
+
+  it("makes each object a link to its part of the app, one tab stop per place", () => {
+    render(<IsoDesk scene="hero" />);
+    const tabStops = [...document.querySelectorAll<SVGAElement>("a[data-desk-link]:not([tabindex='-1'])")];
+    expect(tabStops.map((a) => [a.dataset.deskObject, a.getAttribute("href"), a.getAttribute("aria-label")])).toEqual(
+      expect.arrayContaining([
+        ["reva", "/app", "Open Today"],
+        ["notebook", "/app/study", "Open Study"],
+        ["tomato", "/app/focus", "Open Focus"],
+        ["calendar", "/app/focus#streak", "See your daily streak"],
+        ["pad-blue", "/app/games", "Play break games"],
+        ["drawer", "/app/wardrobe", "Open the Wardrobe"],
+      ]),
+    );
+    expect(tabStops).toHaveLength(6);
+    // The rest of each object clicks through too, without extra tab stops.
+    const href = (object: string) => document.querySelector(`a[data-desk-object="${object}"]`)?.getAttribute("href");
+    expect(href("monitor")).toBe("/app/study");
+    expect(href("pad-pink")).toBe("/app/games");
+    expect(href("chest")).toBe("/app/wardrobe");
+    for (const a of document.querySelectorAll("a[data-desk-link][tabindex='-1']")) expect(a.getAttribute("aria-hidden")).toBe("true");
+    // The desk and the star aren't links.
+    expect(document.querySelector('[data-solid="desk"]')!.closest("a")).toBeNull();
   });
 });

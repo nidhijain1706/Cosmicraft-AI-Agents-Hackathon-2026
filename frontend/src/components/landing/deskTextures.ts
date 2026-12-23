@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 
+import { checkInQuestion, notebookRuns, type DeskFacts } from "./deskFacts";
 import { DESK_TONES as T } from "./world";
 
 /** Pixels per desk unit in the textures. */
@@ -99,8 +100,12 @@ function paint(canvas: HTMLCanvasElement, drawing: Drawing) {
   }
 }
 
-/** A texture for `drawing`, plus a `repaint` to call once the fonts have loaded. */
-export function makeTexture(drawing: Drawing): { texture: THREE.CanvasTexture; repaint: () => void } {
+/**
+ * A texture for `drawing`, plus a `repaint` to call once the fonts have loaded,
+ * or with a new drawing of the same size (the student's facts arriving).
+ */
+export function makeTexture(first: Drawing): { texture: THREE.CanvasTexture; repaint: (next?: Drawing) => void } {
+  let drawing = first;
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(2, Math.round(drawing.w * PX));
   canvas.height = Math.max(2, Math.round(drawing.h * PX));
@@ -110,7 +115,8 @@ export function makeTexture(drawing: Drawing): { texture: THREE.CanvasTexture; r
   texture.anisotropy = 8;
   return {
     texture,
-    repaint: () => {
+    repaint: (next?: Drawing) => {
+      if (next) drawing = next;
       paint(canvas, drawing);
       texture.needsUpdate = true;
     },
@@ -130,24 +136,22 @@ export const NOTEBOOK_LINES: Drawing = {
   ]),
 };
 
-export const NOTEBOOK_FACTS: Drawing = {
-  w: 5,
-  h: 3.2,
-  shapes: [{ kind: "rect", x: 2.75, y: 1.15, w: 2.15, h: 0.4, color: T.highlighter }],
-  runs: [
-    { text: "Aarav", x: 0.35, y: 0.75, size: 0.5, weight: 600 },
-    { text: "Studying", x: 0.35, y: 1.35, size: 0.22, color: T.pencil },
-    { text: "Linear Algebra", x: 0.35, y: 1.75, size: 0.3, weight: 600 },
-    { text: "Exam", x: 0.35, y: 2.3, size: 0.22, color: T.pencil },
-    { text: "Friday", x: 0.35, y: 2.7, size: 0.3, weight: 600 },
-    { text: "Weak spot", x: 2.8, y: 0.75, size: 0.22, color: T.pencil },
-    { text: "Eigenvalues", x: 2.8, y: 1.48, size: 0.38, weight: 600 },
-    { text: "Simon high score", x: 2.8, y: 2.0, size: 0.22, color: T.pencil },
-    { text: "5", x: 2.8, y: 2.35, size: 0.3, weight: 600 },
-    { text: "Likes", x: 2.8, y: 2.7, size: 0.22, color: T.pencil },
-    { text: "hints first", x: 2.8, y: 3.05, size: 0.3, weight: 600 },
-  ],
-};
+/** The notebook's open pages in the Memory scene: what REVA remembers about the student. */
+export function notebookFacts(facts: DeskFacts): Drawing {
+  return {
+    w: 5,
+    h: 3.2,
+    shapes: [{ kind: "rect", x: 2.75, y: 1.15, w: 2.15, h: 0.4, color: T.highlighter }],
+    runs: notebookRuns(facts).map((run) => ({
+      text: run.text,
+      x: run.x,
+      y: run.y,
+      size: run.size,
+      weight: run.weight,
+      color: run.muted ? T.pencil : undefined,
+    })),
+  };
+}
 
 /** The monitor's screen (4.7 x 3.4 units): "Study" and three chat lines. */
 export const SCREEN_REST: Drawing = {
@@ -162,32 +166,36 @@ export const SCREEN_REST: Drawing = {
   runs: [{ text: "Study", x: 0.3, y: 0.7, size: 0.42 }],
 };
 
-/** The streak calendar's front (3 x 2.1 units). */
-export const CALENDAR_FRONT: Drawing = {
-  w: 2.8,
-  h: 2.1,
-  shapes: [0, 1, 2, 3, 4, 5, 6].map((i) => ({
-    kind: "dot" as const,
-    x: 0.42 + i * 0.36,
-    y: 1.15,
-    r: 0.12,
-    color: i < 3 ? T.blue : "#d5e0f7",
-  })),
-  runs: [
-    { text: "3 days", x: 0.25, y: 0.75, size: 0.5, weight: 600 },
-    { text: "Sunday is rest", x: 0.25, y: 1.6, size: 0.16, color: T.pencil },
-  ],
-};
+/** The streak calendar's front (3 x 2.1 units): the student's streak and today's minutes. */
+export function calendarFront(facts: DeskFacts): Drawing {
+  return {
+    w: 2.8,
+    h: 2.1,
+    shapes: [0, 1, 2, 3, 4, 5, 6].map((i) => ({
+      kind: "dot" as const,
+      x: 0.42 + i * 0.36,
+      y: 1.15,
+      r: 0.12,
+      color: i < Math.min(7, facts.streakDays) ? T.blue : "#d5e0f7",
+    })),
+    runs: [
+      { text: facts.streakLabel, x: 0.25, y: 0.75, size: 0.5, weight: 600 },
+      { text: facts.todayLine, x: 0.25, y: 1.6, size: 0.16, color: T.pencil },
+    ],
+  };
+}
 
-/** The chest's right side in the Wardrobe scene. */
-export const CHEST_COINS: Drawing = {
-  w: 3.1,
-  h: 3.6,
-  runs: [
-    { text: "745", x: 0.4, y: 1.5, size: 0.85, weight: 600 },
-    { text: "coins to spend", x: 0.4, y: 2.05, size: 0.3, color: T.pencil },
-  ],
-};
+/** The chest's right side in the Wardrobe scene: the student's coins. */
+export function chestCoins(facts: DeskFacts): Drawing {
+  return {
+    w: 3.1,
+    h: 3.6,
+    runs: [
+      { text: facts.coins, x: 0.4, y: 1.5, size: 0.85, weight: 600 },
+      { text: "coins to spend", x: 0.4, y: 2.05, size: 0.3, color: T.pencil },
+    ],
+  };
+}
 
 export function deskLabel(text: string, size = 0.42): Drawing {
   return { w: text.length * size * 0.62 + 0.2, h: size * 1.4, runs: [{ text, x: 0.05, y: size * 1.05, size, color: T.pencil, italic: true }] };
@@ -195,19 +203,23 @@ export function deskLabel(text: string, size = 0.42): Drawing {
 
 export const FOCUS_CLOCK: Drawing = { w: 3.6, h: 1.3, runs: [{ text: "18:42", x: 0.05, y: 1.05, size: 0.95, weight: 600 }] };
 
-export const CHECK_IN_NOTE: Drawing = {
-  w: 2.2,
-  h: 2.2,
-  background: T.highlighter,
-  shapes: [{ kind: "rect", x: 0.3, y: 1.5, w: 0.65, h: 0.32, r: 0.08, color: T.ink }],
-  runs: [
-    { text: "REVA asks", x: 0.3, y: 0.5, size: 0.18, color: T.pencil },
-    { text: "Did you finish", x: 0.3, y: 0.9, size: 0.26, weight: 600 },
-    { text: "Eigenvalues?", x: 0.3, y: 1.25, size: 0.26, weight: 600 },
-    { text: "Yes", x: 0.45, y: 1.73, size: 0.18, weight: 600, color: "#ffffff" },
-    { text: "Not yet", x: 1.15, y: 1.73, size: 0.18 },
-  ],
-};
+/** The check-in note in the Focus scene: REVA asks about the student's own topic. */
+export function checkInNote(facts: DeskFacts): Drawing {
+  const question = checkInQuestion(facts);
+  return {
+    w: 2.2,
+    h: 2.2,
+    background: T.highlighter,
+    shapes: [{ kind: "rect", x: 0.3, y: 1.5, w: 0.65, h: 0.32, r: 0.08, color: T.ink }],
+    runs: [
+      { text: "REVA asks", x: 0.3, y: 0.5, size: 0.18, color: T.pencil },
+      { text: question.line, x: 0.3, y: 0.9, size: 0.26, weight: 600 },
+      { text: question.topic.text, x: 0.3, y: 1.25, size: question.topic.size, weight: 600 },
+      { text: "Yes", x: 0.45, y: 1.73, size: 0.18, weight: 600, color: "#ffffff" },
+      { text: "Not yet", x: 1.15, y: 1.73, size: 0.18 },
+    ],
+  };
+}
 
 export const BEANIE_TAG: Drawing = {
   w: 4.4,

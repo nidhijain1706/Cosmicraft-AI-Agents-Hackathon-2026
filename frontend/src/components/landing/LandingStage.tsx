@@ -10,9 +10,12 @@
  */
 
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { canUseWebGL } from "@/components/reva3d/webgl";
+
+import { useDeskFacts } from "./DeskData";
 
 const DeskScene = dynamic(() => import("./DeskScene"), { ssr: false });
 
@@ -26,6 +29,8 @@ export function wants3D(): boolean {
 
 export function LandingStage() {
   const [on, setOn] = useState(false);
+  const facts = useDeskFacts();
+  const router = useRouter();
 
   useEffect(() => {
     // Decide after mount: the server and the first client render both show the stills.
@@ -38,6 +43,8 @@ export function LandingStage() {
   return (
     <div className="pointer-events-none fixed inset-0 z-0 max-md:hidden" aria-hidden>
       <DeskScene
+        facts={facts}
+        navigate={(href) => router.push(href)}
         onReady={() => {
           document.querySelector<HTMLElement>("[data-landing]")?.setAttribute("data-stage", "3d");
         }}
