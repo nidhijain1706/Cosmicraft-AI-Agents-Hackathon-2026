@@ -2,36 +2,27 @@
 
 /**
  * The Study card's Break window: pick 2, 5, 10 or 15 minutes, watch the
- * countdown, and when time is up the break-over song (Gangnam Style) plays in
- * YouTube's embedded player while REVA does the horse-riding dance.
+ * countdown, and when time is up the break tune plays on a loop while REVA
+ * does the horse-riding dance.
  *
- * The lengths and the song come from GET /v1/breaks/config, with the same
- * defaults built in so a break still works when the server is away.
+ * The lengths and the tune come from GET /v1/breaks/config, with the same
+ * defaults built in so a break still works when the server is away. The tune
+ * itself is a file on this site (public/audio/break-tune.m4a).
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { getBreakConfig } from "@/lib/api";
-import {
-  loadYouTubeApi,
-  YT_ENDED,
-  YT_PAUSED,
-  YT_PLAYING,
-  type YouTubePlayer,
-} from "@/lib/youtube";
 import type { BreakConfigResponse } from "@/types/reva";
 
 export const DEFAULT_BREAK_CONFIG: BreakConfigResponse = {
   durations_minutes: [2, 5, 10, 15],
-  song: { title: "Gangnam Style", artist: "PSY", youtube_id: "9bZkp7q19f0", start_seconds: 69 },
+  song: { title: "Break tune", artist: "", audio_url: "/audio/break-tune.m4a" },
 };
 
-/** If the song has not started this long after the player is ready, offer a Play button. */
-const AUTOPLAY_GRACE_MS = 4000;
-
 type Phase = { kind: "pick" } | { kind: "running"; endsAt: number; minutes: number } | { kind: "done" };
-/** The song, once time is up. REVA dances unless it is paused, over or stopped. */
-type Music = "loading" | "playing" | "blocked" | "paused" | "ended" | "stopped" | "failed";
+/** The tune, once time is up. It loops, so REVA dances unless it is paused or stopped. */
+type Music = "loading" | "playing" | "blocked" | "paused" | "stopped" | "failed";
 
 const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
@@ -80,12 +71,6 @@ export function BreakWindow({
     return () => controller.abort();
   }, []);
 
-  // A break that started by itself still needs the player ready for the end.
-  const startedByItself = useRef(phase.kind === "running");
-  useEffect(() => {
-    if (startedByItself.current) loadYouTubeApi().catch(() => {});
-  }, []);
-
   // Focus the window when it opens, so the keyboard lands on the choices.
   useEffect(() => {
     box.current?.querySelector<HTMLElement>("button[data-autofocus]")?.focus();
@@ -107,7 +92,7 @@ export function BreakWindow({
     return () => window.clearInterval(timer);
   }, [phase]);
 
-  const dancing = phase.kind === "done" && music !== "paused" && music !== "ended" && music !== "stopped";
+  const dancing = phase.kind === "done" && music !== "paused" && music !== "stopped";
   useEffect(() => {
     onDancingChange(dancing);
   }, [dancing, onDancingChange]);
@@ -115,8 +100,6 @@ export function BreakWindow({
 
   // A click handler: picking a length starts the clock.
   const start = useCallback((minutes: number) => {
-    // Start fetching YouTube's player now, inside the click, so it is ready at the end.
-    loadYouTubeApi().catch(() => {});
     const t = Date.now();
     setNow(t);
     setPhase({ kind: "running", endsAt: t + minutes * 60_000, minutes });
@@ -215,7 +198,7 @@ export function BreakWindow({
         />
       )}
       <p role="status" className="sr-only">
-        {phase.kind === "done" ? `Break's over! ${config.song.title} is playing and REVA is dancing.` : ""}
+        {phase.kind !== "done" ? "" : dancing ? "Break's over! The music is on and REVA is dancing." : "Break's over!"}
       </p>
     </div>
   );
@@ -232,88 +215,82 @@ function BreakSong({
   onMusic: (music: Music) => void;
   onBackToStudy: () => void;
 }) {
-  const host = useRef<HTMLDivElement>(null);
-  const player = useRef<YouTubePlayer | null>(null);
-  const playing = useRef(false);
+  const audio = useRef<HTMLAudioElement>(null);
+  /** True once Stop is pressed, so the pause that follows isn't taken for a plain pause. */
+  const stopping = useRef(false);
 
-  const markPlaying = useCallback(
-    (state: number) => {
-      if (state === YT_PLAYING) {
-        playing.current = true;
-        onMusic("playing");
-      } else if (state === YT_PAUSED) onMusic("paused");
-      else if (state === YT_ENDED) onMusic("ended");
-    },
-    [onMusic],
-  );
+  const play = useCallback(() => {
+    const el = audio.current;
+    if (!el) return;
+    stopping.current = false;
+    el.play().then(
+      () => onMusic("playing"),
+      // Browsers may refuse to start sound without a click: offer one.
+      (error: unknown) => onMusic(error instanceof DOMException && error.name === "NotAllowedError" ? "blocked" : "failed"),
+    );
+  }, [onMusic]);
 
+  // Start the tune as soon as the window says time's up; stop it when the window goes.
   useEffect(() => {
-    let cancelled = false;
-    let grace: number | undefined;
-    const mount = document.createElement("div");
-    host.current?.appendChild(mount);
-    loadYouTubeApi()
-      .then((YT) => {
-        if (cancelled) return;
-        player.current = new YT.Player(mount, {
-          videoId: song.youtube_id,
-          width: 320,
-          height: 200,
-          // Start the song at the chosen point (1:09 for Gangnam Style).
-          playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: Math.max(0, Math.floor(song.start_seconds || 0)) },
-          events: {
-            onReady: (event) => {
-              event.target.playVideo();
-              // Browsers may refuse to start sound without a click: offer one.
-              grace = window.setTimeout(() => {
-                if (!playing.current) onMusic("blocked");
-              }, AUTOPLAY_GRACE_MS);
-            },
-            onStateChange: (event) => markPlaying(event.data),
-            onAutoplayBlocked: () => onMusic("blocked"),
-            onError: () => onMusic("failed"),
-          },
-        });
-      })
-      .catch(() => {
-        if (!cancelled) onMusic("failed");
-      });
-    return () => {
-      cancelled = true;
-      window.clearTimeout(grace);
-      player.current?.destroy();
-      player.current = null;
-      mount.remove();
-    };
-  }, [song.youtube_id, song.start_seconds, markPlaying, onMusic]);
+    const el = audio.current;
+    play();
+    return () => el?.pause();
+  }, [song.audio_url, play]);
 
   const stopped = music === "stopped";
   return (
     <div>
       <p className="mb-3 text-[15px] text-tb-muted">
-        Time&apos;s up! {song.title}
-        {song.artist ? ` by ${song.artist}` : ""}, and REVA&apos;s doing the hook step.
+        {music === "stopped" || music === "paused"
+          ? "Time's up! Head back whenever you're ready."
+          : "Time's up! The music's on and REVA's doing the hook step."}
       </p>
-      <div
-        ref={host}
-        data-testid="break-player"
-        className="mb-3 grid h-[200px] w-full place-items-center overflow-hidden rounded-2xl bg-tb-ink [&_iframe]:size-full"
-      />
+      <div className="mb-3 flex items-center gap-3 rounded-2xl bg-tb-cloud px-4 py-3">
+        <span
+          aria-hidden="true"
+          className={`grid size-9 shrink-0 place-items-center rounded-full bg-tb-cobalt text-white ${music === "playing" ? "motion-safe:animate-pulse" : ""}`}
+        >
+          <svg viewBox="0 0 24 24" className="size-4" fill="currentColor">
+            <path d="M9 18.5a2.5 2.5 0 1 1-1.5-2.3V5.6l11-2.1v12.9a2.5 2.5 0 1 1-1.5-2.3V7.4l-8 1.5z" />
+          </svg>
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-[15px] font-medium text-tb-ink" data-testid="break-song-title">
+            {song.title}
+          </span>
+          <span className="block text-[13px] text-tb-muted">
+            {song.artist ? `${song.artist} · ` : ""}
+            {music === "playing" ? "Playing on repeat" : stopped ? "Stopped" : music === "paused" ? "Paused" : "\u00a0"}
+          </span>
+        </span>
+        <audio
+          ref={audio}
+          src={song.audio_url}
+          loop
+          preload="auto"
+          data-testid="break-player"
+          onPlaying={() => onMusic("playing")}
+          onPause={() => {
+            if (!stopping.current) onMusic("paused");
+          }}
+          onError={() => onMusic("failed")}
+        />
+      </div>
       {music === "failed" && (
         <p className="mb-3 text-[13px] font-medium text-tb-ink" data-testid="break-song-error">
-          Couldn&apos;t load the song. Check the internet connection.
+          Couldn&apos;t play the music, but REVA&apos;s dancing anyway.
         </p>
       )}
       <div className="flex gap-2">
-        {music === "blocked" ? (
+        {music === "blocked" || music === "paused" ? (
           <button
             type="button"
             data-autofocus=""
-            onClick={() => player.current?.playVideo()}
+            onClick={play}
             data-testid="break-play"
             className={`flex-1 rounded-full bg-tb-cobalt py-2.5 text-[15px] font-medium text-white ${FOCUS_RING}`}
           >
-            Play {song.title}
+            Play the music
           </button>
         ) : (
           <button
@@ -321,8 +298,13 @@ function BreakSong({
             data-autofocus=""
             disabled={stopped || music === "failed"}
             onClick={() => {
-              player.current?.stopVideo();
+              stopping.current = true;
               onMusic("stopped");
+              const el = audio.current;
+              if (el) {
+                el.pause();
+                el.currentTime = 0;
+              }
             }}
             data-testid="break-stop"
             className={`flex-1 rounded-full bg-tb-cloud py-2.5 text-[15px] font-medium text-tb-ink hover:bg-tb-cloud-floor disabled:opacity-50 ${FOCUS_RING}`}

@@ -7,43 +7,31 @@ import re
 
 from fastapi import APIRouter
 
-from app.schemas.breaks import BreakConfigResponse, BreakSong
+from app.schemas.breaks import AUDIO_URL_PATTERN, BreakConfigResponse, BreakSong
 
 router = APIRouter(prefix="/v1", tags=["breaks"])
 
 BREAK_DURATIONS_MINUTES = [2, 5, 10, 15]
-# PSY - GANGNAM STYLE, the official video on PSY's channel, from 1:09 (the chorus).
-DEFAULT_BREAK_SONG = BreakSong(
-    title="Gangnam Style", artist="PSY", youtube_id="9bZkp7q19f0", start_seconds=69
-)
-_YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+# The team's break tune, served by the frontend from frontend/public/audio/.
+DEFAULT_BREAK_SONG = BreakSong(title="Break tune", artist="", audio_url="/audio/break-tune.m4a")
+_AUDIO_URL = re.compile(AUDIO_URL_PATTERN)
 
 
 def get_break_song() -> BreakSong:
-    """The break-over song; REVA_BREAK_SONG_YOUTUBE_ID swaps the video (e.g. if it is blocked)."""
-    start = _start_seconds(os.getenv("REVA_BREAK_SONG_START_SECONDS", ""))
-    override = os.getenv("REVA_BREAK_SONG_YOUTUBE_ID", "").strip()
-    if override and _YOUTUBE_ID.match(override):
+    """The break-over tune; REVA_BREAK_SONG_URL swaps the audio file for another one."""
+    override = os.getenv("REVA_BREAK_SONG_URL", "").strip()
+    if override and _AUDIO_URL.match(override):
         return BreakSong(
-            title=os.getenv("REVA_BREAK_SONG_TITLE", "").strip() or "Break's over!",
-            artist=os.getenv("REVA_BREAK_SONG_ARTIST", "").strip() or "",
-            youtube_id=override,
-            start_seconds=start if start is not None else 0,
+            title=os.getenv("REVA_BREAK_SONG_TITLE", "").strip() or "Break tune",
+            artist=os.getenv("REVA_BREAK_SONG_ARTIST", "").strip(),
+            audio_url=override,
         )
-    if start is not None:
-        return DEFAULT_BREAK_SONG.model_copy(update={"start_seconds": start})
     return DEFAULT_BREAK_SONG
-
-
-def _start_seconds(raw: str) -> int | None:
-    """REVA_BREAK_SONG_START_SECONDS as a whole number of seconds, or None if unset or invalid."""
-    raw = raw.strip()
-    return int(raw) if raw.isdigit() else None
 
 
 @router.get("/breaks/config", response_model=BreakConfigResponse)
 def get_break_config() -> BreakConfigResponse:
-    """Break lengths for the Study card's Break window and the song REVA dances to after."""
+    """Break lengths for the Study card's Break window and the tune REVA dances to after."""
     return BreakConfigResponse(
         durations_minutes=list(BREAK_DURATIONS_MINUTES), song=get_break_song()
     )

@@ -76,8 +76,7 @@ CI (`.github/workflows/ci.yml`, job `frontend-check`) runs `npm ci`, `npm run li
 | `src/components/wearables/` | SVG drawings of every Store item, layered on `RevaRobot` slot by slot |
 | `src/components/app/TodayPage.tsx` | Today: the Cobalt block with today's minutes, next sprint and streak; a big REVA whose bubble says only "Hello <name>, Welcome back!" (GET /v1/memory/welcome) and which opens Study when clicked; and "Up next" |
 | `src/components/app/StudyBuddy.tsx` | The Study card beside the chat (38/62 split): REVA (no ring), voice replies and Sound, Today's mission (GET /v1/streaks), Start focus (+coins), and Hype me / Quiz me (POST /v1/chat) / Break, which opens the Break window. REVA dances while the break-over song plays |
-| `src/components/app/BreakWindow.tsx` | The Break window: pick 2, 5, 10 or 15 minutes (`GET /v1/breaks/config`), a countdown, then Gangnam Style in YouTube's player while REVA does the horse-riding dance (`src/three/reva.ts` `dance`) |
-| `src/lib/youtube.ts` | Loads YouTube's IFrame Player API once, for the Break window's song |
+| `src/components/app/BreakWindow.tsx` | The Break window: pick 2, 5, 10 or 15 minutes (`GET /v1/breaks/config`), a countdown, then the break tune (`public/audio/break-tune.m4a`) on a loop while REVA does the horse-riding dance (`src/three/reva.ts` `dance`) |
 | `src/lib/useWebSpeech.ts` | Optional Web Speech dictation and read-aloud; degrades gracefully when unsupported or denied |
 | `src/lib/timeOfDay.ts` | Browser-local time of day sent with greetings and chat |
 | `src/components/RevaRobot.tsx` | Expressive SVG REVA: 10 eye presets, blinking, gaze, tilt, accent aura, breathing, speaking pulse, Store wearables |

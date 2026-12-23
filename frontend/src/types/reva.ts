@@ -786,13 +786,12 @@ export interface WelcomeResponse {
 /** GET /v1/breaks/config: what the Study card's Break window offers. */
 export interface BreakConfigResponse {
   durations_minutes: number[];
-  /** Played (with REVA dancing) when the break is over, via YouTube's embedded player. */
+  /** Played on a loop (with REVA dancing) when the break is over. */
   song: {
     title: string;
     artist: string;
-    youtube_id: string;
-    /** Where the song starts in the video, in seconds (Gangnam Style: 69, i.e. 1:09). */
-    start_seconds: number;
+    /** The audio file: a path on this site (like /audio/break-tune.m4a) or an https:// URL. */
+    audio_url: string;
   };
 }
 

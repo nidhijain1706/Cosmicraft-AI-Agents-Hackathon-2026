@@ -10,45 +10,43 @@ from app.main import app
 client = TestClient(app)
 
 
-def test_break_config_offers_the_four_lengths_and_gangnam_style(
+def test_break_config_offers_the_four_lengths_and_the_break_tune(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("REVA_BREAK_SONG_YOUTUBE_ID", raising=False)
+    monkeypatch.delenv("REVA_BREAK_SONG_URL", raising=False)
     response = client.get("/v1/breaks/config")
     assert response.status_code == 200
     assert response.json() == {
         "durations_minutes": [2, 5, 10, 15],
-        "song": {
-            "title": "Gangnam Style",
-            "artist": "PSY",
-            "youtube_id": "9bZkp7q19f0",
-            "start_seconds": 69,
-        },
+        "song": {"title": "Break tune", "artist": "", "audio_url": "/audio/break-tune.m4a"},
     }
 
 
-def test_break_song_can_be_swapped_by_env_and_bad_ids_are_ignored(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("REVA_BREAK_SONG_YOUTUBE_ID", "abcDEF123_-")
+def test_break_tune_can_be_swapped_by_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REVA_BREAK_SONG_URL", "https://cdn.example.com/tunes/dance.mp3")
     monkeypatch.setenv("REVA_BREAK_SONG_TITLE", "Dance break")
-    song = client.get("/v1/breaks/config").json()["song"]
-    assert song == {
+    monkeypatch.setenv("REVA_BREAK_SONG_ARTIST", "The Band")
+    assert client.get("/v1/breaks/config").json()["song"] == {
         "title": "Dance break",
-        "artist": "",
-        "youtube_id": "abcDEF123_-",
-        "start_seconds": 0,
+        "artist": "The Band",
+        "audio_url": "https://cdn.example.com/tunes/dance.mp3",
     }
 
-    # Not an 11-character YouTube id: keep the default rather than break the player.
-    monkeypatch.setenv("REVA_BREAK_SONG_YOUTUBE_ID", "https://evil.example/x")
-    assert client.get("/v1/breaks/config").json()["song"]["youtube_id"] == "9bZkp7q19f0"
+    monkeypatch.setenv("REVA_BREAK_SONG_URL", "/audio/other.mp3")
+    monkeypatch.delenv("REVA_BREAK_SONG_TITLE")
+    assert client.get("/v1/breaks/config").json()["song"]["title"] == "Break tune"
 
 
-def test_break_song_start_can_be_moved_by_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("REVA_BREAK_SONG_YOUTUBE_ID", raising=False)
-    monkeypatch.setenv("REVA_BREAK_SONG_START_SECONDS", "30")
-    assert client.get("/v1/breaks/config").json()["song"]["start_seconds"] == 30
-
-    monkeypatch.setenv("REVA_BREAK_SONG_START_SECONDS", "-5")  # not valid: keep 1:09
-    assert client.get("/v1/breaks/config").json()["song"]["start_seconds"] == 69
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "http://insecure.example/x.mp3",
+        "javascript:alert(1)",
+        "audio/no-leading-slash.mp3",
+        "/audio/with space.mp3",
+        'https://evil.example/"><script>',
+    ],
+)
+def test_unsafe_break_tune_urls_are_ignored(monkeypatch: pytest.MonkeyPatch, bad: str) -> None:
+    monkeypatch.setenv("REVA_BREAK_SONG_URL", bad)
+    assert client.get("/v1/breaks/config").json()["song"]["audio_url"] == "/audio/break-tune.m4a"

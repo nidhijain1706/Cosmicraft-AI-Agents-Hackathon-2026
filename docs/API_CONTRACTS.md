@@ -762,18 +762,18 @@ Records a *Simon Says* game outcome and upserts high score / last game memory fa
 - **`422 Unprocessable Entity`:** FastAPI/Pydantic automatic validation error when required fields are missing or out of bounds (e.g., `score < 0`, missing `session_id` on `DELETE /v1/memory`, `GET /v1/turns` with `limit < 1` or `limit > 100`, `POST /v1/focus/checkin` with missing `achieved` or `topic > 120` chars, or an invalid `WearableSlot` on `POST /v1/store/unequip`).
 
 ### `GET /v1/breaks/config`
-Settings for the Study card's **Break** window: the break lengths the student can pick and the song that plays (while REVA does the horse-riding dance) when the break is over. The frontend has the same defaults built in, so a break still works if this call fails.
+Settings for the Study card's **Break** window: the break lengths the student can pick and the tune that plays on a loop (while REVA does the horse-riding dance) when the break is over. The frontend has the same defaults built in, so a break still works if this call fails.
 
 **Response `200 OK`:**
 ```json
 {
   "durations_minutes": [2, 5, 10, 15],
-  "song": { "title": "Gangnam Style", "artist": "PSY", "youtube_id": "9bZkp7q19f0", "start_seconds": 69 }
+  "song": { "title": "Break tune", "artist": "", "audio_url": "/audio/break-tune.m4a" }
 }
 ```
-- The song plays in YouTube's embedded player (the official video), so it needs an internet connection; the window says so if it can't load.
-- `start_seconds` is where the song starts in the video: `69` (1:09) for Gangnam Style; `REVA_BREAK_SONG_START_SECONDS` changes it.
-- `REVA_BREAK_SONG_YOUTUBE_ID` (with optional `REVA_BREAK_SONG_TITLE` and `REVA_BREAK_SONG_ARTIST`) swaps the song, e.g. if the video is blocked on a network. A value that is not an 11-character YouTube id is ignored.
+- The default tune is a file that ships with the frontend, so it plays offline too. If it can't play, the window says so and REVA still dances.
+- `audio_url` is the file to play: a path on the frontend's own site (the default, `/audio/break-tune.m4a`, lives in `frontend/public/audio/`) or an `https://` URL. It loops until the student presses **Stop the music** or **Back to studying**.
+- `REVA_BREAK_SONG_URL` (with optional `REVA_BREAK_SONG_TITLE` and `REVA_BREAK_SONG_ARTIST`) swaps the tune. Anything that isn't a site path or an `https://` URL is ignored.
 
 ---
 
