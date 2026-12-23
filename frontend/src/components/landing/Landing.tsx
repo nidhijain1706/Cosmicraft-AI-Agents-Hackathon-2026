@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { DeskDataProvider } from "./DeskData";
 import { IsoDesk } from "./IsoDesk";
 import { LandingStage } from "./LandingStage";
+import { StillFit } from "./StillFit";
 import { SCENES, type SceneId } from "./world";
 
 export const REPO_URL = "https://github.com/nidhijain1706/Cosmicraft-AI-Agents-Hackathon-2026";
@@ -117,7 +118,11 @@ function Scene({
         data-scene-still
         className="pointer-events-none absolute inset-0 transition-opacity duration-500 group-data-[stage=3d]/landing:opacity-0 has-[a:focus-visible]:!opacity-100 max-md:hidden"
       >
-        <IsoDesk scene={id} className="size-full" />
+        <StillFit scene={id}>
+          {/* overflow-visible: shrunk to fit a narrower window, the drawing beyond the
+              picture's own box still shows (the section clips at its edges). */}
+          <IsoDesk scene={id} className="size-full overflow-visible" />
+        </StillFit>
       </div>
       <div
         data-scene-copy

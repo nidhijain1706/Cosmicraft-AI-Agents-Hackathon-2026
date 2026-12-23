@@ -212,6 +212,49 @@ export const SCENES: readonly SceneDef[] = [
 ];
 
 export const DESKTOP_VIEW = [1440, 900] as const;
+
+/**
+ * The copy doesn't shrink as fast as the window, so between these widths the desk
+ * (3D and the flat pictures alike) moves out from under it: from the designed layout
+ * at 1280 px to the narrowest desktop layout at 768 px (below that, phones stack the
+ * picture under the text).
+ */
+export const NARROW_FROM = 1280;
+export const NARROW_TO = 768;
+/** At the narrowest, the desk is this much smaller than plain scaling to the window makes it... */
+export const NARROW_SHRINK = 0.2;
+/** ...and its frame point moves this far right and down (fractions of the window). */
+export const NARROW_SHIFT: [number, number] = [0.08, 0.12];
+
+/** 0 in a wide window (the designed layout), rising to 1 at the narrowest desktop width. */
+export function narrowness(width: number): number {
+  return Math.min(1, Math.max(0, (NARROW_FROM - width) / (NARROW_FROM - NARROW_TO)));
+}
+
+/**
+ * Where a flat desk picture (an SVG of DESKTOP_VIEW, `xMidYMid slice` over the whole
+ * window) must move to match the 3D desk in a `width` x `height` window: a CSS
+ * transform about the scene's frame point. The 3D desk scales with the window's width
+ * only, so this is the identity only at the 1440 x 900 the scenes were drawn for.
+ */
+export function stillFit(camera: SceneCamera, width: number, height: number) {
+  const [vw, vh] = DESKTOP_VIEW;
+  const n = narrowness(width);
+  const slice = Math.max(width / vw, height / vh);
+  // Where the frame point is drawn now, and how big the desk is.
+  const at: [number, number] = [
+    (width - vw * slice) / 2 + camera.frame[0] * vw * slice,
+    (height - vh * slice) / 2 + camera.frame[1] * vh * slice,
+  ];
+  // Where the 3D desk puts it, and how big: plain scaling to the width, less the shrink.
+  const goal: [number, number] = [
+    (camera.frame[0] + NARROW_SHIFT[0] * n) * width,
+    (camera.frame[1] + NARROW_SHIFT[1] * n) * height,
+  ];
+  const scale = ((width / vw) * (1 - NARROW_SHRINK * n)) / slice;
+  const translate: [number, number] = [goal[0] - at[0], goal[1] - at[1]];
+  return { origin: at, translate, scale };
+}
 export const MOBILE_VIEW = [390, 440] as const;
 
 /** The SVG viewBox for a camera on a reference viewport of `width` x `height` pixels. */

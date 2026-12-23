@@ -122,6 +122,11 @@ export default function RevaScene(props: RevaSceneProps) {
         far: 100,
       }}
       onCreated={({ camera }) => camera.lookAt(0, bust ? 2.2 : 1.65, 0)}
+      // The canvas is drawn at its box's size in pixels. Without this, that pixel width
+      // also props the box (and the page columns around it) open, so after the window
+      // narrows the box can't shrink back and REVA, centred in the canvas, sits off
+      // to one side until a reload. Width now comes from the layout alone.
+      style={{ contain: "inline-size" }}
       aria-hidden
     >
       <ambientLight intensity={1.62} />

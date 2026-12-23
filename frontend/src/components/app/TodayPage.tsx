@@ -131,13 +131,16 @@ export function TodayPage({
 
   return (
     <div data-testid="today-page" className="flex flex-col gap-10">
-      <div className="relative mt-24 sm:mt-28 lg:mt-20">
-        <div className="relative rounded-[30px] bg-tb-cobalt px-6 pt-48 pb-6 text-white sm:px-12 sm:pt-11 sm:pb-11">
-          <div className="sm:max-w-[60%]">
+      {/* The block lays out by its own width (a container query), not the window's: REVA
+          stands beside the text only when the block is wide enough for both. Narrower, she
+          stands on top and the text runs underneath, so the two never overlap. */}
+      <div data-testid="today-hero" className="@container relative mt-24 sm:mt-28 lg:mt-20">
+        <div className="relative rounded-[30px] bg-tb-cobalt px-6 pt-48 pb-6 text-white @3xl:px-12 @3xl:pt-11 @3xl:pb-11">
+          <div data-testid="today-hero-text" className="@3xl:max-w-[58%] @5xl:max-w-[52%]">
             {subject && <p className="text-[17px] font-medium sm:text-[19px]">{subject}</p>}
             <p
               data-testid="today-minutes"
-              className="mt-4 font-display text-[60px] leading-[0.95] font-light tracking-[-0.045em] whitespace-nowrap tabular-nums [font-variation-settings:'opsz'_96] sm:text-[88px] xl:text-[104px] 2xl:text-[120px]"
+              className="mt-4 font-display text-[60px] leading-[0.95] font-light tracking-[-0.045em] whitespace-nowrap tabular-nums [font-variation-settings:'opsz'_96] @3xl:text-[88px] @5xl:text-[104px] @6xl:text-[120px]"
             >
               <span>{shown}</span>
               <span className="text-[#b9c7ff]">
@@ -158,7 +161,7 @@ export function TodayPage({
                 style={{ width: `${fraction * 100}%` }}
               />
             </div>
-            <div className="mt-8 flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-10">
+            <div className="mt-8 flex flex-col gap-5 @xl:flex-row @xl:flex-wrap @xl:items-center @xl:gap-x-10">
               <button
                 type="button"
                 data-testid="today-start-sprint"
@@ -168,7 +171,7 @@ export function TodayPage({
                 Start a 25-minute sprint
               </button>
               {streak && (
-                <p data-testid="today-streak" className="max-w-[24rem] text-[16.5px] leading-snug max-sm:hidden">
+                <p data-testid="today-streak" className="max-w-[24rem] text-[16.5px] leading-snug @max-xl:hidden @xl:min-w-[13rem] @xl:flex-1">
                   {streakSentence(streak)}
                 </p>
               )}
@@ -177,7 +180,10 @@ export function TodayPage({
         </div>
 
         {/* REVA stands on the block's top edge, head above it. */}
-        <div className="pointer-events-none absolute -top-24 right-[4%] h-[300px] w-[60%] sm:-top-28 sm:right-[14%] sm:h-[600px] sm:w-[32%] lg:-top-24 lg:h-[540px]">
+        <div
+          data-testid="today-reva-stage"
+          className="pointer-events-none absolute -top-24 right-[4%] h-[300px] w-[60%] sm:-top-28 lg:-top-24 @3xl:right-[3%] @3xl:h-[520px] @3xl:w-[32%] @5xl:right-[14%] @5xl:h-[600px] @5xl:lg:h-[540px]"
+        >
           <RevaAvatar
             eyes={done ? "excited" : "happy"}
             paint="#ffc83d"
@@ -202,7 +208,7 @@ export function TodayPage({
             key={bubble}
             role="status"
             data-testid="today-bubble"
-            className="pointer-events-auto absolute top-[30%] left-[84%] w-60 -translate-x-6 rounded-[24px] bg-white px-5 py-4 text-[16.5px] leading-snug text-tb-ink motion-safe:animate-[today-pop_260ms_cubic-bezier(.34,1.56,.64,1)_350ms_both] max-lg:hidden"
+            className="pointer-events-auto absolute top-[30%] left-[84%] w-60 -translate-x-6 rounded-[24px] bg-white px-5 py-4 text-[16.5px] leading-snug text-tb-ink motion-safe:animate-[today-pop_260ms_cubic-bezier(.34,1.56,.64,1)_350ms_both] @max-5xl:hidden"
           >
             <span className="line-clamp-4">{bubble}</span>
           </p>
