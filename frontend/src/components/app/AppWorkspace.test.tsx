@@ -62,12 +62,6 @@ vi.mock("@/lib/api", async (importOriginal) => {
   };
 });
 
-// The Break window loads YouTube's player script; happy-dom can't, so it never arrives here.
-vi.mock("@/lib/youtube", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/youtube")>()),
-  loadYouTubeApi: () => new Promise(() => {}),
-}));
-
 /** A camera the tests drive by hand: they send its signals directly. */
 const fakeCam = vi.hoisted(() => ({
   onSignal: null as null | ((event: import("@/lib/checkInEngine").AwarenessSignalEvent) => void),

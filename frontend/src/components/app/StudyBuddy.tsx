@@ -9,7 +9,7 @@
  * - Start focus, with the coins a 25-minute sprint earns (from the server);
  * - Hype me and Quiz me, which ask REVA in the chat (`POST /v1/chat`),
  *   and Break, which opens the Break window: a 2 to 15 minute timer, then
- *   Gangnam Style while REVA does the horse-riding dance (`GET /v1/breaks/config`).
+ *   the break tune while REVA does the horse-riding dance (`GET /v1/breaks/config`).
  *
  * It shows the session's robot state (`useRevaRobot`), so chat replies and the
  * greeting play here too. It waves when a reply lands and nods when the

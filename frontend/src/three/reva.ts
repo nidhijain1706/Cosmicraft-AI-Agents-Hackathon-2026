@@ -150,7 +150,7 @@ const HEX = /^#[0-9A-Fa-f]{6}$/;
 const safeHex = (hex: string | null | undefined, fallback: string) =>
   hex && HEX.test(hex) ? hex : fallback;
 
-/** One beat of the break-over song (Gangnam Style, 132 BPM), in seconds. */
+/** One beat of the break-over tune (132 BPM), in seconds. */
 export const DANCE_BEAT_S = 60 / 132;
 
 export function createReva(): RevaRig {

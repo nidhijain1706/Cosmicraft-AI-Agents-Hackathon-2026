@@ -1,5 +1,5 @@
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { RevaSessionProvider } from "@/components/RevaSession";
 import { formatCountdown } from "@/components/app/BreakWindow";
@@ -8,29 +8,26 @@ import * as api from "@/lib/api";
 import { soundSynth } from "@/lib/soundSynth";
 import { render } from "@/test/render";
 import { streakStatus } from "@/test/streaks";
-import { loadYouTubeApi, YT_ENDED, YT_PLAYING, type YouTubePlayerOptions } from "@/lib/youtube";
 import type { ChatStreamEvent, MemoryListResponse, ProactiveResponse } from "@/types/reva";
 
-/** A stand-in for YouTube's player: records what the Break window asks of it. */
-const youtube = vi.hoisted(() => {
-  const players: { options: YouTubePlayerOptions; playVideo: () => void; stopVideo: () => void; destroy: () => void }[] = [];
-  class FakePlayer {
-    options: YouTubePlayerOptions;
-    playVideo = vi.fn();
-    pauseVideo = vi.fn();
-    stopVideo = vi.fn();
-    destroy = vi.fn();
-    constructor(_el: HTMLElement, options: YouTubePlayerOptions) {
-      this.options = options;
-      players.push(this);
-    }
-  }
-  return { players, FakePlayer };
-});
-
-vi.mock("@/lib/youtube", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/youtube")>();
-  return { ...actual, loadYouTubeApi: vi.fn(() => Promise.resolve({ Player: youtube.FakePlayer })) };
+/**
+ * The Break window's <audio>: happy-dom doesn't play sound, so play() and pause()
+ * are spies. `media.result` decides what the next play() does.
+ */
+const media = { result: "play" as "play" | "blocked" | "broken" };
+// Set up before every test: the config's restoreMocks takes spies away after each one.
+let play: MockInstance<HTMLMediaElement["play"]>;
+let pause: MockInstance<HTMLMediaElement["pause"]>;
+beforeEach(() => {
+  play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
+    if (media.result === "blocked") return Promise.reject(new DOMException("Click first", "NotAllowedError"));
+    if (media.result === "broken") return Promise.reject(new DOMException("No source", "NotSupportedError"));
+    this.dispatchEvent(new Event("playing"));
+    return Promise.resolve();
+  });
+  pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLMediaElement) {
+    this.dispatchEvent(new Event("pause"));
+  });
 });
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -49,7 +46,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     getBreakConfig: vi.fn(() =>
       Promise.resolve({
         durations_minutes: [2, 5, 10, 15],
-        song: { title: "Gangnam Style", artist: "PSY", youtube_id: "9bZkp7q19f0", start_seconds: 69 },
+        song: { title: "Break tune", artist: "", audio_url: "/audio/break-tune.m4a" },
       }),
     ),
   };
@@ -58,8 +55,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 afterEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
-  youtube.players.length = 0;
-  vi.mocked(loadYouTubeApi).mockImplementation(() => Promise.resolve({ Player: youtube.FakePlayer }));
+  media.result = "play";
   if (soundSynth.getSnapshot().muted) soundSynth.setMuted(false);
   document.body.innerHTML = "";
 });
@@ -185,7 +181,7 @@ describe("quizMessage", () => {
 
 describe("the Break window", () => {
   const dancing = () => byTestId("buddy-stage")!.dataset.dancing;
-  const player = () => youtube.players.at(-1)!;
+  const player = () => byTestId("break-player") as HTMLAudioElement | null;
   const advance = async (ms: number) => {
     await act(async () => {
       vi.advanceTimersByTime(ms);
@@ -197,7 +193,7 @@ describe("the Break window", () => {
     await click("buddy-break");
     await click(`break-${minutes}`);
     await advance(minutes * 60_000 + 300);
-    await act(async () => {}); // the YouTube player loads
+    await act(async () => {}); // play() settles
   }
 
   it("offers 2, 5, 10 and 15 minutes, from the server", async () => {
@@ -216,7 +212,7 @@ describe("the Break window", () => {
   it("uses whatever lengths the server sends", async () => {
     vi.mocked(api.getBreakConfig).mockResolvedValueOnce({
       durations_minutes: [1, 3],
-      song: { title: "Dance break", artist: "", youtube_id: "abcDEF123_-", start_seconds: 0 },
+      song: { title: "Dance break", artist: "", audio_url: "/audio/break-tune.m4a" },
     });
     await mount();
     await click("buddy-break");
@@ -225,7 +221,7 @@ describe("the Break window", () => {
     expect(byTestId("break-2")).toBeNull();
   });
 
-  it("counts down the chosen minutes, then plays the song while REVA dances", async () => {
+  it("counts down the chosen minutes, then loops the break tune while REVA dances", async () => {
     vi.useFakeTimers();
     await mount();
     await click("buddy-break");
@@ -235,56 +231,64 @@ describe("the Break window", () => {
 
     await advance(61_000);
     expect(byTestId("break-countdown")!.textContent).toBe("0:59");
-    expect(youtube.players).toHaveLength(0); // no song yet
+    expect(player()).toBeNull(); // no music yet
+    expect(play).not.toHaveBeenCalled();
 
     await advance(60_000);
     await act(async () => {});
     expect(byTestId("break-window")!.textContent).toContain("Break's over!");
-    expect(player().options.videoId).toBe("9bZkp7q19f0");
-    expect(player().options.playerVars).toMatchObject({ autoplay: 1, start: 69 }); // from 1:09
+    expect(player()!.getAttribute("src")).toBe("/audio/break-tune.m4a");
+    expect(player()!.loop).toBe(true); // the 14-second tune repeats
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(byTestId("break-song-title")!.textContent).toBe("Break tune");
+    expect(byTestId("break-window")!.textContent).toContain("Playing on repeat");
     expect(dancing()).toBe("true");
     expect(robot().getAttribute("data-eyes")).toBe("excited");
     expect(byTestId("buddy-status")!.textContent).toContain("Doing the hook step");
-
-    act(() => player().options.events!.onReady!({ data: 0, target: player() as never }));
-    expect(player().playVideo).toHaveBeenCalled();
-    act(() => player().options.events!.onStateChange!({ data: YT_PLAYING, target: player() as never }));
-    expect(dancing()).toBe("true");
   });
 
-  it("Stop the music stops REVA too; so does the song ending", async () => {
+  it("Stop the music stops REVA too; a pause from elsewhere offers Play again", async () => {
     vi.useFakeTimers();
     await mount();
     await finishBreak();
-    act(() => player().options.events!.onStateChange!({ data: YT_PLAYING, target: player() as never }));
     await click("break-stop");
-    expect(player().stopVideo).toHaveBeenCalled();
+    expect(pause).toHaveBeenCalled();
+    expect(player()!.currentTime).toBe(0);
     expect(dancing()).toBe("false");
+    expect(byTestId("break-stop")!.hasAttribute("disabled")).toBe(true);
+    expect(byTestId("break-window")!.textContent).toContain("Head back whenever you're ready");
+    expect(byTestId("break-window")!.textContent).not.toContain("music is on");
 
     await click("break-back");
     await finishBreak(5);
-    act(() => player().options.events!.onStateChange!({ data: YT_ENDED, target: player() as never }));
+    // Paused by the keyboard's media keys, say: REVA stops and Play brings it back.
+    act(() => player()!.dispatchEvent(new Event("pause")));
     expect(dancing()).toBe("false");
-  });
-
-  it("offers a Play button when the browser blocks the song from starting by itself", async () => {
-    vi.useFakeTimers();
-    await mount();
-    await finishBreak();
-    act(() => player().options.events!.onReady!({ data: 0, target: player() as never }));
-    await advance(4100);
-    const play = byTestId("break-play")!;
-    expect(play.textContent).toBe("Play Gangnam Style");
     await click("break-play");
-    expect(player().playVideo).toHaveBeenCalledTimes(2);
+    expect(dancing()).toBe("true");
   });
 
-  it("if the song can't load, says so, and REVA still does the hook step", async () => {
-    vi.mocked(loadYouTubeApi).mockRejectedValue(new Error("offline"));
+  it("offers a Play button when the browser blocks the music from starting by itself", async () => {
+    media.result = "blocked";
     vi.useFakeTimers();
     await mount();
     await finishBreak();
-    expect(byTestId("break-song-error")!.textContent).toContain("Couldn't load the song");
+    const button = byTestId("break-play")!;
+    expect(button.textContent).toBe("Play the music");
+    expect(dancing()).toBe("true");
+    media.result = "play";
+    await click("break-play");
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(byTestId("break-play")).toBeNull();
+    expect(byTestId("break-stop")).not.toBeNull();
+  });
+
+  it("if the music can't play, says so, and REVA still does the hook step", async () => {
+    media.result = "broken";
+    vi.useFakeTimers();
+    await mount();
+    await finishBreak();
+    expect(byTestId("break-song-error")!.textContent).toContain("Couldn't play the music");
     expect(dancing()).toBe("true");
   });
 
@@ -296,10 +300,10 @@ describe("the Break window", () => {
     await click("break-finish");
     await act(async () => {});
     expect(dancing()).toBe("true");
-    const song = player();
+    pause.mockClear();
     await click("break-back");
     expect(byTestId("break-window")).toBeNull();
-    expect(song.destroy).toHaveBeenCalled();
+    expect(pause).toHaveBeenCalled(); // the music stops with the window
     expect(dancing()).toBe("false");
     expect(document.activeElement).toBe(byTestId("buddy-break"));
   });
