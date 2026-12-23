@@ -12,6 +12,7 @@ from app.db import init_db
 from app.routers.activities import router as activities_router
 from app.routers.breaks import router as breaks_router
 from app.routers.chat import router as chat_router
+from app.routers.desk import router as desk_router
 from app.routers.memory import router as memory_router
 from app.routers.store import router as store_router
 from app.routers.streaks import router as streaks_router
@@ -48,6 +49,7 @@ app.add_middleware(
 app.include_router(activities_router)
 app.include_router(breaks_router)
 app.include_router(chat_router)
+app.include_router(desk_router)
 app.include_router(memory_router)
 app.include_router(store_router)
 app.include_router(streaks_router)

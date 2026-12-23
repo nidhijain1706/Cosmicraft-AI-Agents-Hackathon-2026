@@ -255,7 +255,7 @@ const { pose, speaking } = useRevaRobot(); // what the robot is showing right no
 | 5 | **Wardrobe** | `/app/wardrobe` | `StorePanel` + `TurnableReva` |
 | 6 | **Memory** | `/app/memory` | `MemoryDashboard` |
 
-*(Public routes outside `/app`: `/` landing page and `/privacy`.)*
+*(Public routes outside `/app`: `/` landing page and `/privacy`. The landing page's desk prints the student's own facts from `GET /v1/desk` (name, subject, exam, weak spot, likes, Simon high score, streak, coins; neutral placeholders until they load, never an example student), and its objects open their pages: REVA → Today, notebook / monitor → Study, tomato timer → Focus, streak calendar → the Daily Streak card (`/app/focus#streak`), Simon pads → Games, drawer chest → Wardrobe.)*
 
 ### Games History, Assumptions & Extension Guide
 

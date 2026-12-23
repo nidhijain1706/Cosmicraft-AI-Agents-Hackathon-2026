@@ -142,6 +142,85 @@ afterEach(() => {
 // Focus Mode (FR-11, AC-4)
 // ---------------------------------------------------------------------------
 
+describe("Focus page: the Daily Streak anchor", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("scrolls to the streak card when opened at #streak (the landing desk's calendar)", async () => {
+    window.history.replaceState(null, "", "/app/focus#streak");
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      await renderPanel();
+      await act(async () => {
+        vi.advanceTimersByTime(100);
+      });
+      const card = document.getElementById("streak");
+      expect(card).not.toBeNull();
+      expect(card!.querySelector('[data-testid="streak-widget"]')).not.toBeNull();
+      expect(scrolled).toContain(card);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("keeps the card in view while the page loads, until the student scrolls", async () => {
+    window.history.replaceState(null, "", "/app/focus#streak");
+    const resized: Array<() => void> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    let scrolls = 0;
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.id === "streak") scrolls += 1;
+    };
+    try {
+      await renderPanel();
+      await act(async () => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(scrolls).toBe(1);
+      resized.forEach((callback) => callback()); // the streak card's data arrives: the page grows
+      expect(scrolls).toBe(2);
+      window.dispatchEvent(new Event("wheel")); // the student scrolls: leave the page alone
+      resized.forEach((callback) => callback());
+      expect(scrolls).toBe(2);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("doesn't scroll without the anchor", async () => {
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      await renderPanel();
+      await act(async () => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(scrolled).not.toContain(document.getElementById("streak"));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+});
+
 describe("Focus Mode timer", () => {
   it("runs a sprint with focused eyes, then celebrates and logs it", async () => {
     startFocus.mockResolvedValueOnce(focusStarted(1500));

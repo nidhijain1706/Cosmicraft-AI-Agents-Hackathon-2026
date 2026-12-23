@@ -110,6 +110,34 @@ export const DESK_LABELS: DeskLabel[] = [
   { text: "Wardrobe", x: 12.4, y: 9.55, size: 0.42 },
 ];
 
+/**
+ * Each desk object opens the part of the app it stands for: REVA opens Today,
+ * the notebook and monitor Study, the tomato timer Focus, the calendar the
+ * Daily Streak (on the Focus page), the Simon pads Games and the drawer chest
+ * the Wardrobe.
+ */
+export const DESK_LINKS = {
+  reva: { href: "/app", label: "Open Today" },
+  study: { href: "/app/study", label: "Open Study" },
+  focus: { href: "/app/focus", label: "Open Focus" },
+  streak: { href: "/app/focus#streak", label: "See your daily streak" },
+  games: { href: "/app/games", label: "Play break games" },
+  wardrobe: { href: "/app/wardrobe", label: "Open the Wardrobe" },
+} as const;
+
+export type DeskLinkId = keyof typeof DESK_LINKS;
+
+/** Which link a desk object (a solid's id, or "reva", "tomato", ...) opens, if any. */
+export function deskLinkFor(objectId: string): DeskLinkId | null {
+  if (objectId === "reva") return "reva";
+  if (objectId === "notebook" || objectId === "pencil" || objectId.startsWith("monitor")) return "study";
+  if (objectId === "tomato" || objectId === "note") return "focus";
+  if (objectId === "calendar") return "streak";
+  if (objectId.startsWith("pad-") || objectId === "block") return "games";
+  if (objectId === "chest" || objectId === "drawer" || objectId === "coins") return "wardrobe";
+  return null;
+}
+
 /** Where the tomato timer sits. */
 export const TOMATO_SPOT = { x: 4.9, y: 5.6 } as const;
 

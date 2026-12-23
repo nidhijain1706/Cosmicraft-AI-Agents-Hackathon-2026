@@ -4,12 +4,15 @@
  * flat iso still (`IsoDesk`); on desktop the still fills the scene behind
  * the copy, on phones it sits below the copy (frame `landing-07`).
  *
- * The copy is verbatim from the design's `desk/landing.html`.
+ * The copy is verbatim from the design's `desk/landing.html`. The desk shows
+ * the student's own facts (`DeskDataProvider`), and its objects open their
+ * part of the app.
  */
 
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { DeskDataProvider } from "./DeskData";
 import { IsoDesk } from "./IsoDesk";
 import { LandingStage } from "./LandingStage";
 import { SCENES, type SceneId } from "./world";
@@ -112,13 +115,14 @@ function Scene({
     >
       <div
         data-scene-still
-        className="pointer-events-none absolute inset-0 transition-opacity duration-500 group-data-[stage=3d]/landing:opacity-0 max-md:hidden"
+        className="pointer-events-none absolute inset-0 transition-opacity duration-500 group-data-[stage=3d]/landing:opacity-0 has-[a:focus-visible]:!opacity-100 max-md:hidden"
       >
         <IsoDesk scene={id} className="size-full" />
       </div>
       <div
         data-scene-copy
-        className={`relative z-10 mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-5 sm:px-14 ${
+        // Clicks between the words fall through to the desk behind.
+        className={`pointer-events-none relative z-10 mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-5 *:pointer-events-auto sm:px-14 ${
           copyAtBottom ? "md:mt-auto md:pb-[clamp(64px,10vh,120px)]" : "md:pt-[clamp(96px,14vh,170px)]"
         }`}
       >
@@ -142,7 +146,7 @@ function Scene({
 
 function Actions({ className = "" }: { className?: string }) {
   return (
-    <div className={`flex flex-wrap items-center gap-x-11 gap-y-5 pt-4 max-md:hidden ${className}`}>
+    <div className={`flex flex-wrap items-center gap-x-11 gap-y-5 self-start pt-4 max-md:hidden ${className}`}>
       <MeetRevaButton />
       <StartStudyingLink />
     </div>
@@ -152,6 +156,7 @@ function Actions({ className = "" }: { className?: string }) {
 export function Landing() {
   return (
     <div className="group/landing theme-desk min-h-dvh overflow-x-clip bg-desk-sky font-ui text-desk-ink" data-landing>
+      <DeskDataProvider>
       <LandingStage />
       <Nav />
       <main>
@@ -203,6 +208,7 @@ export function Landing() {
           </nav>
         </div>
       </footer>
+      </DeskDataProvider>
     </div>
   );
 }
