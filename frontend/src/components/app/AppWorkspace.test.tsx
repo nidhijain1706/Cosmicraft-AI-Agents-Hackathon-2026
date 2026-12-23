@@ -403,6 +403,7 @@ describe("Today", () => {
     await act(async () => {});
     expect(api.getWelcome).toHaveBeenCalledWith("student_default", expect.any(AbortSignal));
     expect(byTestId("today-bubble")!.textContent).toBe("Hello Aarav, Welcome back!");
+    expect(byTestId("today-bubble-inline")!.textContent).toBe("Hello Aarav, Welcome back!");
   });
 
   it("says a plain hello when the server can't be reached", async () => {
@@ -411,6 +412,8 @@ describe("Today", () => {
     render(<Harness />);
     await act(async () => {});
     expect(byTestId("today-bubble")!.textContent).toBe("Hello there, Welcome back!");
+    // On narrower cards (most Windows laptops) the same welcome sits inside the card.
+    expect(byTestId("today-bubble-inline")!.textContent).toBe("Hello there, Welcome back!");
   });
 
   it("with Voice on, coming back into the app says only the welcome, never the memory recap", async () => {

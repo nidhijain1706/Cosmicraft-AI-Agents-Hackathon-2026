@@ -105,6 +105,25 @@ export interface ChatCheckIn {
 const STUDY_TOPIC_KEYS = ["weak_topic", "current_subject"] as const;
 
 /** The study topic a greeting referenced, if any. */
+/** Where the Voice replies choice is kept, so it survives a reload. */
+export const VOICE_STORAGE_KEY = "reva:voice-replies";
+
+function readVoicePreference(): boolean {
+  try {
+    return window.localStorage.getItem(VOICE_STORAGE_KEY) === "1";
+  } catch {
+    return false; // Some privacy modes throw on access.
+  }
+}
+
+function writeVoicePreference(on: boolean) {
+  try {
+    window.localStorage.setItem(VOICE_STORAGE_KEY, on ? "1" : "0");
+  } catch {
+    // Not saved: Voice still works for this visit.
+  }
+}
+
 export function greetingTopic(memories: readonly MemoryFact[] | null | undefined): string | undefined {
   for (const key of STUDY_TOPIC_KEYS) {
     const value = memories?.find((memory) => memory.key === key)?.value.trim();
@@ -298,10 +317,19 @@ export function RevaSessionProvider({
     (on: boolean) => {
       voiceRepliesRef.current = on;
       setVoiceRepliesState(on);
+      writeVoicePreference(on);
       if (!on) cancelSpeech();
     },
     [cancelSpeech],
   );
+
+  // Voice stays on across visits once the student turns it on (read after
+  // hydration, so the server's first render and the browser's agree).
+  useEffect(() => {
+    if (!readVoicePreference()) return;
+    voiceRepliesRef.current = true;
+    setVoiceRepliesState(true);
+  }, []);
 
   // Mute is the "be quiet" switch: it silences REVA's voice too.
   useEffect(

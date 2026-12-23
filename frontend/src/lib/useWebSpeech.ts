@@ -8,7 +8,14 @@
  *   Chrome and Safari; Firefox has none). One phrase per press; the text is
  *   handed to the caller, never sent automatically.
  * - Read-aloud uses `SpeechSynthesis`. `speaking` is true while REVA's voice
- *   plays, so the robot's mouth can follow it.
+ *   plays, so the robot's mouth can follow it. If the voice can't play,
+ *   `voiceError` says why instead of staying silent.
+ *
+ * Read-aloud has to cope with Windows, where far fewer voices are installed:
+ * a reply in a language with no installed voice (say en-IN) gets an English
+ * voice that is installed, the voice list (which Chrome fills in late) is
+ * waited for, and a new line waits a moment after cancelling the old one,
+ * because Chrome on Windows can drop a line spoken straight after a cancel.
  *
  * Nothing here is required for typed chat: unsupported browsers and denied
  * microphones only change `micStatus` and `micError` (PRD 11.2).
@@ -96,6 +103,44 @@ export function describeRecognitionError(code: string): { status: "error"; messa
 
 /** How often to check that the browser is still speaking. */
 export const SPEECH_WATCHDOG_MS = 1000;
+/** Wait this long after cancelling a line before speaking the next one (Chrome on Windows). */
+export const SPEECH_AFTER_CANCEL_MS = 80;
+/** How long to wait for Chrome to list its voices before speaking anyway. */
+export const VOICES_WAIT_MS = 1500;
+/** A line that hasn't started this long after being sent never will. */
+export const SPEECH_START_TIMEOUT_MS = 5000;
+
+export const VOICE_UNAVAILABLE_MESSAGE =
+  "REVA's voice couldn't play. Check that your computer has a speech voice installed (on Windows: Settings > Time & language > Speech) and that the sound is on.";
+
+const languageOf = (lang: string) => lang.toLowerCase().replace("_", "-").split("-")[0];
+const sameLang = (a: string, b: string) => a.toLowerCase().replace("_", "-") === b.toLowerCase().replace("_", "-");
+
+/**
+ * The voice to read REVA's (English) replies in, or `null` to let the browser
+ * choose. When a voice for `lang` is installed the browser's own choice is
+ * kept, as before. Otherwise an English voice that is installed: the default
+ * one if it's English, then en-US, then any English, then whatever the default is.
+ */
+export function pickVoice(voices: readonly SpeechSynthesisVoice[], lang: string): SpeechSynthesisVoice | null {
+  if (!voices.length || voices.some((voice) => sameLang(voice.lang, lang))) return null;
+  const english = voices.filter((voice) => languageOf(voice.lang) === "en");
+  const local = english.filter((voice) => voice.localService);
+  return (
+    english.find((voice) => voice.default) ??
+    local.find((voice) => sameLang(voice.lang, "en-US")) ??
+    local[0] ??
+    english.find((voice) => sameLang(voice.lang, "en-US")) ??
+    english[0] ??
+    voices.find((voice) => voice.default) ??
+    voices[0]
+  );
+}
+
+/** REVA speaks English: the student's own English variant (en-IN, en-GB...) if they use one, else en-US. */
+export function speechLang(browserLang: string | undefined): string {
+  return browserLang && languageOf(browserLang) === "en" ? browserLang : "en-US";
+}
 
 const subscribeNever = () => () => {};
 
@@ -118,6 +163,8 @@ export interface WebSpeech {
   speaking: boolean;
   /** Read `text` aloud, replacing anything REVA is already saying. */
   speak: (text: string) => void;
+  /** Why the last line couldn't be read aloud, if it couldn't. Cleared when a line plays. */
+  voiceError: string | null;
   cancelSpeech: () => void;
 }
 
@@ -128,6 +175,11 @@ export function useWebSpeech(): WebSpeech {
   const [micState, setMicState] = useState<Exclude<MicStatus, "unsupported">>("idle");
   const [micError, setMicError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+  /** The line waiting to be spoken (after a cancel, or for the voice list). */
+  const queuedRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const watchdogRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -163,6 +215,18 @@ export function useWebSpeech(): WebSpeech {
       if (status) status.onchange = null;
     };
   }, [supported]);
+
+  // Chrome lists its voices a moment after the page loads: keep the latest list.
+  useEffect(() => {
+    if (!synthesisSupported) return;
+    const synth = window.speechSynthesis;
+    const read = () => {
+      voicesRef.current = synth.getVoices?.() ?? [];
+    };
+    read();
+    synth.addEventListener?.("voiceschanged", read);
+    return () => synth.removeEventListener?.("voiceschanged", read);
+  }, [synthesisSupported]);
 
   const startListening = useCallback((onText: (text: string) => void) => {
     const Recognition = getSpeechRecognition();
@@ -214,6 +278,10 @@ export function useWebSpeech(): WebSpeech {
   const stopWatchdog = useCallback(() => {
     if (watchdogRef.current !== null) clearInterval(watchdogRef.current);
     watchdogRef.current = null;
+    if (startTimerRef.current !== null) clearTimeout(startTimerRef.current);
+    startTimerRef.current = null;
+    if (queuedRef.current !== null) clearTimeout(queuedRef.current);
+    queuedRef.current = null;
   }, []);
 
   const cancelSpeech = useCallback(() => {
@@ -231,10 +299,11 @@ export function useWebSpeech(): WebSpeech {
     // Only one voice at a time: the newest reply wins (PRD 11.2, rapid messages).
     stopWatchdog();
     utteranceRef.current = null;
-    synth.cancel();
+    const busy = synth.speaking || synth.pending;
+    if (busy) synth.cancel();
 
     const utterance = new SpeechSynthesisUtterance(line);
-    utterance.lang = navigator.language || "en-US";
+    utterance.lang = speechLang(navigator.language);
     utterance.pitch = 1.15;
     const finish = () => {
       if (utteranceRef.current !== utterance) return;
@@ -242,21 +311,70 @@ export function useWebSpeech(): WebSpeech {
       utteranceRef.current = null;
       setSpeaking(false);
     };
+    const fail = (message: string) => {
+      if (utteranceRef.current !== utterance) return;
+      finish();
+      setVoiceError(message);
+    };
     utterance.onstart = () => {
       if (utteranceRef.current !== utterance) return;
+      if (startTimerRef.current !== null) clearTimeout(startTimerRef.current);
+      startTimerRef.current = null;
       setSpeaking(true);
+      setVoiceError(null);
       // Some Chrome builds stop long utterances without firing `end`: don't
       // leave REVA's mouth moving after the voice has gone quiet.
-      stopWatchdog();
+      if (watchdogRef.current !== null) clearInterval(watchdogRef.current);
       watchdogRef.current = setInterval(() => {
         if (!synth.speaking && !synth.pending) finish();
       }, SPEECH_WATCHDOG_MS);
     };
     utterance.onend = finish;
-    utterance.onerror = finish;
+    utterance.onerror = (event?: { error?: string }) => {
+      const code = event?.error;
+      // Cancelled for a newer line or by the student, or blocked because nothing
+      // on the page has been clicked yet (the welcome on load): not a broken voice.
+      if (!code || code === "interrupted" || code === "canceled" || code === "not-allowed") finish();
+      else fail(VOICE_UNAVAILABLE_MESSAGE);
+    };
     // Keeping a reference also stops Chrome from collecting it mid-sentence.
     utteranceRef.current = utterance;
-    synth.speak(utterance);
+
+    const send = () => {
+      queuedRef.current = null;
+      if (utteranceRef.current !== utterance) return;
+      const voice = pickVoice(voicesRef.current, utterance.lang);
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+      }
+      // Chrome can get stuck paused (e.g. after the tab was in the background).
+      if (synth.paused) synth.resume();
+      synth.speak(utterance);
+      // Some browsers drop a line without any event: say so instead of staying silent.
+      // (Before any click the browser may hold speech back on purpose: not a failure.)
+      startTimerRef.current = setTimeout(() => {
+        startTimerRef.current = null;
+        if (synth.speaking) return;
+        if (navigator.userActivation && !navigator.userActivation.hasBeenActive) finish();
+        else fail(VOICE_UNAVAILABLE_MESSAGE);
+      }, SPEECH_START_TIMEOUT_MS);
+    };
+
+    if (!voicesRef.current.length && synth.getVoices) voicesRef.current = synth.getVoices();
+    if (voicesRef.current.length && !busy) {
+      send();
+      return;
+    }
+    // Wait for the cancel to settle, or for Chrome's voice list (whichever is needed).
+    const started = Date.now();
+    const waitThenSend = () => {
+      if (utteranceRef.current !== utterance) return;
+      if (!voicesRef.current.length && synth.getVoices) voicesRef.current = synth.getVoices();
+      if (voicesRef.current.length || Date.now() - started >= VOICES_WAIT_MS) send();
+      else queuedRef.current = setTimeout(waitThenSend, 100);
+    };
+    queuedRef.current = setTimeout(waitThenSend, busy ? SPEECH_AFTER_CANCEL_MS : 0);
   }, [stopWatchdog]);
 
   // Release the mic and silence REVA when the UI goes away.
@@ -283,6 +401,7 @@ export function useWebSpeech(): WebSpeech {
       synthesisSupported,
       speaking,
       speak,
+      voiceError,
       cancelSpeech,
     }),
     [
@@ -294,6 +413,7 @@ export function useWebSpeech(): WebSpeech {
       synthesisSupported,
       speaking,
       speak,
+      voiceError,
       cancelSpeech,
     ],
   );

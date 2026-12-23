@@ -2,8 +2,14 @@ import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  SPEECH_AFTER_CANCEL_MS,
+  SPEECH_START_TIMEOUT_MS,
   SPEECH_WATCHDOG_MS,
+  VOICES_WAIT_MS,
+  VOICE_UNAVAILABLE_MESSAGE,
   describeRecognitionError,
+  pickVoice,
+  speechLang,
   useWebSpeech,
   type WebSpeech,
 } from "@/lib/useWebSpeech";
@@ -12,6 +18,7 @@ import {
   installFakeSpeech,
   restoreMicPermission,
   stubMicPermission,
+  voice,
   type FakeSynth,
 } from "@/test/fakeSpeech";
 import { render } from "@/test/render";
@@ -227,12 +234,17 @@ describe("useWebSpeech: read-aloud", () => {
   });
 
   it("the newest line replaces the one playing; the old one's end is ignored", async () => {
+    vi.useFakeTimers();
     render(<Probe />);
     await flush();
     act(() => speech.speak("first"));
     act(() => synth.spoken[0].onstart?.());
     act(() => speech.speak("second"));
     expect(synth.cancel).toHaveBeenCalled();
+    // Chrome on Windows can drop a line spoken straight after a cancel: it waits a moment.
+    expect(synth.spoken).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(SPEECH_AFTER_CANCEL_MS));
+    expect(synth.spoken.map((u) => u.text)).toEqual(["first", "second"]);
     act(() => synth.spoken[1].onstart?.());
     act(() => synth.spoken[0].onerror?.());
     expect(speech.speaking).toBe(true);
@@ -276,5 +288,140 @@ describe("useWebSpeech: read-aloud", () => {
     synth.cancel.mockClear();
     view.unmount();
     expect(synth.cancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The voices a typical Windows laptop has: two installed US voices and Chrome's
+// online Google voices (no Indian English, which Macs have as "Rishi").
+const WINDOWS_VOICES = [
+  voice("Microsoft David - English (United States)", "en-US", { default: true }),
+  voice("Microsoft Zira - English (United States)", "en-US"),
+  voice("Google UK English Female", "en-GB", { localService: false }),
+  voice("Google हिन्दी", "hi-IN", { localService: false }),
+];
+
+describe("pickVoice and speechLang", () => {
+  it("keeps the browser's own choice when a voice for the language is installed (Mac, en-IN)", () => {
+    expect(pickVoice([voice("Samantha", "en-US", { default: true }), voice("Rishi", "en-IN")] as never, "en-IN")).toBeNull();
+  });
+
+  it("falls back to an installed English voice when there's none for the language (Windows, en-IN)", () => {
+    expect(pickVoice(WINDOWS_VOICES as never, "en-IN")?.name).toBe("Microsoft David - English (United States)");
+    const noDefault = WINDOWS_VOICES.map((v) => ({ ...v, default: false }));
+    expect(pickVoice(noDefault as never, "en-IN")?.name).toBe("Microsoft David - English (United States)");
+    // Only online voices: still English, not Hindi.
+    expect(pickVoice([WINDOWS_VOICES[3], WINDOWS_VOICES[2]] as never, "en-AU")?.name).toBe("Google UK English Female");
+  });
+
+  it("lets the browser choose while it hasn't listed any voices", () => {
+    expect(pickVoice([], "en-IN")).toBeNull();
+  });
+
+  it("speaks English: the student's English variant, else en-US", () => {
+    expect(speechLang("en-IN")).toBe("en-IN");
+    expect(speechLang("en_GB")).toBe("en_GB");
+    expect(speechLang("hi-IN")).toBe("en-US");
+    expect(speechLang(undefined)).toBe("en-US");
+  });
+});
+
+describe("useWebSpeech: read-aloud on Windows", () => {
+  const setLanguage = (lang: string) =>
+    Object.defineProperty(navigator, "language", { configurable: true, get: () => lang });
+  afterEach(() => {
+    delete (navigator as unknown as { language?: string }).language;
+  });
+
+  it("uses an installed English voice when the browser's language has none", async () => {
+    setLanguage("en-IN");
+    const synth = installFakeSpeech({ recognition: false, voices: WINDOWS_VOICES });
+    render(<Probe />);
+    await flush();
+    act(() => speech.speak("Welcome back!"));
+    expect(synth.spoken[0].voice?.name).toBe("Microsoft David - English (United States)");
+    expect(synth.spoken[0].lang).toBe("en-US");
+  });
+
+  it("reads English with an English voice even when the browser is set to Hindi", async () => {
+    setLanguage("hi-IN");
+    const synth = installFakeSpeech({ recognition: false });
+    render(<Probe />);
+    await flush();
+    act(() => speech.speak("Welcome back!"));
+    expect(synth.spoken[0].lang).toBe("en-US");
+  });
+
+  it("waits for Chrome to list its voices, then speaks", async () => {
+    vi.useFakeTimers();
+    setLanguage("en-IN");
+    const synth = installFakeSpeech({ recognition: false, voices: [] });
+    render(<Probe />);
+    await flush();
+    act(() => speech.speak("Hello"));
+    act(() => vi.advanceTimersByTime(300));
+    expect(synth.speak).not.toHaveBeenCalled();
+    act(() => synth.loadVoices(WINDOWS_VOICES));
+    act(() => vi.advanceTimersByTime(150));
+    expect(synth.spoken[0].voice?.name).toBe("Microsoft David - English (United States)");
+  });
+
+  it("speaks anyway if no voices are ever listed", async () => {
+    vi.useFakeTimers();
+    const synth = installFakeSpeech({ recognition: false, voices: [] });
+    render(<Probe />);
+    await flush();
+    act(() => speech.speak("Hello"));
+    act(() => vi.advanceTimersByTime(VOICES_WAIT_MS + 150));
+    expect(synth.spoken).toHaveLength(1);
+    expect(synth.spoken[0].voice).toBeNull();
+  });
+
+  it("wakes Chrome's speech up if it's stuck paused", async () => {
+    const synth = installFakeSpeech({ recognition: false });
+    synth.paused = true;
+    render(<Probe />);
+    await flush();
+    act(() => speech.speak("Hello"));
+    expect(synth.resume).toHaveBeenCalled();
+  });
+
+  it("says why when the voice can't play, and clears it once a line plays", async () => {
+    const synth = installFakeSpeech({ recognition: false });
+    render(<Probe />);
+    await flush();
+    act(() => speech.speak("Hello"));
+    act(() => synth.spoken[0].onerror?.({ error: "synthesis-failed" }));
+    expect(speech.voiceError).toBe(VOICE_UNAVAILABLE_MESSAGE);
+    expect(speech.speaking).toBe(false);
+
+    synth.speaking = false;
+    act(() => speech.speak("Again"));
+    act(() => synth.spoken[1].onstart?.());
+    expect(speech.voiceError).toBeNull();
+  });
+
+  it("a line cancelled, interrupted or held back before any click is not an error", async () => {
+    const synth = installFakeSpeech({ recognition: false });
+    render(<Probe />);
+    await flush();
+    for (const error of ["interrupted", "canceled", "not-allowed"]) {
+      synth.speaking = false;
+      act(() => speech.speak(error));
+      act(() => synth.spoken.at(-1)!.onerror?.({ error }));
+      expect(speech.voiceError).toBeNull();
+    }
+  });
+
+  it("a line that never starts is reported instead of failing silently", async () => {
+    vi.useFakeTimers();
+    const synth = installFakeSpeech({ recognition: false });
+    synth.speak.mockImplementation((utterance) => {
+      synth.spoken.push(utterance); // the browser takes it but never plays it
+    });
+    render(<Probe />);
+    await flush();
+    act(() => speech.speak("Hello"));
+    act(() => vi.advanceTimersByTime(SPEECH_START_TIMEOUT_MS));
+    expect(speech.voiceError).toBe(VOICE_UNAVAILABLE_MESSAGE);
   });
 });

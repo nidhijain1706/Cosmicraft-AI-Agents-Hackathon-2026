@@ -52,19 +52,62 @@ export class FakeRecognition {
 export class FakeUtterance {
   lang = "";
   pitch = 1;
+  voice: FakeVoice | null = null;
   onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
-  onerror: (() => void) | null = null;
+  onerror: ((event?: { error?: string }) => void) | null = null;
   constructor(readonly text: string) {}
 }
 
-export function createFakeSynth() {
+export interface FakeVoice {
+  name: string;
+  lang: string;
+  localService: boolean;
+  default: boolean;
+  voiceURI: string;
+}
+
+export const voice = (name: string, lang: string, extra: Partial<FakeVoice> = {}): FakeVoice => ({
+  name,
+  lang,
+  localService: true,
+  default: false,
+  voiceURI: name,
+  ...extra,
+});
+
+/** A Mac-like voice list: an installed voice for the usual English variants. */
+export const DEFAULT_VOICES: FakeVoice[] = [
+  voice("Samantha", "en-US", { default: true }),
+  voice("Daniel", "en-GB"),
+  voice("Rishi", "en-IN"),
+];
+
+export function createFakeSynth(voices: FakeVoice[] = DEFAULT_VOICES) {
   const spoken: FakeUtterance[] = [];
+  const listeners = new Set<() => void>();
   const synth = {
     spoken,
+    voices,
     /** Mirrors `speechSynthesis.speaking`; tests may flip it to simulate Chrome going quiet. */
     speaking: false,
     pending: false,
+    paused: false,
+    getVoices: vi.fn(() => synth.voices),
+    addEventListener: vi.fn((type: string, listener: () => void) => {
+      if (type === "voiceschanged") listeners.add(listener);
+    }),
+    removeEventListener: vi.fn((type: string, listener: () => void) => {
+      if (type === "voiceschanged") listeners.delete(listener);
+    }),
+    /** Chrome filling in its voice list late. */
+    loadVoices(next: FakeVoice[]) {
+      synth.voices = next;
+      listeners.forEach((listener) => listener());
+    },
+    resume: vi.fn(() => {
+      synth.paused = false;
+    }),
     speak: vi.fn((utterance: FakeUtterance) => {
       spoken.push(utterance);
       synth.speaking = true;
@@ -78,11 +121,15 @@ export function createFakeSynth() {
 export type FakeSynth = ReturnType<typeof createFakeSynth>;
 
 /** Install fake Web Speech APIs. Undo with `vi.unstubAllGlobals()`. */
-export function installFakeSpeech({ recognition = true, synthesis = true } = {}): FakeSynth {
+export function installFakeSpeech({
+  recognition = true,
+  synthesis = true,
+  voices = DEFAULT_VOICES,
+}: { recognition?: boolean; synthesis?: boolean; voices?: FakeVoice[] } = {}): FakeSynth {
   FakeRecognition.instances = [];
   FakeRecognition.throwOnStart = false;
   if (recognition) vi.stubGlobal("webkitSpeechRecognition", FakeRecognition);
-  const synth = createFakeSynth();
+  const synth = createFakeSynth(voices);
   if (synthesis) {
     vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
     vi.stubGlobal("speechSynthesis", synth);

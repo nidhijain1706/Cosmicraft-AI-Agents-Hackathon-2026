@@ -25,6 +25,7 @@ import { ApiError } from "@/lib/api";
 import { REMATCH_INVITE_BEHAVIOR, SAFE_FALLBACK_BEHAVIOR } from "@/lib/sampleBehaviors";
 import { soundSynth } from "@/lib/soundSynth";
 import { installFakeSpeech, restoreMicPermission, stubMicPermission } from "@/test/fakeSpeech";
+import { installMemoryStorage } from "@/test/memoryStorage";
 import { render } from "@/test/render";
 import type {
   AgentName,
@@ -764,6 +765,47 @@ describe("voice", () => {
     act(() => byTestId<HTMLButtonElement>("buddy-voice")!.click());
     await stream.send(behaviorEvent("Just in time"));
     expect(synth.spoken.at(-1)?.text).toBe("Just in time");
+  });
+
+  it("remembers Voice across visits, and a muted REVA says why she's quiet", async () => {
+    const storage = installMemoryStorage();
+    try {
+      installFakeSpeech();
+      const first = await renderApp();
+      act(() => byTestId<HTMLButtonElement>("buddy-voice")!.click());
+      expect(storage.store.get("reva:voice-replies")).toBe("1");
+      expect(byTestId("buddy-voice-muted")).toBeNull();
+      first.unmount();
+
+      // The next visit starts with Voice on.
+      const second = await renderApp();
+      expect(byTestId("buddy-voice")!.getAttribute("aria-pressed")).toBe("true");
+
+      // Muted (Mute is remembered too): the card says why REVA is silent.
+      act(() => soundSynth.setMuted(true));
+      expect(byTestId("buddy-voice-muted")!.textContent).toContain("REVA is muted");
+      act(() => soundSynth.setMuted(false));
+      expect(byTestId("buddy-voice-muted")).toBeNull();
+
+      act(() => byTestId<HTMLButtonElement>("buddy-voice")!.click());
+      expect(storage.store.get("reva:voice-replies")).toBe("0");
+      second.unmount();
+      await renderApp();
+      expect(byTestId("buddy-voice")!.getAttribute("aria-pressed")).toBe("false");
+    } finally {
+      storage.uninstall();
+    }
+  });
+
+  it("shows why REVA's voice couldn't play", async () => {
+    const synth = installFakeSpeech();
+    await renderApp();
+    act(() => byTestId<HTMLButtonElement>("buddy-voice")!.click());
+    const stream = useStream();
+    await send("hi");
+    await stream.send(behaviorEvent("Can you hear me?"));
+    act(() => synth.spoken.at(-1)!.onerror?.({ error: "synthesis-failed" }));
+    expect(byTestId("buddy-voice-error")!.textContent).toContain("speech voice installed");
   });
 
   it("turning voice replies off stops the current line", async () => {
