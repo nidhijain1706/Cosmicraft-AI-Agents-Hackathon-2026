@@ -480,8 +480,11 @@ export function StorePanel() {
             </p>
           )}
 
+          {/* Rows lay out by the list's own width (a container query), not the
+              window's: beside REVA's preview the list is often narrow even on a
+              laptop (a Windows laptop at 150% scaling gives it ~500px). */}
           {status === "ready" && items.length > 0 && (
-            <ul className="flex flex-col">
+            <ul data-testid="store-list" className="@container flex flex-col">
               {items.map((item) => {
                 const state = cardStateFor(item, store);
                 return (
@@ -620,7 +623,7 @@ function StoreCard({
     <li
       data-testid={`store-item-${item.id}`}
       data-state={state}
-      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-tb-cloud-floor px-3 py-3.5 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto_auto] ${
+      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-tb-cloud-floor px-3 py-3.5 last:border-b-0 @3xl:grid-cols-[minmax(0,1fr)_auto_auto] ${
         previewed ? "rounded-[18px] border-transparent bg-tb-cloud" : ""
       }`}
     >
@@ -643,13 +646,14 @@ function StoreCard({
         </div>
         <div className="min-w-0">
           <h3
-            className={`truncate text-[17px] ${previewed ? "font-medium" : ""} ${
+            data-testid="store-name"
+            className={`line-clamp-2 text-[17px] leading-snug ${previewed ? "font-medium" : ""} ${
               state === "expensive" ? "text-tb-muted" : "text-tb-ink"
             }`}
           >
             {item.name}
           </h3>
-          <p className="truncate text-[13px] text-tb-muted" title={item.description}>
+          <p data-testid="store-description" className="text-[13px] leading-snug text-tb-muted @3xl:line-clamp-2" title={item.description}>
             {SLOT_LABELS[item.slot]}
             {item.badge !== "starter" && <span className="capitalize"> · {item.badge}</span>} · {item.description}
           </p>
@@ -657,7 +661,7 @@ function StoreCard({
       </div>
 
 
-      <div className="col-span-2 flex flex-wrap items-center gap-1 sm:col-span-1 sm:justify-end">
+      <div className="col-span-2 flex flex-wrap items-center gap-1 @3xl:col-span-1 @3xl:justify-end">
         {statusText && <span className="px-2 text-[15px] text-tb-muted">{statusText}</span>}
         {state === "affordable" && (
           <>
@@ -711,7 +715,7 @@ function StoreCard({
       </div>
       <span
         data-testid="store-price"
-        className="flex items-center gap-1.5 justify-self-end text-[17px] font-medium tabular-nums text-tb-ink max-sm:col-start-2 max-sm:row-start-1"
+        className="flex items-center gap-1.5 justify-self-end text-[17px] font-medium tabular-nums text-tb-ink @max-3xl:col-start-2 @max-3xl:row-start-1"
       >
         <CoinIcon />
         <span className="sr-only">{plural(item.price, "coin")}</span>
