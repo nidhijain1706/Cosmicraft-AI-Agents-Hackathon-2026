@@ -124,6 +124,23 @@ describe("StorePanel", () => {
     expect(first.getAttribute("aria-label")).toMatch(/ on REVA$/);
   });
 
+  it("lays rows out by the list's width, so names aren't squeezed beside the preview", async () => {
+    // A window-width rule (sm:) put the buttons beside the name whenever the window
+    // was 640px+, even though the list beside REVA is ~450-550px on a Windows laptop
+    // at 125-150% scaling: names shrank to one letter. happy-dom can't measure
+    // container queries, so this pins the rules; the browser check is in the PR.
+    await renderStore(storeState({ coins: 5 }));
+    expect(byTestId("store-list")!.className).toContain("@container");
+    const row = card("helm_star");
+    expect(row.className).toContain("@3xl:grid-cols-");
+    expect(row.className).not.toMatch(/(^|\s)sm:/);
+    const name = row.querySelector("[data-testid=store-name]")!;
+    expect(name.className).not.toContain("truncate");
+    expect(name.textContent).toBe("Star Helmet");
+    // In the stacked layout the whole description shows; side by side, two lines.
+    expect(row.querySelector("[data-testid=store-description]")!.className).toMatch(/^(?!.*(^|\s)line-clamp-\d).*@3xl:line-clamp-2/);
+  });
+
   it("shows the big REVA in a white card with a Mint border", async () => {
     await renderStore();
     const stage = document.querySelector<HTMLElement>("[data-testid=wardrobe-stage]")!;
