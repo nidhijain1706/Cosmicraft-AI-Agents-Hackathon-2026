@@ -6,4 +6,11 @@ import { afterEach, vi } from "vitest";
 afterEach(() => {
   vi.useRealTimers();
   document.body.innerHTML = "";
+  // Saved settings (Voice, Mute...) must not leak into the next test. Whether
+  // tests get a working localStorage depends on the Node version (CI runs 20).
+  try {
+    window.localStorage?.clear();
+  } catch {
+    // No usable storage here: nothing to clear.
+  }
 });

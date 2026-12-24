@@ -172,11 +172,19 @@ export function StudyBuddy({
             pressed={voiceReplies}
             disabled={voiceUnsupported}
             label="Voice replies"
-            title={voiceUnsupported ? "Voice replies aren't supported in this browser." : "REVA reads replies aloud"}
+            title={
+              voiceUnsupported
+                ? "Voice replies aren't supported in this browser."
+                : voiceReplies
+                  ? "Voice on: REVA reads her replies aloud"
+                  : "Turn on REVA's voice: she reads her replies aloud"
+            }
             onClick={() => setVoiceReplies(!voiceReplies)}
             testId="buddy-voice"
           >
-            <path d="M7 3.5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM4.5 8.5a5.5 5.5 0 0 0 11 0M10 14v3" />
+            {/* A talking speech bubble (not a microphone: dictation is the mic in the reply box). */}
+            <path d="M3.5 4h8a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.5v-2.5H3.5A1.5 1.5 0 0 1 2 10V5.5A1.5 1.5 0 0 1 3.5 4z" />
+            <path d="M15.5 6a3.5 3.5 0 0 1 0 4.5M17.5 4a6.5 6.5 0 0 1 0 8.5" />
           </IconToggle>
           <IconToggle
             pressed={muted}
@@ -189,6 +197,16 @@ export function StudyBuddy({
             {muted ? <path d="M13.5 8l4 4M17.5 8l-4 4" /> : <path d="M13.5 7.5a3.5 3.5 0 0 1 0 5M15.5 5a7 7 0 0 1 0 10" />}
           </IconToggle>
         </div>
+
+        {voiceReplies && muted ? (
+          <p role="status" data-testid="buddy-voice-muted" className="text-[13px] leading-snug font-medium text-tb-ink">
+            REVA is muted, so you won&apos;t hear her voice. Press the speaker button to unmute.
+          </p>
+        ) : voiceReplies && speech.voiceError ? (
+          <p role="status" data-testid="buddy-voice-error" className="text-[13px] leading-snug font-medium text-tb-ink">
+            {speech.voiceError}
+          </p>
+        ) : null}
 
         <div data-testid="buddy-mission">
           <div className="flex items-baseline justify-between gap-2 text-[13px]">

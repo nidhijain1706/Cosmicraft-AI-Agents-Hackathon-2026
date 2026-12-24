@@ -124,6 +124,18 @@
   }
 }
 
+/* The welcome inside the Today card: pops in where it stands (no sideways shift). */
+@keyframes today-pop-inline {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 @keyframes chip-in {
   from {
     opacity: 0;

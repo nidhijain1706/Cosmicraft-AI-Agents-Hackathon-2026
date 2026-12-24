@@ -137,6 +137,16 @@ export function TodayPage({
       <div data-testid="today-hero" className="@container relative mt-24 sm:mt-28 lg:mt-20">
         <div className="relative rounded-[30px] bg-tb-cobalt px-6 pt-48 pb-6 text-white @3xl:px-12 @3xl:pt-11 @3xl:pb-11">
           <div data-testid="today-hero-text" className="@3xl:max-w-[58%] @5xl:max-w-[52%]">
+            {/* Where the card is too narrow for the bubble beside REVA (most Windows
+                laptops at 125-150% scaling), REVA's welcome sits at the top of the card. */}
+            <p
+              key={bubble}
+              role="status"
+              data-testid="today-bubble-inline"
+              className="relative mb-6 inline-block max-w-full rounded-[20px] rounded-bl-md bg-white px-4 py-2.5 text-[16px] leading-snug origin-bottom-left text-tb-ink motion-safe:animate-[today-pop-inline_260ms_cubic-bezier(.34,1.56,.64,1)_350ms_both] @5xl:hidden"
+            >
+              {bubble}
+            </p>
             {subject && <p className="text-[17px] font-medium sm:text-[19px]">{subject}</p>}
             <p
               data-testid="today-minutes"
