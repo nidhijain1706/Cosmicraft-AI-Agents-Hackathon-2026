@@ -177,7 +177,7 @@ export function Landing() {
           <StartStudyingLink />
         </div>
 
-        <Scene id="memory" title="It remembers you" className="max-md:pt-16" actions={<SceneCtaButton href="/app" label="Start studying →" />}>
+        <Scene id="memory" title="It remembers you" className="max-md:pt-16" actions={<SceneCtaButton href="/app/memory" label="Start studying →" />}>
           <p>
             Tell REVA once. Next week it still knows your exam is Friday and that{" "}
             <strong className="font-semibold text-desk-ink">eigenvalues</strong> are the hard part.

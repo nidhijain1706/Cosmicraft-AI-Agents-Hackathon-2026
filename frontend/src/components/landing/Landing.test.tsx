@@ -88,7 +88,7 @@ describe("Landing", () => {
     for (const a of linksNamed("Meet REVA")) expect(a.getAttribute("href")).toBe("/app");
     for (const a of linksNamed("Start studying")) expect(a.getAttribute("href")).toBe("/app/focus");
     for (const [sectionId, label, href] of [
-      ["memory", "Start studying →", "/app"],
+      ["memory", "Start studying →", "/app/memory"],
       ["focus", "Start a sprint →", "/app/focus"],
       ["wardrobe", "Open Wardrobe →", "/app/wardrobe"],
     ] as const) {
