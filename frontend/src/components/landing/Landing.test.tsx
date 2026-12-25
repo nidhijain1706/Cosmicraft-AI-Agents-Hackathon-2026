@@ -97,6 +97,7 @@ describe("Landing", () => {
       "Focus",
       "Wardrobe",
     ]);
+    expect(nav.querySelector("div")?.className).toContain("max-md:hidden");
     const footer = document.querySelector('nav[aria-label="Footer"]')!;
     expect([...footer.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Study", "/app/study"],

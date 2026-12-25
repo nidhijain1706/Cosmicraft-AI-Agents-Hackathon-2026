@@ -64,14 +64,14 @@ function Nav() {
           <Logo />
           <span className="font-display text-[24px] font-medium tracking-[-0.035em]">REVA</span>
         </Link>
-        <div className="flex items-center gap-9">
-          <a href="#memory" className={`text-[17px] max-md:hidden ${FOCUS_RING} rounded`}>
+        <div className="flex items-center gap-9 max-md:hidden">
+          <a href="#memory" className={`text-[17px] ${FOCUS_RING} rounded`}>
             How it works
           </a>
-          <a href="#focus" className={`text-[17px] max-md:hidden ${FOCUS_RING} rounded`}>
+          <a href="#focus" className={`text-[17px] ${FOCUS_RING} rounded`}>
             Focus
           </a>
-          <a href="#wardrobe" className={`text-[17px] max-md:hidden ${FOCUS_RING} rounded`}>
+          <a href="#wardrobe" className={`text-[17px] ${FOCUS_RING} rounded`}>
             Wardrobe
           </a>
         </div>
