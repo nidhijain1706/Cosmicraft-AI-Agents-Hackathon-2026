@@ -32,15 +32,22 @@ function Logo() {
 }
 
 const FOCUS_RING = "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-desk-blue";
+const PRIMARY_BUTTON_CLASS = `inline-flex items-center justify-center rounded-[18px] bg-desk-blue pt-4 pb-[13px] text-[19px] font-medium text-white shadow-[0_5px_0_var(--desk-blue-lip)] transition-transform hover:-translate-y-px active:translate-y-[3px] active:shadow-[0_2px_0_var(--desk-blue-lip)] ${FOCUS_RING}`;
 
 /** The primary button: Graph Blue with a solid 5 px desk-edge lip, no shadow. */
 export function MeetRevaButton({ className = "" }: { className?: string }) {
   return (
-    <Link
-      href="/app"
-      className={`inline-flex items-center justify-center rounded-[18px] bg-desk-blue px-11 pt-4 pb-[13px] text-[19px] font-medium text-white shadow-[0_5px_0_var(--desk-blue-lip)] transition-transform hover:-translate-y-px active:translate-y-[3px] active:shadow-[0_2px_0_var(--desk-blue-lip)] ${FOCUS_RING} ${className}`}
-    >
+    <Link href="/app" className={`${PRIMARY_BUTTON_CLASS} px-11 ${className}`}>
       Meet REVA
+    </Link>
+  );
+}
+
+/** CTA below a scene's copy, flush left and clickable above the 3D scene and stills. */
+function SceneCtaButton({ href, label }: { href: string; label: string }) {
+  return (
+    <Link href={href} className={`${PRIMARY_BUTTON_CLASS} pointer-events-auto mt-2 self-start px-8`}>
+      {label}
     </Link>
   );
 }
@@ -170,22 +177,18 @@ export function Landing() {
           <StartStudyingLink />
         </div>
 
-        <Scene id="memory" title="It remembers you" className="max-md:pt-16">
+        <Scene id="memory" title="It remembers you" className="max-md:pt-16" actions={<SceneCtaButton href="/app" label="Start studying →" />}>
           <p>
             Tell REVA once. Next week it still knows your exam is Friday and that{" "}
             <strong className="font-semibold text-desk-ink">eigenvalues</strong> are the hard part.
           </p>
         </Scene>
-        <Scene id="focus" title="Sprint, then play" className="max-md:pt-16">
+        <Scene id="focus" title="Sprint, then play" className="max-md:pt-16" actions={<SceneCtaButton href="/app/focus" label="Start a sprint →" />}>
           <p>25 minutes on one topic, a check-in, then five minutes of Simon Says. 60 minutes a day keeps the streak.</p>
         </Scene>
-        <Scene id="wardrobe" title="Dress REVA up" className="max-md:pt-16" actions={<Actions />}>
+        <Scene id="wardrobe" title="Dress REVA up" className="max-md:pt-16" actions={<SceneCtaButton href="/app/wardrobe" label="Open Wardrobe →" />}>
           <p>Every finished sprint pays coins. Spend them on a Cozy Beanie for 90, or save for the Galaxy Suit at 600.</p>
         </Scene>
-        <div className="flex flex-col items-center gap-5 px-5 pb-16 md:hidden">
-          <MeetRevaButton className="w-full" />
-          <StartStudyingLink />
-        </div>
       </main>
 
       <footer className="relative z-10 bg-desk-ink text-white">

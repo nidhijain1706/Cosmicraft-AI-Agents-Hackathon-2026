@@ -87,6 +87,22 @@ describe("Landing", () => {
     render(<Landing />);
     for (const a of linksNamed("Meet REVA")) expect(a.getAttribute("href")).toBe("/app");
     for (const a of linksNamed("Start studying")) expect(a.getAttribute("href")).toBe("/app/focus");
+    for (const [sectionId, label, href] of [
+      ["memory", "Start studying →", "/app"],
+      ["focus", "Start a sprint →", "/app/focus"],
+      ["wardrobe", "Open Wardrobe →", "/app/wardrobe"],
+    ] as const) {
+      const buttons = linksNamed(label);
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0].getAttribute("href")).toBe(href);
+      expect(buttons[0].closest("section")?.id).toBe(sectionId);
+      const copy = scene(sectionId).querySelector("[data-scene-copy]")!;
+      expect(copy.contains(buttons[0])).toBe(true);
+      expect(copy.className).toContain("z-10");
+      expect(buttons[0].className).toContain("self-start");
+      expect(buttons[0].className).toContain("mt-2");
+      expect(buttons[0].className).not.toContain("max-md:hidden");
+    }
     expect(linksNamed("Meet REVA").length).toBeGreaterThanOrEqual(2);
     expect(linksNamed("Sign in")).toEqual([]);
     expect(linksNamed("How it works")[0].getAttribute("href")).toBe("#memory");
