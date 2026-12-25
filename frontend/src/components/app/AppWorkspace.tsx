@@ -545,13 +545,15 @@ function TopBar({
       <div className="flex items-center gap-5">
         <StreakChip />
         <CoinChip />
-        <span
-          aria-label={initial ? `Signed in as ${initial}` : "You"}
-          role="img"
-          className="grid size-12 place-items-center rounded-full bg-tb-ink text-[17px] font-medium text-white max-sm:hidden"
-        >
-          {initial || "?"}
-        </span>
+        {initial && (
+          <span
+            aria-label={`Signed in as ${initial}`}
+            role="img"
+            className="grid size-12 place-items-center rounded-full bg-tb-ink text-[17px] font-medium text-white max-sm:hidden"
+          >
+            {initial}
+          </span>
+        )}
       </div>
     </header>
   );

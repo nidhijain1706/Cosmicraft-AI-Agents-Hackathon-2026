@@ -352,6 +352,19 @@ describe("Today", () => {
     expect(document.querySelector('header [role="img"]')!.textContent).toBe("A");
   });
 
+  it("omits the top-right question-mark badge when no student name is set", async () => {
+    withMemories();
+    vi.mocked(api.listMemories).mockResolvedValue({
+      session_id: "student_default",
+      memories: [],
+      personality_state: {} as MemoryListResponse["personality_state"],
+    });
+    render(<Harness />);
+    await act(async () => {});
+    expect(document.querySelector('header [role="img"]')).toBeNull();
+    expect(document.querySelector("header")!.textContent).not.toContain("?");
+  });
+
   it("Simon Says has its own Games page, and Today's Simon card opens it", async () => {
     withMemories();
     render(<Harness />);
