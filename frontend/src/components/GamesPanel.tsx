@@ -194,7 +194,7 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
               <h2 id="games-grid-title" className="font-display text-[28px] leading-tight tracking-[-0.02em] text-tb-ink">
                 Pick a game
               </h2>
-              <p className="text-[16.5px] text-tb-muted">Quick brain breaks to play with REVA. Each finished game earns coins.</p>
+              <p className="text-[16.5px] text-tb-muted">Quick brain breaks to play with REBOT. Each finished game earns coins.</p>
             </div>
             <ul ref={cardsRef} className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
               {GAMES_REGISTRY.map((game) => {
@@ -242,7 +242,7 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
       </div>
 
       <aside
-        aria-label="REVA plays with you"
+        aria-label="REBOT plays with you"
         data-testid="games-companion"
         data-moves={`${moves.nod},${moves.hop},${moves.wave}`}
         className="flex flex-col items-center gap-4 max-xl:order-1"
@@ -261,7 +261,7 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
             nod={moves.nod}
             framing="full"
             shadow={false}
-            label={open ? `REVA plays ${open.name} with you` : "REVA, ready to play"}
+            label={open ? `REBOT plays ${open.name} with you` : "REBOT, ready to play"}
             testId="games-reva"
             className="absolute inset-0"
           />

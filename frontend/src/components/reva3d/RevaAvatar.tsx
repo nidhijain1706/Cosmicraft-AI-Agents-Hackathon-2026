@@ -151,7 +151,7 @@ export function RevaAvatar({
     <div
       ref={box}
       role="img"
-      aria-label={label ?? `REVA looks ${preset}`}
+      aria-label={label ?? `REBOT looks ${preset}`}
       className={className}
       data-testid={testId}
       data-renderer={renderer}

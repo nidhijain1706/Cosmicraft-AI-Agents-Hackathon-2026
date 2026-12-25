@@ -89,7 +89,7 @@ export function TurnableReva({
       <div
         role={turnable ? "slider" : undefined}
         tabIndex={turnable ? 0 : undefined}
-        aria-label={turnable ? "REVA's angle. Drag sideways or use the arrow keys to turn REVA" : undefined}
+        aria-label={turnable ? "REBOT's angle. Drag sideways or use the arrow keys to turn REBOT" : undefined}
         aria-valuemin={turnable ? 0 : undefined}
         aria-valuemax={turnable ? 359 : undefined}
         aria-valuenow={turnable ? normalizeYaw(yaw) : undefined}
@@ -119,7 +119,7 @@ export function TurnableReva({
 
       {turnable && (
         <div className="flex items-center justify-center gap-2 pb-1" data-testid={`${turnTestId}-controls`}>
-          <TurnButton label="Turn REVA left" onClick={() => turnBy(-TURN_STEP_DEG)} testId={`${turnTestId}-left`}>
+          <TurnButton label="Turn REBOT left" onClick={() => turnBy(-TURN_STEP_DEG)} testId={`${turnTestId}-left`}>
             <path d="M9 5 4 10l5 5M4 10h8a4 4 0 0 1 0 8" />
           </TurnButton>
           <button
@@ -130,16 +130,16 @@ export function TurnableReva({
           >
             {/* Says which side shows; the button faces REVA forward again. */}
             <span aria-hidden="true">{describeYaw(yaw)}</span>
-            <span className="sr-only">Face REVA forward</span>
+            <span className="sr-only">Face REBOT forward</span>
           </button>
-          <TurnButton label="Turn REVA right" onClick={() => turnBy(TURN_STEP_DEG)} testId={`${turnTestId}-right`}>
+          <TurnButton label="Turn REBOT right" onClick={() => turnBy(TURN_STEP_DEG)} testId={`${turnTestId}-right`}>
             <path d="M11 5l5 5-5 5M16 10H8a4 4 0 0 0 0 8" />
           </TurnButton>
         </div>
       )}
       {turnable && (
         <p className="pb-2 text-center text-[13px] text-tb-muted" aria-hidden="true">
-          Drag REVA to see it from every side
+          Drag REBOT to see it from every side
         </p>
       )}
     </div>

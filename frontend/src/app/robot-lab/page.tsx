@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { RobotLab } from "@/components/RobotLab";
 
 export const metadata: Metadata = {
-  title: "Robot lab · REVA",
+  title: "Robot lab · REBOT",
   robots: { index: false },
 };
 

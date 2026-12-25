@@ -114,7 +114,7 @@ function Harness({ initial = "today" as AppViewId }) {
 
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const navLink = (label: string) =>
-  [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="REVA"] a')].find(
+  [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="REBOT"] a')].find(
     (a) => a.textContent === label,
   )!;
 const viewOf = (testId: string) => byTestId(testId)!.closest("section[data-view]")!;
@@ -150,7 +150,7 @@ describe("AppWorkspace", () => {
       const others = [...document.querySelectorAll("section[data-view]")].filter((s) => s !== section);
       expect(others.every((s) => s.hasAttribute("hidden"))).toBe(true);
       expect(
-        [...document.querySelectorAll('nav[aria-label="REVA"] a[aria-current="page"]')].map((a) => a.textContent),
+        [...document.querySelectorAll('nav[aria-label="REBOT"] a[aria-current="page"]')].map((a) => a.textContent),
       ).toEqual([view.label]);
     }
   });
@@ -186,7 +186,7 @@ describe("AppWorkspace", () => {
     ]);
   });
 
-  it("has no REVA dock: the Study buddy holds REVA's controls, once", async () => {
+  it("has no REBOT dock: the Study buddy holds REBOT's controls, once", async () => {
     pendingGreetingAndMemories();
     render(<Harness />);
     await act(async () => {});
@@ -196,7 +196,7 @@ describe("AppWorkspace", () => {
     expect(document.querySelectorAll("[data-testid=buddy-mute]")).toHaveLength(1);
   });
 
-  it("'Ask REVA for help' after a sprint check-in opens Study in Study Mode", async () => {
+  it("'Ask REBOT for help' after a sprint check-in opens Study in Study Mode", async () => {
     vi.useFakeTimers();
     pendingGreetingAndMemories();
     vi.mocked(api.startFocus).mockResolvedValue({
@@ -406,7 +406,7 @@ describe("Today", () => {
     expect(document.activeElement).toBe(byTestId("focus-start"));
   });
 
-  it("REVA's bubble says only hello and welcome back, with the name", async () => {
+  it("REBOT's bubble says only hello and welcome back, with the name", async () => {
     withMemories();
     // The memory-rich greeting (Simon result, weak topic...) is not shown on Today.
     vi.mocked(api.getProactiveGreeting).mockResolvedValue({
@@ -480,13 +480,13 @@ describe("Today", () => {
     vi.unstubAllGlobals();
   });
 
-  it("clicking REVA opens Study", async () => {
+  it("clicking REBOT opens Study", async () => {
     withMemories();
     render(<Harness />);
     await act(async () => {});
     const reva = byTestId("today-reva-open-study")!;
     expect(reva.tagName).toBe("BUTTON");
-    expect(reva.getAttribute("aria-label")).toBe("Study with REVA");
+    expect(reva.getAttribute("aria-label")).toBe("Study with REBOT");
     await act(async () => reva.click());
     expect(navLink("Study").getAttribute("aria-current")).toBe("page");
   });
@@ -612,7 +612,7 @@ describe("Focus Cam check-ins across pages", () => {
     expect(fakeCam.running).toBe(true);
   }
 
-  it("reaches the student on any page: a card on Wardrobe, beside REVA on Focus, and in the Study chat", async () => {
+  it("reaches the student on any page: a card on Wardrobe, beside REBOT on Focus, and in the Study chat", async () => {
     await camOnFromFocus();
     await act(async () => navLink("Wardrobe").click());
     await sees("away", true);
@@ -640,7 +640,7 @@ describe("Focus Cam check-ins across pages", () => {
     expect(chat).toContain("Awesome, thanks for letting me know!");
   });
 
-  it("brings the check-in beside REVA into view when the student has scrolled down Focus", async () => {
+  it("brings the check-in beside REBOT into view when the student has scrolled down Focus", async () => {
     const scrolls: Array<{ testId: string | undefined; options: unknown }> = [];
     const scrollIntoView = vi.fn(function (this: HTMLElement, options?: unknown) {
       scrolls.push({ testId: this.dataset.testid, options });

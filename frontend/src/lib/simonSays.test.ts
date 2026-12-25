@@ -60,7 +60,7 @@ describe("simonReducer", () => {
     expect(state).toEqual({ phase: "showing", sequence: ["excited"], inputIndex: 0, gameId: 1 });
   });
 
-  it("ignores presses until REVA has finished showing", () => {
+  it("ignores presses until REBOT has finished showing", () => {
     const showing = run([{ type: "start", firstPad: "happy" }]);
     expect(simonReducer(showing, press("happy"))).toBe(showing);
     expect(simonReducer(SIMON_INITIAL_STATE, press("happy"))).toBe(SIMON_INITIAL_STATE);

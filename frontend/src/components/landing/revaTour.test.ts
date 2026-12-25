@@ -114,7 +114,7 @@ describe("RevaTour", () => {
     expect(angleDelta(1, 1 + Math.PI * 4)).toBeCloseTo(0);
   });
 
-  it("has in-place reactions for the scenes REVA stands in", () => {
+  it("has in-place reactions for the scenes REBOT stands in", () => {
     expect(SCENE_REACTIONS.memory!.length).toBeGreaterThan(0);
     expect(SCENE_REACTIONS.wardrobe!.length).toBeGreaterThan(0);
   });

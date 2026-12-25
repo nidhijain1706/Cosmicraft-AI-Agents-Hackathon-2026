@@ -231,17 +231,17 @@ _FOCUS_CHECKIN_ACTION_INTENTS: dict[str, tuple[str, str]] = {
         "encouraging",
     ),
     "just_a_break": (
-        "Student chose to take a short break. Wish them a good break and say REVA will be here "
+        "Student chose to take a short break. Wish them a good break and say REBOT will be here "
         "when they are back. Do not ask another question.",
         "calm",
     ),
     "short_rest": (
-        "Student chose a short rest. Wish them a restful break and say REVA will be here when "
+        "Student chose a short rest. Wish them a restful break and say REBOT will be here when "
         "they are back. Do not ask another question.",
         "calm",
     ),
     "stretch": (
-        "Student chose a stretch break. Cheer them on for a quick stretch and say REVA will be "
+        "Student chose a stretch break. Cheer them on for a quick stretch and say REBOT will be "
         "here when they are back. Do not ask another question.",
         "calm",
     ),
@@ -255,7 +255,7 @@ _FOCUS_CHECKIN_ACTION_INTENTS: dict[str, tuple[str, str]] = {
         "calm",
     ),
     "allowlist_yes": (
-        "Student asked REVA to treat this site as a study site. Confirm warmly in one sentence.",
+        "Student asked REBOT to treat this site as a study site. Confirm warmly in one sentence.",
         "neutral",
     ),
     "allowlist_no": (
@@ -368,7 +368,7 @@ def _normalize_focus_checkin_event(
         mood_hint = "neutral"
     elif offer_allowlist:
         intent = (
-            f"Student has said '{host}' is for studying several times. Kindly ask whether REVA "
+            f"Student has said '{host}' is for studying several times. Kindly ask whether REBOT "
             "should add it to their allowlist so she won't check in there."
         )
         mood_hint = "curious"
@@ -436,9 +436,9 @@ def _normalize_store_event(event: dict[str, Any]) -> tuple[dict[str, Any], str]:
 
     item_name = str(normalized.get("item_name") or "new item").strip()
     if kind == "purchase":
-        intent = f"Student just bought '{item_name}' for REVA! Celebrate warmly and thank them."
+        intent = f"Student just bought '{item_name}' for REBOT! Celebrate warmly and thank them."
     elif kind == "equip":
-        intent = f"Student equipped '{item_name}' on REVA. React playfully to wearing it."
+        intent = f"Student equipped '{item_name}' on REBOT. React playfully to wearing it."
     else:
         needed = normalized.get("coins_needed")
         needed_note = f" ({needed} coins needed)" if _is_plain_int(needed) else ""
@@ -580,7 +580,8 @@ def _iter_pipeline_events(
         "completed",
         1,
         t_pers,
-        f"Updated REVA mood to '{updated_personality.mood}' (energy={updated_personality.energy}).",
+        f"Updated REBOT mood to '{updated_personality.mood}' "
+        f"(energy={updated_personality.energy}).",
     )
 
     # 3. Author <-> Tester bounded retry loop (up to MAX_RETRIES = 3)
@@ -846,17 +847,17 @@ def run_proactive_greeting(
     )
     if parsed_memories and has_quiz_memory:
         intent = (
-            "Returning student just opened REVA. Greet them warmly, reference stored memories "
+            "Returning student just opened REBOT. Greet them warmly, reference stored memories "
             "(name, weak_topic, subject, exam goal, Simon Says), and offer a 60-second recall quiz."
         )
     elif parsed_memories:
         intent = (
-            "Returning student just opened REVA. Greet them warmly and reference their stored "
+            "Returning student just opened REBOT. Greet them warmly and reference their stored "
             "memories such as past Simon Says games or study subjects."
         )
     else:
         intent = (
-            "First-time student opened REVA with empty memory. Give a warm onboarding greeting "
+            "First-time student opened REBOT with empty memory. Give a warm onboarding greeting "
             "asking their name and what they want to study."
         )
 
@@ -1019,7 +1020,7 @@ def run_focus_checkin_reaction(
 
 
 _QUIZ_SYSTEM_PROMPT = (
-    "You are REVA's Quiz Generator. Return ONLY a JSON object with keys "
+    "You are REBOT's Quiz Generator. Return ONLY a JSON object with keys "
     "'topic' (string) and 'questions' (list). Each question must have exact keys: "
     "'id' (string), 'prompt' (concise question), 'options' (3 to 4 distinct non-empty strings), "
     "'correct_index' (integer 0..len(options)-1), and 'explanation' (1 short friendly sentence)."

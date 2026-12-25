@@ -112,7 +112,7 @@ function joinNames(names: string[]): string {
 export function describeStoreError(error: unknown, item: StoreItem | undefined, coins: number): string {
   const name = item?.name ?? "that item";
   if (!(error instanceof ApiError) || error.status === 0) {
-    return "I can't reach the Store right now. Is the REVA backend running? Try again in a moment.";
+    return "I can't reach the Store right now. Is the REBOT backend running? Try again in a moment.";
   }
   switch (error.status) {
     case 400: {
@@ -122,7 +122,7 @@ export function describeStoreError(error: unknown, item: StoreItem | undefined, 
         : `You don't have enough coins for ${name} yet.`;
     }
     case 403:
-      return `You need to buy ${name} before REVA can wear it.`;
+      return `You need to buy ${name} before REBOT can wear it.`;
     case 404:
       return `${name} isn't in the Store anymore.`;
     case 409:
@@ -258,7 +258,7 @@ export function StorePanel() {
       }
       setNotice({
         tone: "info",
-        text: `Bought ${joinNames(bought)}! REVA is wearing ${bought.length === 1 ? "it" : "them"} now.`,
+        text: `Bought ${joinNames(bought)}! REBOT is wearing ${bought.length === 1 ? "it" : "them"} now.`,
       });
     } finally {
       // One celebration for the whole purchase, even if a later item failed.
@@ -280,7 +280,7 @@ export function StorePanel() {
         setReaction(response.reaction.dialogue || response.reaction.behavior.dialogue);
         playBehavior(response.reaction.behavior);
       }
-      setNotice({ tone: "info", text: `REVA is wearing ${item.name}.` });
+      setNotice({ tone: "info", text: `REBOT is wearing ${item.name}.` });
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) void store.refreshStoreState();
       setNotice({ tone: "error", text: describeStoreError(error, item, store.coins) });
@@ -306,7 +306,7 @@ export function StorePanel() {
       const response = await store.paint(hex);
       if (!response) return;
       store.clearPreview();
-      setNotice({ tone: "info", text: "REVA is painted in your colour. It shows everywhere REVA does." });
+      setNotice({ tone: "info", text: "REBOT is painted in your colour. It shows everywhere REBOT does." });
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) void store.refreshStoreState();
       setNotice({ tone: "error", text: describeStoreError(error, studio, store.coins) });
@@ -356,7 +356,7 @@ export function StorePanel() {
             wearables={displayedWearables}
             squash={squash}
             framing="full"
-            label="REVA in the wardrobe"
+            label="REBOT in the wardrobe"
             testId="wardrobe-reva"
             turnTestId="wardrobe-turn"
             className="min-h-0 flex-1"
@@ -397,7 +397,7 @@ export function StorePanel() {
               data-testid="store-reaction"
               className="rounded-[20px] rounded-tl-md bg-tb-cloud px-4 py-3 text-[16.5px] text-tb-ink"
             >
-              <span className="font-medium">REVA:</span> {reaction}
+              <span className="font-medium">REBOT:</span> {reaction}
             </p>
           )}
 
@@ -430,7 +430,7 @@ export function StorePanel() {
               data-testid="store-offline"
               className="flex flex-wrap items-center gap-3 rounded-[16px] bg-tb-sunflower-tint p-4 text-[15px] text-tb-ink"
             >
-              <p className="flex-1">I can&apos;t reach the Store right now. Is the REVA backend running?</p>
+              <p className="flex-1">I can&apos;t reach the Store right now. Is the REBOT backend running?</p>
               <button
                 type="button"
                 data-testid="store-retry"
@@ -636,7 +636,7 @@ function StoreCard({
         >
           <RevaThumbnail
             wearables={{ [item.slot]: item }}
-            label={`${item.name} on REVA`}
+            label={`${item.name} on REBOT`}
             testId="store-thumb"
             className="absolute inset-x-0 bottom-0 h-full w-full"
           />
@@ -723,7 +723,7 @@ function StoreCard({
       </span>
       {state === "expensive" && (
         <p data-testid={`store-nudge-${item.id}`} className="col-span-full text-[13px] text-tb-muted">
-          REVA: “Study {studyMinutesFor(coinsNeeded)} minutes and you&apos;ll have it!”
+          REBOT: “Study {studyMinutesFor(coinsNeeded)} minutes and you&apos;ll have it!”
         </p>
       )}
     </li>
@@ -850,8 +850,8 @@ function PaintStudio({
           </h3>
           <p className="text-[15px] text-tb-muted">
             {owned
-              ? "Pick any colour for REVA's headphones, hands and base."
-              : "Try any colour for free. Unlock the studio once to paint REVA for real."}
+              ? "Pick any colour for REBOT's headphones, hands and base."
+              : "Try any colour for free. Unlock the studio once to paint REBOT for real."}
           </p>
         </div>
         {!owned && (
@@ -901,7 +901,7 @@ function PaintStudio({
         <span className="flex-1" />
         {owned ? (
           isWorn ? (
-            <span className="text-[15px] text-tb-muted">REVA is wearing this colour</span>
+            <span className="text-[15px] text-tb-muted">REBOT is wearing this colour</span>
           ) : (
             <button
               type="button"
@@ -910,7 +910,7 @@ function PaintStudio({
               onClick={() => onPaint(current)}
               className={`${PILL} bg-tb-ink text-white`}
             >
-              {painting ? "Painting…" : "Paint REVA"}
+              {painting ? "Painting…" : "Paint REBOT"}
             </button>
           )
         ) : short > 0 ? (

@@ -66,7 +66,7 @@ const painted = (hex: string, state: StoreStateResponse): StorePaintResponse => 
 });
 
 describe("Themes", () => {
-  it("lists a theme's pieces and tries the whole set on, only on the Wardrobe's REVA", async () => {
+  it("lists a theme's pieces and tries the whole set on, only on the Wardrobe's REBOT", async () => {
     await renderStore(storeState({ coins: 100, owned: ["helm_cricket"], equipped: { head: "helm_cricket" } }));
     await click(byTestId("store-filter-themes"));
 
@@ -107,7 +107,7 @@ describe("Themes", () => {
 });
 
 describe("Paint Studio", () => {
-  it("tries any colour for free on the Wardrobe's REVA only", async () => {
+  it("tries any colour for free on the Wardrobe's REBOT only", async () => {
     await renderStore(storeState({ coins: 50 }));
     await click(byTestId("store-filter-colors"));
     // The studio has its own block, not a row.
@@ -174,7 +174,7 @@ describe("Paint Studio", () => {
     await click(byTestId("store-filter-colors"));
     expect(byTestId("paint-current")!.textContent).toBe("#2350FF");
     expect(byTestId("paint-apply")).toBeNull();
-    expect(byTestId("paint-studio")!.textContent).toContain("REVA is wearing this colour");
+    expect(byTestId("paint-studio")!.textContent).toContain("REBOT is wearing this colour");
     expect(otherReva().dataset.paint).toBe("#2350FF");
 
     await click(byTestId("paint-swatch-lime"));
@@ -187,6 +187,6 @@ describe("Paint Studio", () => {
     expect(otherReva().dataset.paint).toBe("#84CC16");
     expect(wardrobeReva().dataset.paint).toBe("#84CC16");
     expect(byTestId("store-preview-banner")).toBeNull();
-    expect(byTestId("store-notice")!.textContent).toContain("REVA is painted in your colour");
+    expect(byTestId("store-notice")!.textContent).toContain("REBOT is painted in your colour");
   });
 });

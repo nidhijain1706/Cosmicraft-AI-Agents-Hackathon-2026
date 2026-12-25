@@ -145,7 +145,7 @@ function statusText(state: string, pausedFor: "break" | "game" | null): string {
     case "starting":
       return "Starting Focus Cam…";
     case "on":
-      return "REVA is keeping you company. She'll only check in if you look like you need it.";
+      return "REBOT is keeping you company. She'll only check in if you look like you need it.";
     case "paused":
       return "Focus Cam is paused. The camera is off until you resume.";
     case "auto_paused":
@@ -153,7 +153,7 @@ function statusText(state: string, pausedFor: "break" | "game" | null): string {
         ? "Paused while you play. The camera is off and comes back after your game."
         : "Paused for your break. The camera is off and comes back when the break ends.";
     default:
-      return "Off. Turn it on and REVA can notice when you look sleepy, step away or pick up your phone, and check in kindly.";
+      return "Off. Turn it on and REBOT can notice when you look sleepy, step away or pick up your phone, and check in kindly.";
   }
 }
 
@@ -173,7 +173,7 @@ function ConsentDialog({ onClose }: { onClose: (accepted: boolean) => void }) {
         </>
       }
     >
-      <p>Focus Cam lets REVA notice a few things and check in kindly. It looks for:</p>
+      <p>Focus Cam lets REBOT notice a few things and check in kindly. It looks for:</p>
       <ul className="list-disc space-y-1 pl-6">
         <li>being away from your desk</li>
         <li>sleepy eyes or a drooping head</li>
@@ -183,7 +183,7 @@ function ConsentDialog({ onClose }: { onClose: (accepted: boolean) => void }) {
       </ul>
       <p>
         <strong className="font-semibold">Your video never leaves this device.</strong> Everything is worked out in
-        your browser. REVA never records, saves or uploads video or pictures. When she checks in, she sends only what
+        your browser. REBOT never records, saves or uploads video or pictures. When she checks in, she sends only what
         kind of check-in it is (like &ldquo;sleepy&rdquo;) and for how long.
       </p>
       <p>

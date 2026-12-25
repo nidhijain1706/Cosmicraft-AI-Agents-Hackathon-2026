@@ -17,7 +17,7 @@ const dir = resolve(process.cwd(), "../extensions/reva-screen-watch") + "/";
 const manifest = JSON.parse(readFileSync(`${dir}manifest.json`, "utf8")) as Record<string, unknown>;
 const workerSource = readFileSync(`${dir}background.js`, "utf8");
 
-describe("REVA Screen Watch manifest: minimum permissions", () => {
+describe("REBOT Screen Watch manifest: minimum permissions", () => {
   it("is Manifest V3 with only the tabs permission", () => {
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.permissions).toEqual(["tabs"]);
@@ -33,7 +33,7 @@ describe("REVA Screen Watch manifest: minimum permissions", () => {
     }
   });
 
-  it("lets only REVA on this computer connect (localhost), never every site", () => {
+  it("lets only REBOT on this computer connect (localhost), never every site", () => {
     expect(manifest.externally_connectable).toEqual({
       matches: ["http://localhost:3000/*", "http://127.0.0.1:3000/*"],
     });
@@ -78,7 +78,7 @@ interface FakeTab {
 
 function loadWorker() {
   const tabs: FakeTab[] = [
-    { id: 1, windowId: 10, url: "http://localhost:3000/app/focus", title: "REVA", active: true },
+    { id: 1, windowId: 10, url: "http://localhost:3000/app/focus", title: "REBOT", active: true },
     { id: 2, windowId: 10, url: "https://www.youtube.com/watch?v=secret&t=42#frag", title: "Secret video title", active: false },
   ];
   let focusedWindow: number | null = 10;
@@ -128,8 +128,8 @@ function loadWorker() {
   return { chrome, tabs, connect, activate, settle, badge, updates, setFocus: (w: number | null) => (focusedWindow = w) };
 }
 
-describe("REVA Screen Watch worker: hostnames only", () => {
-  it("tells a connecting REVA tab the active tab's hostname", async () => {
+describe("REBOT Screen Watch worker: hostnames only", () => {
+  it("tells a connecting REBOT tab the active tab's hostname", async () => {
     const w = loadWorker();
     const reva = w.connect();
     await w.settle();
@@ -191,7 +191,7 @@ describe("REVA Screen Watch worker: hostnames only", () => {
     expect((reva.sent.at(-1) as { hostname: unknown }).hostname).toBeNull();
   });
 
-  it("sends nothing when no REVA tab is connected, and refuses other pages", async () => {
+  it("sends nothing when no REBOT tab is connected, and refuses other pages", async () => {
     const w = loadWorker();
     const stranger = w.connect("https://evil.example");
     const noTab = w.connect("http://localhost:3000", null);
@@ -204,7 +204,7 @@ describe("REVA Screen Watch worker: hostnames only", () => {
     expect(noTab.sent).toEqual([]);
   });
 
-  it("refuses REVA look-alikes on other localhost ports (another local app can't listen in)", async () => {
+  it("refuses REBOT look-alikes on other localhost ports (another local app can't listen in)", async () => {
     const w = loadWorker();
     const others = ["http://localhost:5173", "http://127.0.0.1:8080", "http://localhost", "https://localhost:3000"].map(
       (origin) => w.connect(origin),
@@ -217,7 +217,7 @@ describe("REVA Screen Watch worker: hostnames only", () => {
     expect(w.connect("http://127.0.0.1:3000").port.disconnected).toBe(false);
   });
 
-  it("after a reconnect, still says when the student comes back to REVA (per-connection memory)", async () => {
+  it("after a reconnect, still says when the student comes back to REBOT (per-connection memory)", async () => {
     const w = loadWorker();
     const first = w.connect();
     await w.settle(); // first hears "localhost"
@@ -235,7 +235,7 @@ describe("REVA Screen Watch worker: hostnames only", () => {
     expect(second.sent.map((m) => (m as { hostname: string }).hostname)).toEqual(["www.youtube.com", "localhost"]);
   });
 
-  it("stops sending to a REVA tab that disconnected", async () => {
+  it("stops sending to a REBOT tab that disconnected", async () => {
     const w = loadWorker();
     const reva = w.connect();
     await w.settle();
@@ -245,7 +245,7 @@ describe("REVA Screen Watch worker: hostnames only", () => {
     expect(reva.sent).toHaveLength(1);
   });
 
-  it("shows a badge while REVA asks, and its button brings the REVA tab to the front", async () => {
+  it("shows a badge while REBOT asks, and its button brings the REBOT tab to the front", async () => {
     const w = loadWorker();
     const reva = w.connect();
     await w.settle();

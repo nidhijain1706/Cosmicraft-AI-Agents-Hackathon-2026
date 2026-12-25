@@ -107,7 +107,7 @@ describe("StreakWidget", () => {
     expect(text("streak-nudge")).toBe("No worries! Study 60 minutes today to start a new streak.");
   });
 
-  it("asks before taking the weekly rest day, then plays REVA's reaction", async () => {
+  it("asks before taking the weekly rest day, then plays REBOT's reaction", async () => {
     await renderWidget();
     expect(text("streak-rest-day")).toBe("Take Weekly Rest Day");
     await click("streak-rest-day");

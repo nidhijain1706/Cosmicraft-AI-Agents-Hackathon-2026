@@ -70,7 +70,7 @@ describe("deskFactsFrom", () => {
     expect(sceneDescription("memory", facts)).toContain("Nidhi, studying Organic Chemistry, exam Monday");
   });
 
-  it("fills only what REVA doesn't know yet with placeholders", () => {
+  it("fills only what REBOT doesn't know yet with placeholders", () => {
     const facts = deskFactsFrom(desk({ name: null, exam: "  ", weak_topic: null, likes: null, current_streak: 1 }));
     expect(facts.name).toBe(DESK_PLACEHOLDERS.name);
     expect(facts.exam).toBe(DESK_PLACEHOLDERS.exam);
@@ -168,7 +168,7 @@ describe("deskLinkAt (the 3D desk's pointer)", () => {
     expect(deskLinkAt(root, camera, at(0, 0))).toBeNull();
   });
 
-  it("treats a part tagged as bare desk (REVA's shadow) as the desk", () => {
+  it("treats a part tagged as bare desk (REBOT's shadow) as the desk", () => {
     const { root, camera, box } = scene();
     const reva = box("reva", 0, 0);
     const shadow = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 0.1), new THREE.MeshBasicMaterial());

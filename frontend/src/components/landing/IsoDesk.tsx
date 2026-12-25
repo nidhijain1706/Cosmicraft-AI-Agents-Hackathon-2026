@@ -248,7 +248,7 @@ function CheckInNote({ facts }: { facts: DeskFacts }) {
       <polygon points={`${pt(x, y + s, 0.12)} ${pt(x + s, y + s, 0.12)} ${pt(x + s, y + s, 0)} ${pt(x, y + s, 0)}`} fill="#e0bd1d" stroke={T.ink} strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
       <polygon points={`${pt(x + s, y, 0.12)} ${pt(x + s, y + s, 0.12)} ${pt(x + s, y + s, 0)} ${pt(x + s, y, 0)}`} fill="#c9a812" stroke={T.ink} strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
       <polygon points={`${pt(x, y, 0.12)} ${pt(x + s, y, 0.12)} ${pt(x + s, y + s, 0.12)} ${pt(x, y + s, 0.12)}`} fill={T.highlighter} stroke={T.ink} strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
-      <TopText x={x + 0.3} y={y + 0.5} z={0.12} size={0.18} fill={T.pencil}>REVA asks</TopText>
+      <TopText x={x + 0.3} y={y + 0.5} z={0.12} size={0.18} fill={T.pencil}>REBOT asks</TopText>
       <TopText x={x + 0.3} y={y + 0.9} z={0.12} size={0.26} weight={600}>{question.line}</TopText>
       <TopText x={x + 0.3} y={y + 1.25} z={0.12} size={question.topic.size} weight={600}>{question.topic.text}</TopText>
       <polygon points={`${pt(x + 0.3, y + 1.5, 0.12)} ${pt(x + 0.95, y + 1.5, 0.12)} ${pt(x + 0.95, y + 1.82, 0.12)} ${pt(x + 0.3, y + 1.82, 0.12)}`} fill={T.ink} />

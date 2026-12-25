@@ -102,7 +102,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("screenWatcher: Page Visibility fallback (no extension)", () => {
-  it("turns tab_left on while the REVA tab is hidden, and off when it's back", () => {
+  it("turns tab_left on while the REBOT tab is hidden, and off when it's back", () => {
     const { watcher, doc, signals, modes } = setup();
     watcher.start();
     expect(watcher.mode).toBe("visibility_fallback");
@@ -133,7 +133,7 @@ describe("screenWatcher: Page Visibility fallback (no extension)", () => {
   });
 });
 
-describe("screenWatcher: the REVA Screen Watch extension", () => {
+describe("screenWatcher: the REBOT Screen Watch extension", () => {
   it("connects to the extension's ID and switches to extension mode when it answers", () => {
     const { runtime, ports } = fakeRuntime();
     const { watcher, modes } = setup({ runtime });
@@ -166,7 +166,7 @@ describe("screenWatcher: the REVA Screen Watch extension", () => {
     ]);
   });
 
-  it("treats REVA's own tab as study", () => {
+  it("treats REBOT's own tab as study", () => {
     const { runtime, ports } = fakeRuntime();
     const { watcher, signals } = setup({ runtime, lists: { allowlist: [], blocklist: [] } });
     watcher.start();
@@ -214,7 +214,7 @@ describe("screenWatcher: the REVA Screen Watch extension", () => {
     ]);
   });
 
-  it("keeps the extension's worker awake with a ping, and tells it while REVA is asking", () => {
+  it("keeps the extension's worker awake with a ping, and tells it while REBOT is asking", () => {
     const { runtime, ports } = fakeRuntime();
     const { watcher } = setup({ runtime });
     watcher.notifyCheckIn(true); // before connecting: remembered

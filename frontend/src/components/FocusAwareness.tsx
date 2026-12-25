@@ -65,7 +65,7 @@ export function FocusAwarenessProvider({
       {children}
       {/* Pages stay mounted but hidden, so a check-in is also announced from here, on any page. */}
       <p role="status" className="sr-only" data-testid="checkin-announcer">
-        {value.checkIn ? `REVA asks: ${value.checkIn.text}` : ""}
+        {value.checkIn ? `REBOT asks: ${value.checkIn.text}` : ""}
       </p>
     </FocusAwarenessContext.Provider>
   );
@@ -82,7 +82,7 @@ export function CheckInButtons({
   testIdPrefix: string;
 }) {
   return (
-    <div role="group" aria-label="Answer REVA" className="flex flex-wrap gap-2">
+    <div role="group" aria-label="Answer REBOT" className="flex flex-wrap gap-2">
       {replies.map((reply) => (
         <button
           key={reply.id}
@@ -133,7 +133,7 @@ export function FocusCheckInCard() {
   return (
     <section
       ref={cardRef}
-      aria-label="REVA is checking in"
+      aria-label="REBOT is checking in"
       data-testid="checkin-focus"
       className="flex w-full flex-col gap-3 rounded-[24px] bg-tb-sunflower-tint p-5 motion-safe:animate-[games-pop_240ms_ease-out_both]"
     >
@@ -153,11 +153,11 @@ export function CheckInToast({ hidden }: { hidden: boolean }) {
   if (!checkIn || hidden || awareness.pausedFor === "break") return null;
   return (
     <section
-      aria-label="REVA is checking in"
+      aria-label="REBOT is checking in"
       data-testid="checkin-toast"
       className="fixed right-6 bottom-6 z-40 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-[24px] bg-white p-5 shadow-[0_18px_48px_rgba(18,26,51,0.22)] max-lg:bottom-24 motion-safe:animate-[games-pop_240ms_ease-out_both]"
     >
-      <p className="text-[13px] font-semibold tracking-wide text-tb-muted uppercase">REVA</p>
+      <p className="text-[13px] font-semibold tracking-wide text-tb-muted uppercase">REBOT</p>
       <CheckInBody checkIn={checkIn} testId="checkin-toast" />
     </section>
   );

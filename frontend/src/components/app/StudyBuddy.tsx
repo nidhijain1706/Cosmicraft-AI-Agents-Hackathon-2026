@@ -164,7 +164,7 @@ export function StudyBuddy({
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1" data-testid="buddy-status">
             <h2 id={titleId} className="font-display text-[22px] leading-tight tracking-[-0.02em] text-tb-ink">
-              REVA
+              REBOT
             </h2>
             <p className="truncate text-[13px] text-tb-muted">{dancing ? "Doing the hook step" : status.detail}</p>
           </div>
@@ -176,8 +176,8 @@ export function StudyBuddy({
               voiceUnsupported
                 ? "Voice replies aren't supported in this browser."
                 : voiceReplies
-                  ? "Voice on: REVA reads her replies aloud"
-                  : "Turn on REVA's voice: she reads her replies aloud"
+                  ? "Voice on: REBOT reads her replies aloud"
+                  : "Turn on REBOT's voice: she reads her replies aloud"
             }
             onClick={() => setVoiceReplies(!voiceReplies)}
             testId="buddy-voice"
@@ -188,8 +188,8 @@ export function StudyBuddy({
           </IconToggle>
           <IconToggle
             pressed={muted}
-            label="Mute REVA's sounds"
-            title={muted ? "Turn REVA's sounds on" : "Mute REVA's sounds"}
+            label="Mute REBOT's sounds"
+            title={muted ? "Turn REBOT's sounds on" : "Mute REBOT's sounds"}
             onClick={toggleMuted}
             testId="buddy-mute"
           >
@@ -200,7 +200,7 @@ export function StudyBuddy({
 
         {voiceReplies && muted ? (
           <p role="status" data-testid="buddy-voice-muted" className="text-[13px] leading-snug font-medium text-tb-ink">
-            REVA is muted, so you won&apos;t hear her voice. Press the speaker button to unmute.
+            REBOT is muted, so you won&apos;t hear her voice. Press the speaker button to unmute.
           </p>
         ) : voiceReplies && speech.voiceError ? (
           <p role="status" data-testid="buddy-voice-error" className="text-[13px] leading-snug font-medium text-tb-ink">

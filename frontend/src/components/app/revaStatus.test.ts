@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { revaStatus } from "@/components/app/revaStatus";
 
 describe("revaStatus", () => {
-  it("says REVA is thinking while a reply or a surprise is on its way", () => {
+  it("says REBOT is thinking while a reply or a surprise is on its way", () => {
     expect(revaStatus({ busy: "chat", speaking: true, eyes: "happy" })).toEqual({
       title: "Thinking",
       detail: "Working on a reply",
@@ -20,9 +20,9 @@ describe("revaStatus", () => {
     );
   });
 
-  it("otherwise names REVA's current expression", () => {
+  it("otherwise names REBOT's current expression", () => {
     expect(revaStatus({ busy: null, speaking: false, eyes: "sleepy" })).toEqual({
-      title: "REVA",
+      title: "REBOT",
       detail: "Looks sleepy",
     });
   });

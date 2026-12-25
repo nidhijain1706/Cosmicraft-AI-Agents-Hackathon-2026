@@ -139,7 +139,7 @@ export function BreakWindow({
 
       {phase.kind === "pick" && (
         <>
-          <p className="mb-3 text-[15px] text-tb-muted">How long? REVA has a dance ready for when it&apos;s over.</p>
+          <p className="mb-3 text-[15px] text-tb-muted">How long? REBOT has a dance ready for when it&apos;s over.</p>
           <div className="grid grid-cols-4 gap-2" role="group" aria-label="Break length">
             {config.durations_minutes.map((minutes, index) => (
               <button
@@ -198,7 +198,7 @@ export function BreakWindow({
         />
       )}
       <p role="status" className="sr-only">
-        {phase.kind !== "done" ? "" : dancing ? "Break's over! The music is on and REVA is dancing." : "Break's over!"}
+        {phase.kind !== "done" ? "" : dancing ? "Break's over! The music is on and REBOT is dancing." : "Break's over!"}
       </p>
     </div>
   );
@@ -243,7 +243,7 @@ function BreakSong({
       <p className="mb-3 text-[15px] text-tb-muted">
         {music === "stopped" || music === "paused"
           ? "Time's up! Head back whenever you're ready."
-          : "Time's up! The music's on and REVA's doing the hook step."}
+          : "Time's up! The music's on and REBOT's doing the hook step."}
       </p>
       <div className="mb-3 flex items-center gap-3 rounded-2xl bg-tb-cloud px-4 py-3">
         <span
@@ -278,7 +278,7 @@ function BreakSong({
       </div>
       {music === "failed" && (
         <p className="mb-3 text-[13px] font-medium text-tb-ink" data-testid="break-song-error">
-          Couldn&apos;t play the music, but REVA&apos;s dancing anyway.
+          Couldn&apos;t play the music, but REBOT&apos;s dancing anyway.
         </p>
       )}
       <div className="flex gap-2">

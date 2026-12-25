@@ -165,16 +165,16 @@ function statusText(state: ScreenWatchState, mode: ScreenWatchMode | null, pause
   switch (state) {
     case "on":
       return mode === "extension"
-        ? "REVA sees the site you're on (just its name). She'll ask kindly if a distracting or unfamiliar site holds you for about 3 minutes."
-        : "REVA only knows when you leave this tab, and checks in if you're away from it for about 3 minutes. Add the REVA Screen Watch extension (Chrome) so she can tell study sites from distractions.";
+        ? "REBOT sees the site you're on (just its name). She'll ask kindly if a distracting or unfamiliar site holds you for about 3 minutes."
+        : "REBOT only knows when you leave this tab, and checks in if you're away from it for about 3 minutes. Add the REBOT Screen Watch extension (Chrome) so she can tell study sites from distractions.";
     case "paused":
-      return "Screen Watch is paused. REVA isn't looking until you resume.";
+      return "Screen Watch is paused. REBOT isn't looking until you resume.";
     case "auto_paused":
       return pausedFor === "game"
         ? "Paused while you play. It comes back after your game."
         : "Paused for your break: watch anything you like. It comes back when the break ends.";
     default:
-      return "Off. Turn it on and REVA can notice when a distracting site or another tab has held you for a while, and check in kindly.";
+      return "Off. Turn it on and REBOT can notice when a distracting site or another tab has held you for a while, and check in kindly.";
   }
 }
 
@@ -206,7 +206,7 @@ function SiteListsEditor({ lists, onSave }: { lists: SiteLists | null; onSave: (
         <SiteList
           kind="allowlist"
           title="Study sites"
-          hint="REVA never asks about these."
+          hint="REBOT never asks about these."
           sites={lists.allowlist}
           disabled={saving}
           onChange={(allowlist) =>
@@ -216,7 +216,7 @@ function SiteListsEditor({ lists, onSave }: { lists: SiteLists | null; onSave: (
         <SiteList
           kind="blocklist"
           title="Distractions"
-          hint="Count towards a check-in. Sites on neither list (like youtube.com) count too, and REVA asks without assuming."
+          hint="Count towards a check-in. Sites on neither list (like youtube.com) count too, and REBOT asks without assuming."
           sites={lists.blocklist}
           disabled={saving}
           onChange={(blocklist) =>
@@ -366,21 +366,21 @@ function ConsentDialog({ onClose }: { onClose: (accepted: boolean) => void }) {
       }
     >
       <p>
-        Screen Watch lets REVA notice when a distracting site or another tab has held you for about 3 minutes, and ask
+        Screen Watch lets REBOT notice when a distracting site or another tab has held you for about 3 minutes, and ask
         kindly whether it&rsquo;s for studying or a little break. Quick switches don&rsquo;t count.
       </p>
       <ul className="list-disc space-y-1 pl-6">
         <li>
-          <strong className="font-semibold">With the REVA Screen Watch extension</strong> (Chrome), REVA sees only the
+          <strong className="font-semibold">With the REBOT Screen Watch extension</strong> (Chrome), REBOT sees only the
           name of the site you&rsquo;re on, like youtube.com.
         </li>
         <li>
-          <strong className="font-semibold">Without it</strong>, REVA only knows whether you&rsquo;ve left this tab.
+          <strong className="font-semibold">Without it</strong>, REBOT only knows whether you&rsquo;ve left this tab.
         </li>
       </ul>
       <p>
         <strong className="font-semibold">No screenshots, page contents, titles, full links or browsing history</strong>{" "}
-        are read or saved. REVA keeps only your site lists and how many check-ins happened today.
+        are read or saved. REBOT keeps only your site lists and how many check-ins happened today.
       </p>
       <p>
         You&rsquo;re in charge: a &ldquo;Screen watch on&rdquo; light shows while it&rsquo;s on, and Pause or Turn off

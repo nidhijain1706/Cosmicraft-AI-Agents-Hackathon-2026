@@ -272,7 +272,7 @@ describe("Quick Quiz Dash", () => {
       await click("quiz-next");
     }
     expect(byTestId("quiz-end")!.textContent).toContain("Good effort! 0 of 8 right");
-    expect(byTestId("quiz-saved")!.textContent).toBe("REVA couldn't reach the server. Your best is saved on this device.");
+    expect(byTestId("quiz-saved")!.textContent).toBe("REBOT couldn't reach the server. Your best is saved on this device.");
     generate.mockResolvedValueOnce({ topic: "x", source: "mock", questions: GENERATED });
     await click("quiz-again");
     expect(byTestId("quiz-score")!.textContent).toContain("Score: 0");

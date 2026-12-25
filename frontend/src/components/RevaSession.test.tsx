@@ -257,7 +257,7 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("proactive greeting", () => {
-  it("greets on load with the browser's time of day and animates REVA", async () => {
+  it("greets on load with the browser's time of day and animates REBOT", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 11, 19, 21, 30));
     const pending = deferred<ProactiveResponse>();
@@ -346,10 +346,10 @@ describe("streaming chat", () => {
     vi.setSystemTime(new Date(2026, 11, 19, 9, 0));
     await renderApp();
     useStream();
-    await send("  hi REVA  ");
+    await send("  hi REBOT  ");
     expect(lastChatRequest()).toEqual({
       session_id: "student_default",
-      message: "hi REVA",
+      message: "hi REBOT",
       mood: null,
       context: { time_of_day: "morning", active_tab: "chat" },
     });
@@ -450,7 +450,7 @@ describe("streaming chat", () => {
       await renderApp();
       const stream = useStream();
       await send("hi");
-      await stream.fail(new ApiError("Could not reach the REVA backend", 0));
+      await stream.fail(new ApiError("Could not reach the REBOT backend", 0));
       expect(lastReva().dataset.status).toBe("error");
       expect(lastReva().textContent).toMatch(/can't reach my brain/i);
       expect(sendButton().textContent).toBe("Send");
@@ -629,7 +629,7 @@ describe("mood and Surprise Me", () => {
     expect(MOODS.map((m) => m.label)).toEqual(["Focused", "Bored", "Tired", "Happy", "Stressed"]);
   });
 
-  it("Surprise Me sends the mood, shows the reply in chat and animates REVA", async () => {
+  it("Surprise Me sends the mood, shows the reply in chat and animates REBOT", async () => {
     await renderApp();
     act(() => byTestId<HTMLButtonElement>("mood-bored")!.click());
     const pending = deferred<SurpriseResponse>();
@@ -723,7 +723,7 @@ describe("voice", () => {
     expect(streamChat).not.toHaveBeenCalled();
   });
 
-  it("voice replies read REVA aloud, the robot talks while the voice plays, and mute silences it", async () => {
+  it("voice replies read REBOT aloud, the robot talks while the voice plays, and mute silences it", async () => {
     const synth = installFakeSpeech();
     await renderApp();
     // Off by default: nothing was spoken for the greeting.
@@ -767,7 +767,7 @@ describe("voice", () => {
     expect(synth.spoken.at(-1)?.text).toBe("Just in time");
   });
 
-  it("remembers Voice across visits, and a muted REVA says why she's quiet", async () => {
+  it("remembers Voice across visits, and a muted REBOT says why she's quiet", async () => {
     const storage = installMemoryStorage();
     try {
       installFakeSpeech();
@@ -783,7 +783,7 @@ describe("voice", () => {
 
       // Muted (Mute is remembered too): the card says why REVA is silent.
       act(() => soundSynth.setMuted(true));
-      expect(byTestId("buddy-voice-muted")!.textContent).toContain("REVA is muted");
+      expect(byTestId("buddy-voice-muted")!.textContent).toContain("REBOT is muted");
       act(() => soundSynth.setMuted(false));
       expect(byTestId("buddy-voice-muted")).toBeNull();
 
@@ -797,7 +797,7 @@ describe("voice", () => {
     }
   });
 
-  it("shows why REVA's voice couldn't play", async () => {
+  it("shows why REBOT's voice couldn't play", async () => {
     const synth = installFakeSpeech();
     await renderApp();
     act(() => byTestId<HTMLButtonElement>("buddy-voice")!.click());
@@ -877,7 +877,7 @@ async function renderWithHistory(
 
 const transcript = () =>
   [...document.querySelectorAll<HTMLElement>('[data-testid="chat-message"]')].map(
-    (el) => `${el.dataset.role}:${el.textContent!.replace(/^(You|REVA): /, "")}`,
+    (el) => `${el.dataset.role}:${el.textContent!.replace(/^(You|REBOT): /, "")}`,
   );
 const chip = (id: string) => byTestId<HTMLButtonElement>(`quick-reply-${id}`);
 
@@ -906,7 +906,7 @@ describe("chat history on reload", () => {
     expect(byTestId("history-divider")).toBeNull();
   });
 
-  it("skips blank turns and treats any non-user role as REVA", async () => {
+  it("skips blank turns and treats any non-user role as REBOT", async () => {
     await renderWithHistory([turn("t1", "user", "  "), turn("t2", "reva", "Hi again!")]);
     expect(transcript()).toEqual(["reva:Hi again!", "reva:Welcome back, Aarav!"]);
   });
@@ -945,7 +945,7 @@ describe("chat history on reload", () => {
 
     act(() => sessionProbe.session!.clearTranscript());
     expect(transcript()).toEqual([]);
-    expect(document.body.textContent).toContain("Say hi to REVA to get started.");
+    expect(document.body.textContent).toContain("Say hi to REBOT to get started.");
 
     await act(async () => resolveTurns([turn("t1", "user", "Old message")]));
     expect(transcript()).toEqual([]);
@@ -1021,7 +1021,7 @@ describe("quick-reply chips", () => {
     expect(document.querySelectorAll('[data-testid="quick-replies"]')).toHaveLength(1);
   });
 
-  it("send one turn and disappear until REVA's reply is done", async () => {
+  it("send one turn and disappear until REBOT's reply is done", async () => {
     await renderWithHistory([]);
     const stream = useStream();
     const practice = chip("practice")!;

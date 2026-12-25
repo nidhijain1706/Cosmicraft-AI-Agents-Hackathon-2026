@@ -253,7 +253,7 @@ export function SimonSaysGame({
       notifyMemoryChanged();
       if (gameIdRef.current === finished.gameId) setResultText(`${summary} High score: ${response.high_score}.`);
     } catch {
-      if (gameIdRef.current === finished.gameId) setResultText(`${summary} REVA couldn't save this game.`);
+      if (gameIdRef.current === finished.gameId) setResultText(`${summary} REBOT couldn't save this game.`);
     }
   }
 
@@ -269,10 +269,10 @@ export function SimonSaysGame({
   const round = sequence.length;
   const statusText =
     phase === "showing"
-      ? `Round ${round} of ${SIMON_WIN_ROUNDS}: watch REVA…`
+      ? `Round ${round} of ${SIMON_WIN_ROUNDS}: watch REBOT…`
       : phase === "input"
         ? `Your turn: ${game.inputIndex} of ${round} repeated.`
-        : resultText || `Watch REVA's sequence, then repeat it. Reach round ${SIMON_WIN_ROUNDS} to win.`;
+        : resultText || `Watch REBOT's sequence, then repeat it. Reach round ${SIMON_WIN_ROUNDS} to win.`;
   const startBlocked = Boolean(blockedReason) && !active;
 
   return (
@@ -287,7 +287,7 @@ export function SimonSaysGame({
         <h2 id="simon-title" className="font-display text-[28px] leading-tight tracking-[-0.02em] text-tb-ink">
           Simon Says
         </h2>
-        <p className="text-[16.5px] text-tb-muted">REVA flashes expressions, colors and tones. Can you repeat them?</p>
+        <p className="text-[16.5px] text-tb-muted">REBOT flashes expressions, colors and tones. Can you repeat them?</p>
         <p id={keysHintId} className="text-[13px] text-tb-muted">
           Tip: press keys 1 to 4 for the pads.
         </p>

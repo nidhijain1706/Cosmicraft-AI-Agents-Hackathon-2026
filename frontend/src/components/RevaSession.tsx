@@ -207,9 +207,9 @@ const StreaksContext = createContext<StreaksValue | null>(null);
 export const GREETING_MESSAGE_ID = "greeting";
 
 const OFFLINE_REPLY =
-  "I can't reach my brain right now. Is the REVA backend running? Try again in a moment.";
+  "I can't reach my brain right now. Is the REBOT backend running? Try again in a moment.";
 const OFFLINE_GREETING =
-  "Hi, I'm REVA! I can't reach my brain right now, so I can't remember our past chats yet. " +
+  "Hi, I'm REBOT! I can't reach my brain right now, so I can't remember our past chats yet. " +
   "Say hi once the backend is running.";
 const SERVER_ERROR_REPLY = "Something went wrong on my side. Please try again.";
 

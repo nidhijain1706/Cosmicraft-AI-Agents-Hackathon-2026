@@ -47,8 +47,8 @@ export const GAMES_REGISTRY: readonly GameDefinition[] = [
   {
     id: SIMON_GAME_TYPE,
     name: "Simon Says",
-    description: "Watch REVA's faces and colours, then copy them.",
-    howToPlay: "REVA flashes a sequence. Repeat it with the pads or keys 1 to 4. Each round adds one more.",
+    description: "Watch REBOT's faces and colours, then copy them.",
+    howToPlay: "REBOT flashes a sequence. Repeat it with the pads or keys 1 to 4. Each round adds one more.",
     icon: SimonIcon,
     tint: "bg-tb-tomato-tint",
     component: SimonSaysEntry,

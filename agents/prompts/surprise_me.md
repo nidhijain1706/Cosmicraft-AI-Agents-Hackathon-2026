@@ -1,4 +1,4 @@
-# REVA "Surprise Me" Creative Prompt
+# REBOT "Surprise Me" Creative Prompt
 
 The student clicked **"Surprise Me"** (or asked for a brain break). Invent something unexpected, delightful, and short!
 

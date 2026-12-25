@@ -296,7 +296,7 @@ export function FocusTimer({
     const sprint = sprintRef.current;
     setRestingPose(null);
     playBehavior(FOCUS_COMPLETE_BEHAVIOR);
-    setNotice({ tone: "success", text: "Sprint complete! Saving it to REVA's memory…" });
+    setNotice({ tone: "success", text: "Sprint complete! Saving it to REBOT's memory…" });
     const sprintTopic = sprintTopicRef.current;
     if (sprintTopic) setCheckin({ topic: sprintTopic, focusId: focusIdRef.current, status: "ask" });
 
@@ -307,7 +307,7 @@ export function FocusTimer({
     const focusId = await focusIdRef.current;
     if (sprint !== sprintRef.current) return;
     if (!focusId) {
-      report({ tone: "warning", text: "Sprint complete! REVA couldn't reach the backend, so it wasn't saved." });
+      report({ tone: "warning", text: "Sprint complete! REBOT couldn't reach the backend, so it wasn't saved." });
       return;
     }
     try {
@@ -344,7 +344,7 @@ export function FocusTimer({
       notifyMemoryChanged();
     } catch {
       if (sprint !== sprintRef.current) return;
-      report({ tone: "warning", text: "Sprint complete! REVA couldn't save it this time." });
+      report({ tone: "warning", text: "Sprint complete! REBOT couldn't save it this time." });
     }
   });
 
@@ -389,7 +389,7 @@ export function FocusTimer({
     setRestingPose(FOCUSED_POSE);
     setNotice({
       tone: "info",
-      text: `Focus sprint started: ${describeDuration(preset.focus_minutes * 60)}. REVA is focusing with you.`,
+      text: `Focus sprint started: ${describeDuration(preset.focus_minutes * 60)}. REBOT is focusing with you.`,
     });
 
     const trimmedTopic = topic.trim();
@@ -404,7 +404,7 @@ export function FocusTimer({
         if (sprint === sprintRef.current) {
           setNotice({
             tone: "warning",
-            text: "REVA can't reach the backend, so this sprint won't be saved. The timer still works.",
+            text: "REBOT can't reach the backend, so this sprint won't be saved. The timer still works.",
           });
         }
         return null;
@@ -442,7 +442,7 @@ export function FocusTimer({
     setPhase("running");
     setNotice({
       tone: "info",
-      text: `Break time: ${describeDuration(preset.break_minutes * 60)}. Stretch, grab some water, or play Simon Says with REVA.`,
+      text: `Break time: ${describeDuration(preset.break_minutes * 60)}. Stretch, grab some water, or play Simon Says with REBOT.`,
     });
   }
 
@@ -461,7 +461,7 @@ export function FocusTimer({
         ...current,
         status: "done",
         achieved,
-        error: "REVA couldn't reach the backend, so this check-in wasn't saved.",
+        error: "REBOT couldn't reach the backend, so this check-in wasn't saved.",
       });
       return;
     }
@@ -483,7 +483,7 @@ export function FocusTimer({
     // Only one chat turn runs at a time; say so here rather than switching to
     // Chat and silently dropping the question.
     if (busy !== null) {
-      setNotice({ tone: "info", text: "REVA is still answering in Chat. Try again in a moment." });
+      setNotice({ tone: "info", text: "REBOT is still answering in Chat. Try again in a moment." });
       return;
     }
     setStudyMode(true);
@@ -639,7 +639,7 @@ export function FocusTimer({
         )}
         {sprintOver && (
           <button type="button" onClick={startBreak} data-testid="focus-break" className={`${BUTTON} bg-tb-mint text-tb-ink hover:bg-tb-mint-floor ${FOCUS_RING}`}>
-            Take a {preset.break_minutes}m break with REVA
+            Take a {preset.break_minutes}m break with REBOT
           </button>
         )}
         {mode === "break" && timerActive && onPlaySimon && (
@@ -702,8 +702,8 @@ export function FocusTimer({
           {checkin.status === "done" ? (
             <p className="text-[17px] text-tb-ink" data-testid="focus-checkin-result">
               {checkin.achieved
-                ? `Nice work on ${checkin.topic}! REVA will remember that.`
-                : `No worries. REVA will help you review ${checkin.topic} next time.`}
+                ? `Nice work on ${checkin.topic}! REBOT will remember that.`
+                : `No worries. REBOT will help you review ${checkin.topic} next time.`}
             </p>
           ) : (
             <>
@@ -747,7 +747,7 @@ export function FocusTimer({
               data-testid="focus-ask-help"
               className={`${BUTTON} self-start bg-tb-cobalt text-white hover:bg-tb-cobalt-floor ${FOCUS_RING}`}
             >
-              Ask REVA for help
+              Ask REBOT for help
             </button>
           )}
         </div>

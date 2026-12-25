@@ -16,5 +16,5 @@ export function revaStatus(options: {
   if (options.speaking) {
     return { title: "Talking", detail: options.aloud ? "Reading the reply aloud" : "Acting out the reply" };
   }
-  return { title: "REVA", detail: `Looks ${options.eyes}` };
+  return { title: "REBOT", detail: `Looks ${options.eyes}` };
 }

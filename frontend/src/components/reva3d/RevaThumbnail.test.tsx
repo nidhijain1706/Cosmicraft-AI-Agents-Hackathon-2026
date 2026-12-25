@@ -22,25 +22,25 @@ afterEach(() => {
 });
 
 describe("RevaThumbnail", () => {
-  it("is a picture of the 3D REVA where WebGL works", async () => {
+  it("is a picture of the 3D REBOT where WebGL works", async () => {
     gl.ok = true;
     await act(async () => {
-      render(<RevaThumbnail wearables={beanie} label="Scholar Beanie on REVA" testId="store-thumb" />);
+      render(<RevaThumbnail wearables={beanie} label="Scholar Beanie on REBOT" testId="store-thumb" />);
     });
     const thumb = document.querySelector("[data-testid=store-thumb]")!;
     expect(thumb.tagName.toLowerCase()).toBe("img");
-    expect(thumb.getAttribute("alt")).toBe("Scholar Beanie on REVA");
+    expect(thumb.getAttribute("alt")).toBe("Scholar Beanie on REBOT");
     expect(thumb.getAttribute("data-wearing")).toBe("head:scholar_beanie");
     expect(snapshot).toHaveBeenCalledTimes(1);
   });
 
   it("is the SVG robot without WebGL", async () => {
     await act(async () => {
-      render(<RevaThumbnail wearables={beanie} label="Scholar Beanie on REVA" testId="store-thumb" />);
+      render(<RevaThumbnail wearables={beanie} label="Scholar Beanie on REBOT" testId="store-thumb" />);
     });
     const thumb = document.querySelector("[data-testid=store-thumb]")!;
     expect(thumb.tagName.toLowerCase()).toBe("svg");
-    expect(thumb.getAttribute("aria-label")).toBe("Scholar Beanie on REVA");
+    expect(thumb.getAttribute("aria-label")).toBe("Scholar Beanie on REBOT");
     expect(snapshot).not.toHaveBeenCalled();
   });
 

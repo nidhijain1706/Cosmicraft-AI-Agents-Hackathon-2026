@@ -276,7 +276,7 @@ def test_orchestrator_proactive_greeting_empty_vs_returning() -> None:
     )
     assert empty_res.validation_status == "passed"
     assert empty_res.behavior.trigger.type == TriggerType.PROACTIVE_MEMORY
-    assert "REVA" in empty_res.behavior.dialogue
+    assert "REBOT" in empty_res.behavior.dialogue
 
     returning_memories = [
         MemoryFact(session_id="ret_user", category="profile", key="name", value="Aarav"),

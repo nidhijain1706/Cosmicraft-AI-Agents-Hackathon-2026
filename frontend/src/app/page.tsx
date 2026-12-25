@@ -3,9 +3,9 @@ import type { Metadata, Viewport } from "next";
 import { Landing } from "@/components/landing/Landing";
 
 export const metadata: Metadata = {
-  title: "REVA · A study buddy for your desk",
+  title: "REBOT · A study buddy for your desk",
   description:
-    "REVA remembers your exam, sits with you for 60 minutes a day and plays Simon Says on your breaks.",
+    "REBOT remembers your exam, sits with you for 60 minutes a day and plays Simon Says on your breaks.",
 };
 
 export const viewport: Viewport = {

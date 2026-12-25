@@ -117,7 +117,7 @@ describe("Games page", () => {
     expect(byTestId("games-best-quiz_dash")!.textContent).toBe("No best yet");
   });
 
-  it("opens a game beside REVA, and Back to games returns to its card", async () => {
+  it("opens a game beside REBOT, and Back to games returns to its card", async () => {
     await renderPanel();
     await click("games-play-star_match");
     expect(byTestId("games-panel")!.dataset.open).toBe("star_match");
@@ -176,7 +176,7 @@ describe("Games page", () => {
     expect(byTestId("quiz-dash")!.textContent).toContain("Finish or reset your focus sprint first.");
   });
 
-  it("opens a game REVA suggested, with Back to studying", async () => {
+  it("opens a game REBOT suggested, with Back to studying", async () => {
     const onReturn = vi.fn();
     const launch: GameLaunch = { gameId: "simon_says", returnTo: "focus", nonce: 1 };
     const view = await renderPanel({ onReturn });

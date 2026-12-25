@@ -212,7 +212,7 @@ export function checkInNote(facts: DeskFacts): Drawing {
     background: T.highlighter,
     shapes: [{ kind: "rect", x: 0.3, y: 1.5, w: 0.65, h: 0.32, r: 0.08, color: T.ink }],
     runs: [
-      { text: "REVA asks", x: 0.3, y: 0.5, size: 0.18, color: T.pencil },
+      { text: "REBOT asks", x: 0.3, y: 0.5, size: 0.18, color: T.pencil },
       { text: question.line, x: 0.3, y: 0.9, size: 0.26, weight: 600 },
       { text: question.topic.text, x: 0.3, y: 1.25, size: question.topic.size, weight: 600 },
       { text: "Yes", x: 0.45, y: 1.73, size: 0.18, weight: 600, color: "#ffffff" },

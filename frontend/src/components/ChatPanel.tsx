@@ -167,9 +167,9 @@ function QuickReplies({
 }
 
 function pendingLabel(message: ChatMessage): string {
-  if (message.kind === "greeting") return "REVA is waking up…";
-  if (message.kind === "surprise") return "REVA is cooking up a surprise…";
-  return "REVA is thinking…";
+  if (message.kind === "greeting") return "REBOT is waking up…";
+  if (message.kind === "surprise") return "REBOT is cooking up a surprise…";
+  return "REBOT is thinking…";
 }
 
 function MessageBubble({ message }: { message: ChatMessage }) {
@@ -206,7 +206,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
         ].join(" ")}
       >
         <p className="whitespace-pre-wrap break-words">
-          <span className="sr-only">REVA: </span>
+          <span className="sr-only">REBOT: </span>
           {waiting ? (
             <span className="text-tb-muted motion-safe:animate-pulse">{pendingLabel(message)}</span>
           ) : (
@@ -217,7 +217,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
           <p
             className="mt-2 inline-block rounded-full bg-tb-sunflower px-3 py-1 text-[13px] font-medium text-tb-ink"
             data-testid="fallback-badge"
-            title="The agents couldn't validate a new animation, so REVA used its safe default one."
+            title="The agents couldn't validate a new animation, so REBOT used its safe default one."
           >
             Safe fallback animation
           </p>
@@ -338,14 +338,14 @@ export function ChatPanel() {
         ref={logRef}
         onScroll={handleScroll}
         role="log"
-        aria-label="Conversation with REVA"
+        aria-label="Conversation with REBOT"
         // `relative`: the messages' screen-reader labels (sr-only, absolutely
         // positioned) stay inside the log instead of stretching the page's scroll.
         className="relative flex max-h-[60vh] min-h-64 flex-1 flex-col gap-6 overflow-y-auto pr-1 lg:max-h-none"
         data-testid="chat-log"
       >
         {messages.length === 0 ? (
-          <p className="m-auto text-[16.5px] text-tb-muted">Say hi to REVA to get started.</p>
+          <p className="m-auto text-[16.5px] text-tb-muted">Say hi to REBOT to get started.</p>
         ) : (
           messages.map((message, index) => (
             <Fragment key={message.id}>
@@ -372,10 +372,10 @@ export function ChatPanel() {
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="flex shrink-0 flex-col gap-2" aria-label="Message REVA">
+      <form onSubmit={handleSubmit} className="flex shrink-0 flex-col gap-2" aria-label="Message REBOT">
         <div className="flex items-center gap-2 rounded-[30px] bg-tb-cloud p-2 pl-5 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-tb-cobalt">
           <label htmlFor={inputId} className="sr-only">
-            Message REVA
+            Message REBOT
           </label>
           <textarea
             id={inputId}
@@ -384,7 +384,7 @@ export function ChatPanel() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={listening ? "Listening…" : "Reply to REVA"}
+            placeholder={listening ? "Listening…" : "Reply to REBOT"}
             data-testid="chat-input"
             className="min-h-12 flex-1 resize-none bg-transparent py-3 text-[16.5px] text-tb-ink placeholder:text-tb-muted focus-visible:outline-none"
           />
@@ -451,7 +451,7 @@ export function ChatPanel() {
               type="button"
               aria-pressed={studyMode}
               onClick={() => setStudyMode(!studyMode)}
-              title="Study Mode: REVA tutors step by step and ends with a quick check-in question."
+              title="Study Mode: REBOT tutors step by step and ends with a quick check-in question."
               data-testid="study-mode-toggle"
               className={[
                 "group inline-flex items-center gap-2.5 rounded-full py-1 pr-1 pl-3 text-[15px] font-medium text-tb-ink",

@@ -27,7 +27,7 @@ describe("RevaAvatar without WebGL", () => {
     const robot = document.querySelector("[data-testid=reva-robot]")!;
     expect(robot.tagName.toLowerCase()).toBe("svg");
     expect(robot.getAttribute("role")).toBe("img");
-    expect(robot.getAttribute("aria-label")).toBe("REVA looks excited");
+    expect(robot.getAttribute("aria-label")).toBe("REBOT looks excited");
     expect(robot.getAttribute("data-wearing")).toBe("head:scholar_beanie");
   });
 });

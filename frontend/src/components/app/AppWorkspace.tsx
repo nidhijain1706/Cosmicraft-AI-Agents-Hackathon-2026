@@ -425,7 +425,7 @@ function AppNav({
   return (
     <>
       {/* Desktop: left rail. */}
-      <nav aria-label="REVA" className="hidden min-h-0 flex-col lg:flex">
+      <nav aria-label="REBOT" className="hidden min-h-0 flex-col lg:flex">
         <div className={`mb-8 flex items-center gap-1 ${collapsed ? "flex-col" : "justify-between"}`}>
           <Link
             href="/"
@@ -434,7 +434,7 @@ function AppNav({
             }`}
           >
             <RevaRing className="size-8" />
-            <span className={collapsed ? "sr-only" : undefined}>REVA</span>
+            <span className={collapsed ? "sr-only" : undefined}>REBOT</span>
           </Link>
           <button
             type="button"
@@ -489,7 +489,7 @@ function AppNav({
 
       {/* Phones: a bottom tab bar with every page. */}
       <nav
-        aria-label="REVA pages"
+        aria-label="REBOT pages"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-tb-cloud-floor bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <ul className="grid grid-cols-6">

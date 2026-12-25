@@ -277,7 +277,7 @@ describe("checkInEngine: cooldowns", () => {
     return ctx;
   }
 
-  it("keeps check-ins at least 5 minutes apart, counted from when REVA asked", () => {
+  it("keeps check-ins at least 5 minutes apart, counted from when REBOT asked", () => {
     const { engine, cam, run } = drowsyOpen();
     engine.respond("stretch", 100 * S);
     cam("eyes_closed", false, 100 * S);
@@ -492,7 +492,7 @@ describe("checkInEngine: Screen Awareness (#62)", () => {
     expect(engine.isHostQuiet("youtube.com", 180 * S + 10 * MIN)).toBe(false);
   });
 
-  it("tab_left (no extension) asks after 3 minutes away from the REVA tab, then welcomes them back", () => {
+  it("tab_left (no extension) asks after 3 minutes away from the REBOT tab, then welcomes them back", () => {
     const { engine, screen, run } = setup();
     screen("tab_left", true, 0);
     screen("tab_left", false, 20 * S); // a quick look elsewhere

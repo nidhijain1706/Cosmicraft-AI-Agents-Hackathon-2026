@@ -38,7 +38,7 @@ const PRIMARY_BUTTON_CLASS = `inline-flex items-center justify-center rounded-[1
 export function MeetRevaButton({ className = "" }: { className?: string }) {
   return (
     <Link href="/app" className={`${PRIMARY_BUTTON_CLASS} px-11 ${className}`}>
-      Meet REVA
+      Meet REBOT
     </Link>
   );
 }
@@ -69,7 +69,7 @@ function Nav() {
       <nav aria-label="Main" className="mx-auto flex max-w-[1440px] items-center justify-between px-5 pt-6 sm:px-14 sm:pt-8">
         <Link href="/" className={`flex items-center gap-2.5 rounded ${FOCUS_RING}`}>
           <Logo />
-          <span className="font-display text-[24px] font-medium tracking-[-0.035em]">REVA</span>
+          <span className="font-display text-[24px] font-medium tracking-[-0.035em]">REBOT</span>
         </Link>
         <div className="flex items-center gap-9 max-md:hidden">
           <a href="#memory" className={`text-[17px] ${FOCUS_RING} rounded`}>
@@ -168,7 +168,7 @@ export function Landing() {
       <main>
         <Scene id="hero" title="A study buddy for your desk" headingLevel="h1" className="max-md:pt-28" actions={<Actions />}>
           <p className="max-md:hidden">
-            REVA remembers your exam, sits with you for 60 minutes a day and plays Simon Says on your breaks.
+            REBOT remembers your exam, sits with you for 60 minutes a day and plays Simon Says on your breaks.
           </p>
           <p className="md:hidden">Remembers your exam. Sits with you 60 minutes a day.</p>
         </Scene>
@@ -179,21 +179,21 @@ export function Landing() {
 
         <Scene id="memory" title="It remembers you" className="max-md:pt-16" actions={<SceneCtaButton href="/app/memory" label="Open Memory →" />}>
           <p>
-            Tell REVA once. Next week it still knows your exam is Friday and that{" "}
+            Tell REBOT once. Next week it still knows your exam is Friday and that{" "}
             <strong className="font-semibold text-desk-ink">eigenvalues</strong> are the hard part.
           </p>
         </Scene>
         <Scene id="focus" title="Sprint, then play" className="max-md:pt-16" actions={<SceneCtaButton href="/app/focus" label="Start a sprint →" />}>
           <p>25 minutes on one topic, a check-in, then five minutes of Simon Says. 60 minutes a day keeps the streak.</p>
         </Scene>
-        <Scene id="wardrobe" title="Dress REVA up" className="max-md:pt-16" actions={<SceneCtaButton href="/app/wardrobe" label="Open Wardrobe →" />}>
+        <Scene id="wardrobe" title="Dress REBOT up" className="max-md:pt-16" actions={<SceneCtaButton href="/app/wardrobe" label="Open Wardrobe →" />}>
           <p>Every finished sprint pays coins. Spend them on a Cozy Beanie for 90, or save for the Galaxy Suit at 600.</p>
         </Scene>
       </main>
 
       <footer className="relative z-10 bg-desk-ink text-white">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-14 gap-y-4 px-5 py-10 sm:px-14">
-          <span className="font-display text-[24px] font-medium tracking-[-0.035em]">REVA</span>
+          <span className="font-display text-[24px] font-medium tracking-[-0.035em]">REBOT</span>
           <p className="flex-1 text-[16px] text-white/85">
             Built by a 4-person student team for the Cosmicraft Labs AI Agents Hackathon, 26 to 27 Dec 2026.
           </p>

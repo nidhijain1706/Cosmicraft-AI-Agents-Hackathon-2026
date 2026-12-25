@@ -315,7 +315,7 @@ const flush = () => act(async () => {});
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const chatTexts = () =>
   [...document.querySelectorAll('[data-testid="chat-message"] p')].map((p) =>
-    (p.textContent ?? "").replace(/^(REVA|You): /, ""),
+    (p.textContent ?? "").replace(/^(REBOT|You): /, ""),
   );
 const openReplies = () =>
   [...document.querySelectorAll<HTMLButtonElement>('[data-testid="checkin-replies"] button:not([disabled])')].map(
@@ -606,7 +606,7 @@ describe("Flow F: site check-ins end to end", () => {
     expect(server.lists.allowlist).not.toContain("youtube.com");
   });
 
-  it("turning Screen Watch off while REVA asks closes her question, and Focus-wide quiet doesn't follow", async () => {
+  it("turning Screen Watch off while REBOT asks closes her question, and Focus-wide quiet doesn't follow", async () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 23, 9, 0) });
     await turnOnWithConsent();
     await stayOn("youtube.com", 181);
@@ -708,7 +708,7 @@ describe("Flow F: site check-ins end to end", () => {
     expect(chatTexts().at(-1)).toBe("Drift step 2.");
   });
 
-  it("uses REVA's offline lines and buttons when the backend is down", async () => {
+  it("uses REBOT's offline lines and buttons when the backend is down", async () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 23, 9, 0) });
     await turnOnWithConsent();
     backendDown = true;
@@ -720,7 +720,7 @@ describe("Flow F: site check-ins end to end", () => {
 });
 
 describe("Page Visibility fallback end to end", () => {
-  it("asks gently after 3 minutes away from the REVA tab, with no hostname, and welcomes them back", async () => {
+  it("asks gently after 3 minutes away from the REBOT tab, with no hostname, and welcomes them back", async () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 23, 9, 0) });
     extension.installed = false;
     await turnOnWithConsent();

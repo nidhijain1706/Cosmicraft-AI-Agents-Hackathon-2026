@@ -30,10 +30,10 @@ export interface DeskFacts {
 
 export const DESK_PLACEHOLDERS: Readonly<DeskFacts> = {
   name: "You",
-  subject: "Tell REVA",
+  subject: "Tell REBOT",
   exam: "Not set yet",
   weakTopic: "None yet",
-  likes: "Tell REVA",
+  likes: "Tell REBOT",
   simonHighScore: "0",
   streakDays: 0,
   streakLabel: "0 days",
@@ -133,12 +133,12 @@ export function checkInQuestion(facts: DeskFacts): { line: string; topic: { text
 export function sceneDescription(scene: "hero" | "memory" | "focus" | "wardrobe", facts: DeskFacts): string {
   switch (scene) {
     case "hero":
-      return "REVA on an isometric study desk with a notebook, a tomato timer, Simon Says pads, a streak calendar, a monitor and a drawer chest";
+      return "REBOT on an isometric study desk with a notebook, a tomato timer, Simon Says pads, a streak calendar, a monitor and a drawer chest";
     case "memory":
-      return `Close-up of REVA's notebook: ${facts.name}, studying ${facts.subject}, exam ${facts.exam}, weak spot ${facts.weakTopic}, Simon high score ${facts.simonHighScore}, likes ${facts.likes}`;
+      return `Close-up of REBOT's notebook: ${facts.name}, studying ${facts.subject}, exam ${facts.exam}, weak spot ${facts.weakTopic}, Simon high score ${facts.simonHighScore}, likes ${facts.likes}`;
     case "focus":
       return `The tomato timer, the streak calendar on ${facts.streakLabel} and the four Simon Says pads, with a note asking: did you finish ${facts.checkInTopic}?`;
     case "wardrobe":
-      return `REVA in a Cozy Beanie and glasses beside the open wardrobe drawer full of coins: ${facts.coins} coins to spend`;
+      return `REBOT in a Cozy Beanie and glasses beside the open wardrobe drawer full of coins: ${facts.coins} coins to spend`;
   }
 }

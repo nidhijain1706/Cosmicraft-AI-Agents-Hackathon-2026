@@ -85,13 +85,13 @@ async function mount(topic: string | null = null) {
 const sentMessages = () => vi.mocked(api.streamChat).mock.calls.map(([request]) => request);
 
 describe("StudyBuddy", () => {
-  it("shows a live REVA with no ring around it, with its name and status", async () => {
+  it("shows a live REBOT with no ring around it, with its name and status", async () => {
     await mount();
     expect(robot().getAttribute("role")).toBe("img");
     expect(robot().getAttribute("data-eyes")).toBe("neutral");
     const stage = byTestId("buddy-stage")!;
     expect(stage.className).not.toMatch(/border|rounded-full|bg-tb-sunflower/);
-    expect(byTestId("buddy-status")!.textContent).toContain("REVA");
+    expect(byTestId("buddy-status")!.textContent).toContain("REBOT");
     expect(byTestId("buddy-status")!.textContent).toContain("Looks neutral");
     // The old controls are gone.
     for (const id of ["buddy-tab-faces", "buddy-surprise", "buddy-stop", "buddy-controls-toggle"]) {
@@ -125,7 +125,7 @@ describe("StudyBuddy", () => {
     expect(actions.startSprint).toHaveBeenCalledWith("Photosynthesis");
   });
 
-  it("Hype me and Quiz me ask REVA in the chat, one turn at a time", async () => {
+  it("Hype me and Quiz me ask REBOT in the chat, one turn at a time", async () => {
     vi.mocked(api.streamChat).mockImplementation(() => pending());
     await mount("Photosynthesis");
     await click("buddy-hype");
@@ -161,7 +161,7 @@ describe("StudyBuddy", () => {
     expect(classes).toEqual(expect.arrayContaining(["relative", "z-10"]));
   });
 
-  it("mutes and unmutes REVA's sounds", async () => {
+  it("mutes and unmutes REBOT's sounds", async () => {
     await mount();
     expect(byTestId("buddy-mute")!.getAttribute("aria-pressed")).toBe("false");
     await click("buddy-mute");
@@ -221,7 +221,7 @@ describe("the Break window", () => {
     expect(byTestId("break-2")).toBeNull();
   });
 
-  it("counts down the chosen minutes, then loops the break tune while REVA dances", async () => {
+  it("counts down the chosen minutes, then loops the break tune while REBOT dances", async () => {
     vi.useFakeTimers();
     await mount();
     await click("buddy-break");
@@ -247,7 +247,7 @@ describe("the Break window", () => {
     expect(byTestId("buddy-status")!.textContent).toContain("Doing the hook step");
   });
 
-  it("Stop the music stops REVA too; a pause from elsewhere offers Play again", async () => {
+  it("Stop the music stops REBOT too; a pause from elsewhere offers Play again", async () => {
     vi.useFakeTimers();
     await mount();
     await finishBreak();
@@ -283,7 +283,7 @@ describe("the Break window", () => {
     expect(byTestId("break-stop")).not.toBeNull();
   });
 
-  it("if the music can't play, says so, and REVA still does the hook step", async () => {
+  it("if the music can't play, says so, and REBOT still does the hook step", async () => {
     media.result = "broken";
     vi.useFakeTimers();
     await mount();
@@ -292,7 +292,7 @@ describe("the Break window", () => {
     expect(dancing()).toBe("true");
   });
 
-  it("End break now skips the wait; Back to studying closes it and REVA stops", async () => {
+  it("End break now skips the wait; Back to studying closes it and REBOT stops", async () => {
     vi.useFakeTimers();
     await mount();
     await click("buddy-break");

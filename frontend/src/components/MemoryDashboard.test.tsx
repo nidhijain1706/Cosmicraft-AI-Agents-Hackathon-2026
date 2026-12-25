@@ -126,7 +126,7 @@ afterEach(() => {
 });
 
 describe("Memory Dashboard", () => {
-  it("shows REVA's mood meters and memories grouped by category", async () => {
+  it("shows REBOT's mood meters and memories grouped by category", async () => {
     await renderDashboard();
 
     expect(listMemories).toHaveBeenCalledWith("student_default", expect.any(AbortSignal));
@@ -160,13 +160,13 @@ describe("Memory Dashboard", () => {
 
   it("shows a friendly empty state", async () => {
     await renderDashboard(listed([]));
-    expect(byTestId("memory-empty")!.textContent).toContain("REVA doesn't remember anything yet");
+    expect(byTestId("memory-empty")!.textContent).toContain("REBOT doesn't remember anything yet");
     expect(byTestId("memory-reset")).toBeNull();
   });
 
   it("explains a failed load and retries", async () => {
     await renderDashboard(Promise.reject(new ApiError("offline", 0)));
-    expect(byTestId("memory-error")!.textContent).toContain("Is the REVA backend running?");
+    expect(byTestId("memory-error")!.textContent).toContain("Is the REBOT backend running?");
     expect(byTestId("memory-empty")).toBeNull();
 
     listMemories.mockResolvedValueOnce(listed([NAME]));
@@ -273,7 +273,7 @@ describe("Memory Dashboard", () => {
     expect(resetMemories).not.toHaveBeenCalled();
     // The confirm says what Reset really clears (the backend resets more than memories).
     expect(document.body.textContent).toContain(
-      "Reset everything REVA knows? This also clears your coins, wardrobe, streak and chat history.",
+      "Reset everything REBOT knows? This also clears your coins, wardrobe, streak and chat history.",
     );
 
     await click(byTestId("memory-reset-cancel"));
@@ -289,7 +289,7 @@ describe("Memory Dashboard", () => {
     expect(resetMemories).toHaveBeenCalledWith("student_default");
     expect(byTestId("memory-empty")).not.toBeNull();
     expect(byTestId("memory-name")).toBeNull();
-    expect(status()).toBe("Cleared 3 memories. REVA is starting fresh.");
+    expect(status()).toBe("Cleared 3 memories. REBOT is starting fresh.");
     expect(document.activeElement?.tagName).toBe("H2");
     // The meters are reloaded at once, not left showing the old personality.
     expect(listMemories).toHaveBeenCalledTimes(2);
@@ -329,7 +329,7 @@ describe("Memory Dashboard", () => {
     expect(getStreakStatus).toHaveBeenCalledTimes(2);
   });
 
-  it("Reset All waits while REVA is still replying", async () => {
+  it("Reset All waits while REBOT is still replying", async () => {
     // A reply that never finishes keeps REVA busy.
     streamChat.mockImplementationOnce(async function* () {
       await new Promise(() => {});
@@ -341,7 +341,7 @@ describe("Memory Dashboard", () => {
     await click(byTestId("memory-reset"));
     await click(byTestId("memory-reset-confirm"));
     expect(resetMemories).not.toHaveBeenCalled();
-    expect(status()).toBe("REVA is still replying. Reset All once the reply has finished.");
+    expect(status()).toBe("REBOT is still replying. Reset All once the reply has finished.");
     expect(byTestId("memory-name")).not.toBeNull();
   });
 

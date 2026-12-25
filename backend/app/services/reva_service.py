@@ -2194,7 +2194,7 @@ def _build_proactive_fallback_dialogue(
 ) -> str:
     """Construct a friendly offline proactive greeting prioritizing weak_topic and goal."""
     if not is_returning:
-        return "Hi! I'm REVA, your study buddy. What's your name and what are we tackling today?"
+        return "Hi! I'm REBOT, your study buddy. What's your name and what are we tackling today?"
 
     name_fact = next((m.value for m in memories if m.key.lower() == "name"), None)
     weak_topic = next((m.value for m in memories if m.key.lower() == "weak_topic"), None)

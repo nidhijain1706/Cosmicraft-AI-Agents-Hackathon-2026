@@ -237,7 +237,7 @@ const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTi
 /** The chat's messages, without the screen-reader "REVA: " / "You: " prefix. */
 const chatTexts = () =>
   [...document.querySelectorAll('[data-testid="chat-message"] p')].map((p) =>
-    (p.textContent ?? "").replace(/^(REVA|You): /, ""),
+    (p.textContent ?? "").replace(/^(REBOT|You): /, ""),
   );
 
 let storage: ReturnType<typeof installMemoryStorage>;
@@ -513,7 +513,7 @@ describe("Focus Cam check-ins end to end", () => {
     await advance(3_000);
     expect(chatTexts()).toContain("Everything okay? Take your time, I'll be here.");
     expect(byTestId("checkin-replies")).not.toBeNull();
-    expect(byTestId("checkin-announcer")?.textContent).toBe("REVA asks: Everything okay? Take your time, I'll be here.");
+    expect(byTestId("checkin-announcer")?.textContent).toBe("REBOT asks: Everything okay? Take your time, I'll be here.");
 
     scene = "present";
     await advance(6_000);
@@ -559,7 +559,7 @@ describe("Focus Cam check-ins end to end", () => {
     expect(byTestId("checkin-chat-reply-im_fine")).not.toBeNull();
   });
 
-  it("\"Play a game\" pauses check-ins, and REVA says \"Fresh brain!\" when the game ends", async () => {
+  it("\"Play a game\" pauses check-ins, and REBOT says \"Fresh brain!\" when the game ends", async () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 21, 9, 0) });
     await turnOnWithConsent();
     scene = "sleepy";
@@ -642,7 +642,7 @@ describe("Focus Cam check-ins end to end", () => {
     expect(chatTexts()).toContain("Welcome back! Ready to jump in?");
   });
 
-  it("uses REVA's offline lines (and buttons) when the backend is down", async () => {
+  it("uses REBOT's offline lines (and buttons) when the backend is down", async () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 21, 9, 0) });
     backendDown = true;
     await turnOnWithConsent();

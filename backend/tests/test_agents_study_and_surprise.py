@@ -86,7 +86,7 @@ def test_study_tutor_prompt_exists_and_author_injects_in_socratic_mode(
 
     assert res.validation_status == "passed"
     assert TesterAgent().validate(res.behavior).passed is True
-    assert any("REVA Socratic Study Tutor Mode" in prompt for prompt in captured_prompts)
+    assert any("REBOT Socratic Study Tutor Mode" in prompt for prompt in captured_prompts)
     assert "?" in res.behavior.dialogue
     assert "Eigenvalues" in res.behavior.dialogue
     assert "college freshman" in res.behavior.dialogue
@@ -100,7 +100,7 @@ def test_study_tutor_prompt_exists_and_author_injects_in_socratic_mode(
         study_mode="concise",
     )
     assert TesterAgent().validate(casual).passed is True
-    assert all("REVA Socratic Study Tutor Mode" not in prompt for prompt in captured_prompts)
+    assert all("REBOT Socratic Study Tutor Mode" not in prompt for prompt in captured_prompts)
     assert len(casual.dialogue.splitlines()) <= 2
 
     # Direct draft_behavior helper accepts study_mode='socratic' cleanly too.
@@ -151,7 +151,7 @@ async def test_study_mode_edge_cases_and_stream_turn(monkeypatch: Any) -> None:
     )
     assert unknown_res.validation_status == "passed"
     assert unknown_res.behavior.behavior_id != "beh_mock_socratic_01"
-    assert all("REVA Socratic Study Tutor Mode" not in prompt for prompt in captured_prompts)
+    assert all("REBOT Socratic Study Tutor Mode" not in prompt for prompt in captured_prompts)
 
     # Substring 'solved' must not trigger Socratic mode when study_mode is omitted.
     captured_prompts.clear()
@@ -164,7 +164,7 @@ async def test_study_mode_edge_cases_and_stream_turn(monkeypatch: Any) -> None:
     )
     assert solved_res.validation_status == "passed"
     assert solved_res.behavior.behavior_id != "beh_mock_socratic_01"
-    assert all("REVA Socratic Study Tutor Mode" not in prompt for prompt in captured_prompts)
+    assert all("REBOT Socratic Study Tutor Mode" not in prompt for prompt in captured_prompts)
 
     # Async stream_turn honors study_mode='socratic'.
     captured_prompts.clear()
@@ -184,7 +184,7 @@ async def test_study_mode_edge_cases_and_stream_turn(monkeypatch: Any) -> None:
     assert isinstance(final, OrchestratorResponse)
     assert final.validation_status == "passed"
     assert final.behavior.behavior_id == "beh_mock_socratic_01"
-    assert any("REVA Socratic Study Tutor Mode" in prompt for prompt in captured_prompts)
+    assert any("REBOT Socratic Study Tutor Mode" in prompt for prompt in captured_prompts)
 
 
 def test_weak_topic_extraction_prioritization_and_proactive_quiz_offer() -> None:

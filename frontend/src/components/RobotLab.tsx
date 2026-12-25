@@ -68,10 +68,10 @@ export function RobotLab() {
     <div className="theme-toybox min-h-dvh bg-tb-cloud px-4 py-6 text-tb-ink sm:px-8">
       <header className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="font-display text-2xl font-semibold tracking-tight">
-          REVA robot lab <span className="font-normal text-tb-muted">· expressions &amp; playback</span>
+          REBOT robot lab <span className="font-normal text-tb-muted">· expressions &amp; playback</span>
         </h1>
         <Link href="/" className="text-sm font-semibold text-tb-cobalt underline-offset-4 hover:underline">
-          Back to REVA
+          Back to REBOT
         </Link>
       </header>
 

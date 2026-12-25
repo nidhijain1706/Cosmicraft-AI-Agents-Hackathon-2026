@@ -18,7 +18,7 @@ function play(rig: ReturnType<typeof createReva>, from: number, to: number) {
   return moving;
 }
 
-describe("REVA's horse-riding dance", () => {
+describe("REBOT's horse-riding dance", () => {
   it("bounces on the beat with both hands forward on the reins", () => {
     const rig = createReva();
     const { body, right, left } = parts(rig);
@@ -57,7 +57,7 @@ describe("REVA's horse-riding dance", () => {
   });
 });
 
-describe("turning REVA (the Wardrobe preview)", () => {
+describe("turning REBOT (the Wardrobe preview)", () => {
   it("eases round to the angle asked for", () => {
     const rig = createReva();
     rig.setYaw(180);

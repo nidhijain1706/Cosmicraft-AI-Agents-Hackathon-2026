@@ -51,7 +51,7 @@ describe("RevaRobot expressions", () => {
     for (const preset of EYE_PRESETS) {
       const view = renderPreset(preset);
       expect(robot().dataset.eyes).toBe(preset);
-      expect(robot().getAttribute("aria-label")).toBe(`REVA looks ${preset}`);
+      expect(robot().getAttribute("aria-label")).toBe(`REBOT looks ${preset}`);
       const signature = faceSignature();
       expect(signature.mouth).toHaveLength(1);
       signatures.set(preset, JSON.stringify(signature));

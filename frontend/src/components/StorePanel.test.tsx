@@ -114,14 +114,14 @@ describe("StorePanel", () => {
     expect(robot().dataset.wearing).toBe("head:scholar_beanie");
   });
 
-  it("shows each item on a small REVA in its row", async () => {
+  it("shows each item on a small REBOT in its row", async () => {
     await renderStore();
     const rows = document.querySelectorAll("[data-testid^=store-item-]");
     const thumbs = document.querySelectorAll("[data-testid=store-thumb]");
     expect(thumbs.length).toBe(rows.length);
     expect(rows.length).toBeGreaterThan(0);
     const first = rows[0].querySelector("[data-testid=store-thumb]")!;
-    expect(first.getAttribute("aria-label")).toMatch(/ on REVA$/);
+    expect(first.getAttribute("aria-label")).toMatch(/ on REBOT$/);
   });
 
   it("lays rows out by the list's width, so names aren't squeezed beside the preview", async () => {
@@ -141,7 +141,7 @@ describe("StorePanel", () => {
     expect(row.querySelector("[data-testid=store-description]")!.className).toMatch(/^(?!.*(^|\s)line-clamp-\d).*@3xl:line-clamp-2/);
   });
 
-  it("shows the big REVA in a white card with a Mint border", async () => {
+  it("shows the big REBOT in a white card with a Mint border", async () => {
     await renderStore();
     const stage = document.querySelector<HTMLElement>("[data-testid=wardrobe-stage]")!;
     const classes = stage.className.split(/\s+/);

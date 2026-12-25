@@ -115,7 +115,7 @@ function FocusCompanion({ active }: { active: boolean }) {
   const asking = useFocusAwareness()?.checkIn != null;
   return (
     <aside
-      aria-label="REVA during your sprint"
+      aria-label="REBOT during your sprint"
       className={`flex flex-col items-center gap-6 ${asking ? "" : "max-xl:hidden"}`}
     >
       <FocusCheckInCard />
@@ -130,14 +130,14 @@ function FocusCompanion({ active }: { active: boolean }) {
           wearables={wornWearables}
           framing="full"
           shadow={false}
-          label="REVA keeps you company"
+          label="REBOT keeps you company"
           testId="focus-reva"
           className="absolute inset-0"
         />
       </div>
       <p className="max-w-[340px] text-center text-[16.5px] leading-relaxed text-tb-muted max-xl:hidden">
         {active
-          ? "REVA keeps focused eyes while the timer runs and celebrates when you finish."
+          ? "REBOT keeps focused eyes while the timer runs and celebrates when you finish."
           : "Pick a length, name what you're working on, and press Start."}
       </p>
     </aside>

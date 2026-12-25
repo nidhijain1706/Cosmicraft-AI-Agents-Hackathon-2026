@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/app/AppShell";
 
 export const metadata: Metadata = {
-  title: { default: "Today · REVA", template: "%s · REVA" },
+  title: { default: "Today · REBOT", template: "%s · REBOT" },
 };
 
 export const viewport: Viewport = {

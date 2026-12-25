@@ -161,7 +161,7 @@ STORE_THEMES: tuple[StoreThemeDef, ...] = (
     StoreThemeDef("cricket", "Cricket", "Padded up and ready to bat.", "#1E3A8A"),
     StoreThemeDef("football", "Football", "Boots laced, kit on, goal in sight.", "#16A34A"),
     StoreThemeDef("basketball", "Basketball", "Courtside cool with a jump shot.", "#EA580C"),
-    StoreThemeDef("space", "Space", "Mission control, REVA is go for launch.", "#4338CA"),
+    StoreThemeDef("space", "Space", "Mission control, REBOT is go for launch.", "#4338CA"),
     StoreThemeDef("scholar", "Scholar", "Top of the class, from glasses to gown.", "#B45309"),
     StoreThemeDef("superhero", "Superhero", "Saving the day, one problem at a time.", "#DC2626"),
     StoreThemeDef("rockstar", "Rock Star", "Shades on, mic up, encore please.", "#7C3AED"),
@@ -261,7 +261,7 @@ STORE_CATALOG: tuple[CatalogItemDef, ...] = (
     CatalogItemDef(
         id="helm_star",
         name="Star Halo",
-        description="A golden ring with a spinning star above REVA's head.",
+        description="A golden ring with a spinning star above REBOT's head.",
         category=_H,
         slot=_HEAD,
         price=120,
@@ -272,7 +272,7 @@ STORE_CATALOG: tuple[CatalogItemDef, ...] = (
     CatalogItemDef(
         id="world_desk_plant",
         name="Cozy Desk Plant",
-        description="A potted plant keeping REVA company.",
+        description="A potted plant keeping REBOT company.",
         category=_W,
         slot=WearableSlot.WORLD,
         price=150,
@@ -314,7 +314,7 @@ STORE_CATALOG: tuple[CatalogItemDef, ...] = (
     CatalogItemDef(
         id="world_aura_observatory",
         name="Star Orbit",
-        description="A golden ring and stars orbiting around REVA.",
+        description="A golden ring and stars orbiting around REBOT.",
         category=_W,
         slot=WearableSlot.WORLD,
         price=600,
@@ -326,7 +326,7 @@ STORE_CATALOG: tuple[CatalogItemDef, ...] = (
     _item(
         "color_custom",
         "Paint Studio",
-        "Unlock the palette and paint REVA any colour you like.",
+        "Unlock the palette and paint REBOT any colour you like.",
         _C,
         WearableSlot.COLOR,
         120,
@@ -493,7 +493,7 @@ STORE_CATALOG: tuple[CatalogItemDef, ...] = (
     _item(
         "world_basketball_hoop",
         "Hoop",
-        "A hoop with a net, right next to REVA.",
+        "A hoop with a net, right next to REBOT.",
         _W,
         WearableSlot.WORLD,
         130,
@@ -521,7 +521,7 @@ STORE_CATALOG: tuple[CatalogItemDef, ...] = (
     _item(
         "hand_book",
         "Favourite Book",
-        "An open book REVA can't put down.",
+        "An open book REBOT can't put down.",
         _A,
         _HAND,
         50,
@@ -579,7 +579,7 @@ STORE_CATALOG: tuple[CatalogItemDef, ...] = (
     _item(
         "back_guitar",
         "Electric Guitar",
-        "A purple guitar slung over REVA's back.",
+        "A purple guitar slung over REBOT's back.",
         _A,
         _BACK,
         180,

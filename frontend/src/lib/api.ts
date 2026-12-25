@@ -130,7 +130,7 @@ async function send(path: string, options: RequestOptions, accept: string): Prom
     // Let callers tell a deliberate cancel apart from a real failure.
     if (signal?.aborted) throw error;
     throw new ApiError(
-      `Could not reach the REVA backend at ${API_BASE_URL}. Is it running?`,
+      `Could not reach the REBOT backend at ${API_BASE_URL}. Is it running?`,
       0,
       undefined,
       { cause: error },

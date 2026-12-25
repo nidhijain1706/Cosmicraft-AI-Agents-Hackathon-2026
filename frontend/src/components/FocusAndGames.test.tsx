@@ -293,7 +293,7 @@ describe("Focus Mode timer", () => {
     expect(completeFocus).not.toHaveBeenCalled();
   });
 
-  it("reset cancels the sprint on the server and restores REVA", async () => {
+  it("reset cancels the sprint on the server and restores REBOT", async () => {
     startFocus.mockResolvedValueOnce(focusStarted(3000));
     completeFocus.mockResolvedValueOnce(focusCompleted(0, "cancelled"));
     await renderPanel();
@@ -336,7 +336,7 @@ describe("Focus Mode timer", () => {
     await click("focus-start");
     await advance(1_500_000);
     expect(expression()).toBe("excited");
-    expect(focusStatus()).toBe("Sprint complete! REVA couldn't save it this time.");
+    expect(focusStatus()).toBe("Sprint complete! REBOT couldn't save it this time.");
   });
 
   it("completes a sprint whose start request was still pending when time ran out", async () => {
@@ -415,7 +415,7 @@ describe("Simon Says", () => {
     await renderPanel();
 
     await click("simon-start");
-    expect(simonStatus()).toBe(`Round 1 of ${SIMON_WIN_ROUNDS}: watch REVA…`);
+    expect(simonStatus()).toBe(`Round 1 of ${SIMON_WIN_ROUNDS}: watch REBOT…`);
     await advance(SIMON_LEAD_IN_MS);
     expect(byTestId("simon-pad-excited").dataset.lit).toBe("true");
     expect(expression()).toBe("excited");
@@ -433,14 +433,14 @@ describe("Simon Says", () => {
     expect(expression()).toBe("thinking");
   });
 
-  it("ignores pad presses while REVA is still showing", async () => {
+  it("ignores pad presses while REBOT is still showing", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     await renderPanel();
     await click("simon-start");
     expect(byTestId("simon-pad-happy").getAttribute("aria-disabled")).toBe("true");
     await click("simon-pad-wink");
     expect(recordSimonResult).not.toHaveBeenCalled();
-    expect(simonStatus()).toContain("watch REVA");
+    expect(simonStatus()).toContain("watch REBOT");
   });
 
   it("loses on a wrong pad, logs the result and plays the consolation", async () => {
@@ -570,7 +570,7 @@ describe("Simon Says", () => {
     await click("simon-start");
     await advance(showTime(1));
     await click("simon-pad-curious");
-    expect(simonStatus()).toContain("REVA couldn't save this game.");
+    expect(simonStatus()).toContain("REBOT couldn't save this game.");
   });
 
   it("a slow save from an earlier game doesn't overwrite the latest result", async () => {
@@ -612,11 +612,11 @@ describe("Focus and Simon Says share the robot", () => {
     expect(byTestId("simon-start").getAttribute("aria-disabled")).toBe("true");
     expect(byTestId("simon-says").textContent).toContain("Finish or reset your focus sprint first.");
     await click("simon-start");
-    expect(simonStatus()).not.toContain("watch REVA");
+    expect(simonStatus()).not.toContain("watch REBOT");
 
     await click("focus-reset");
     await click("simon-start");
-    expect(simonStatus()).toContain("watch REVA");
+    expect(simonStatus()).toContain("watch REBOT");
     expect(byTestId("focus-start").getAttribute("aria-disabled")).toBe("true");
     await click("focus-start");
     expect(startFocus).toHaveBeenCalledTimes(1);
@@ -627,7 +627,7 @@ describe("Focus and Simon Says share the robot", () => {
 // REVA on the Games page
 // ---------------------------------------------------------------------------
 
-describe("REVA on the Games page", () => {
+describe("REBOT on the Games page", () => {
   const gamesReva = () => byTestId("games-reva");
   const bubble = () => byTestId("games-bubble").textContent;
   /** How many times REVA has nodded, hopped and waved. */
@@ -734,12 +734,12 @@ describe("Sprint goal check-in", () => {
       topic: "Eigenvalues",
       achieved: true,
     });
-    expect(byTestId("focus-checkin-result").textContent).toBe("Nice work on Eigenvalues! REVA will remember that.");
+    expect(byTestId("focus-checkin-result").textContent).toBe("Nice work on Eigenvalues! REBOT will remember that.");
     expect(probe.session!.memoryVersion).toBeGreaterThan(before);
     expect(document.querySelector('[data-testid="focus-ask-help"]')).toBeNull();
   });
 
-  it("'Still working on it' saves not-achieved and offers help from REVA in Study Mode", async () => {
+  it("'Still working on it' saves not-achieved and offers help from REBOT in Study Mode", async () => {
     checkinFocus.mockResolvedValueOnce(checkedIn(false));
     streamChat.mockImplementationOnce(async function* (): AsyncGenerator<ChatStreamEvent> {
       yield { event: "done", data: { run_id: "run_1", status: "completed" } };
@@ -760,7 +760,7 @@ describe("Sprint goal check-in", () => {
     expect(request.context).toMatchObject({ study_mode: "socratic" });
   });
 
-  it("'Ask REVA for help' waits while REVA is answering another message", async () => {
+  it("'Ask REBOT for help' waits while REBOT is answering another message", async () => {
     checkinFocus.mockResolvedValueOnce(checkedIn(false));
     // A chat reply that never finishes keeps REVA busy.
     streamChat.mockImplementationOnce(async function* (): AsyncGenerator<ChatStreamEvent> {
@@ -775,7 +775,7 @@ describe("Sprint goal check-in", () => {
     await click("focus-ask-help");
     expect(streamChat).toHaveBeenCalledTimes(1); // only "hello"
     expect(probe.session!.studyMode).toBe(false);
-    expect(focusStatus()).toBe("REVA is still answering in Chat. Try again in a moment.");
+    expect(focusStatus()).toBe("REBOT is still answering in Chat. Try again in a moment.");
   });
 
   it("isn't shown for a sprint without a topic", async () => {
@@ -924,7 +924,7 @@ describe("Focus -> Break -> Focus", () => {
     await click("focus-start");
     expect(startFocus).toHaveBeenCalledWith({ session_id: "student_default", duration_sec: 3000, topic: null });
     await advance(3_000_000);
-    expect(byTestId("focus-break").textContent).toBe("Take a 10m break with REVA");
+    expect(byTestId("focus-break").textContent).toBe("Take a 10m break with REBOT");
     await click("focus-break");
     expect(clock()).toBe("10:00");
     expect(focusStatus()).toContain("Break time: 10 minutes");

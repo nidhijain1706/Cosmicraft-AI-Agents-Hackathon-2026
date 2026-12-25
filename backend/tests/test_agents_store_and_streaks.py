@@ -81,7 +81,7 @@ def test_rewards_prompt_exists_and_injected_into_author_prompts(monkeypatch: Any
     assert res.validation_status == "passed"
     assert len(captured) == 1
     sys_prompt, payload = captured[0]
-    assert "REVA Store & Streak Rewards Companion Rules" in sys_prompt
+    assert "REBOT Store & Streak Rewards Companion Rules" in sys_prompt
     assert payload["store_event"]["item_name"] == "Star Helmet"
     assert payload["store_event"]["coins_needed"] == 100
 

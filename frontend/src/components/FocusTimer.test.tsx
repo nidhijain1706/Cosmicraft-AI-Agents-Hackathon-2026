@@ -149,7 +149,7 @@ describe("Focus coin rewards", () => {
     expect(byTestId("confetti")).toBeNull();
   });
 
-  it("celebrates a milestone with confetti and REVA's own reaction", async () => {
+  it("celebrates a milestone with confetti and REBOT's own reaction", async () => {
     await renderTimer();
     await runSprint(
       completed(
@@ -171,7 +171,7 @@ describe("Focus coin rewards", () => {
     expect(text("focus-status")).toBe("Sprint complete! +20 coins. Day 7 milestone! +120 bonus coins + 1 Streak Freeze");
     expect(byTestId("focus-reward")!.dataset.celebrating).toBe("true");
     expect(byTestId("confetti")).not.toBeNull();
-    expect(text("focus-reward-reva")).toBe("REVA: “Day 7! Full week +120 coins & +1 Streak Freeze!”");
+    expect(text("focus-reward-reva")).toBe("REBOT: “Day 7! Full week +120 coins & +1 Streak Freeze!”");
     expect(robot().dataset.eyes).toBe("wink");
   });
 
@@ -220,7 +220,7 @@ describe("Focus coin rewards", () => {
     await runSprint(completed(rewardSummary({ reaction: reaction("Nice sprint!") })));
     // The sprint's own celebration (excited) is still playing; the reaction's wink is not.
     expect(robot().dataset.eyes).toBe("excited");
-    expect(text("focus-reward-reva")).toBe("REVA: “Nice sprint!”");
+    expect(text("focus-reward-reva")).toBe("REBOT: “Nice sprint!”");
   });
 
   it("explains a sprint too short to earn anything", async () => {
@@ -244,7 +244,7 @@ describe("Focus coin rewards", () => {
     await renderTimer();
     await runSprint(new ApiError("down", 0));
     expect(byTestId("focus-reward")).toBeNull();
-    expect(text("focus-status")).toBe("Sprint complete! REVA couldn't save it this time.");
+    expect(text("focus-status")).toBe("Sprint complete! REBOT couldn't save it this time.");
   });
 
   it("shows nothing for a cancelled sprint, and Reset clears an earlier reward", async () => {

@@ -135,7 +135,7 @@ describe("Star Match", () => {
     expect(cards()).toHaveLength(16);
   });
 
-  it("turns a mismatch back over after a moment, with a tone and REVA's 'so close'", async () => {
+  it("turns a mismatch back over after a moment, with a tone and REBOT's 'so close'", async () => {
     const tone = vi.spyOn(soundSynth, "playTone");
     await renderGame();
     await click("star-match-start");
@@ -220,7 +220,7 @@ describe("Star Match", () => {
       await flip(b);
     }
     expect(byTestId("star-match-saved").textContent).toBe(
-      "REVA couldn't reach the server. Your best is saved on this device.",
+      "REBOT couldn't reach the server. Your best is saved on this device.",
     );
     expect(JSON.parse(window.localStorage.getItem(KEY)!).high_score).toBe(90);
   });

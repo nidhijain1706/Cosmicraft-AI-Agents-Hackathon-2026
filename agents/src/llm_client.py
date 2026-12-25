@@ -1193,7 +1193,7 @@ def _default_mock_behavior(context: dict[str, Any]) -> dict[str, Any]:
                 parts.append(f"Plus: {ambient_hint}!")
             dialogue = " ".join(parts)
         else:
-            dialogue = "Hi there! I'm REVA, your study buddy—what are we tackling today?"
+            dialogue = "Hi there! I'm REBOT, your study buddy—what are we tackling today?"
         return {
             "behavior_id": "beh_mock_proactive_01",
             "name": "proactive_greeting",

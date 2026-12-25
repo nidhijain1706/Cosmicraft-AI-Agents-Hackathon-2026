@@ -86,7 +86,7 @@ export function FocusRewardCard({ reward, storeNudge }: { reward: FocusRewardSum
       )}
       {dialogue && (
         <p className="text-[15px] text-tb-ink/75" data-testid="focus-reward-reva">
-          REVA: “{dialogue}”
+          REBOT: “{dialogue}”
         </p>
       )}
     </section>

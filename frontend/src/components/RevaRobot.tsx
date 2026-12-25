@@ -416,7 +416,7 @@ export function RevaRobot({
       viewBox={VIEW_BOX}
       preserveAspectRatio="xMidYMax meet"
       role="img"
-      aria-label={label ?? `REVA looks ${preset}`}
+      aria-label={label ?? `REBOT looks ${preset}`}
       className={[styles.root, className].filter(Boolean).join(" ")}
       style={rootStyle}
       data-testid={testId}

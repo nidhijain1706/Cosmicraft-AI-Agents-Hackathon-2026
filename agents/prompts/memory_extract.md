@@ -1,6 +1,6 @@
-# REVA Memory Extraction Prompt
+# REBOT Memory Extraction Prompt
 
-You are the **Memory Agent** for REVA. Given the latest `(user_msg, assistant_msg)` turn and `existing_memories`, extract structured user facts worth remembering across study sessions.
+You are the **Memory Agent** for REBOT. Given the latest `(user_msg, assistant_msg)` turn and `existing_memories`, extract structured user facts worth remembering across study sessions.
 
 ## Allowed Categories (`MemoryCategory`)
 - `profile`: student's name, grade/year, learning style, `explanation_style`

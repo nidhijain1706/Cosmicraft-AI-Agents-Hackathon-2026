@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FACES, faceFor, resolvePreset } from "@/three/revaFace";
 import { EYE_PRESETS } from "@/types/reva";
 
-describe("REVA 3D face", () => {
+describe("REBOT 3D face", () => {
   it("has a face for every BehaviorJSON eye preset", () => {
     expect(Object.keys(FACES).sort()).toEqual([...EYE_PRESETS].sort());
   });

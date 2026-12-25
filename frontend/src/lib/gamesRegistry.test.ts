@@ -100,6 +100,6 @@ describe("game bests", () => {
     expect(coinLine(null)).toBe("Saving…");
     expect(coinLine({ saved: true, response: response(5), localBest })).toBe("+5 coins for playing!");
     expect(coinLine({ saved: true, response: response(0), localBest })).toBe("Saved! You've earned today's game coins already.");
-    expect(coinLine({ saved: false, localBest })).toBe("REVA couldn't reach the server. Your best is saved on this device.");
+    expect(coinLine({ saved: false, localBest })).toBe("REBOT couldn't reach the server. Your best is saved on this device.");
   });
 });

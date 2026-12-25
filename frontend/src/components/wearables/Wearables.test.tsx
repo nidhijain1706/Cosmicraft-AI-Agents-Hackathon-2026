@@ -21,7 +21,7 @@ const ALL_SLOTS: RobotWearables = {
   head: itemFixture("helm_star"),
 };
 
-describe("Store wearables on REVA", () => {
+describe("Store wearables on REBOT", () => {
   it("draws nothing extra without wearables (unchanged default robot)", () => {
     render(<RevaRobot />);
     expect(robot().querySelector("[data-part^=wear-]")).toBeNull();
@@ -58,7 +58,7 @@ describe("Store wearables on REVA", () => {
     );
   });
 
-  it("moves body and head items with REVA, but keeps the backdrop still", () => {
+  it("moves body and head items with REBOT, but keeps the backdrop still", () => {
     render(<RevaRobot wearables={ALL_SLOTS} tiltDeg={10} />);
     const head = part("head")!;
     const body = part("body")!;
@@ -69,7 +69,7 @@ describe("Store wearables on REVA", () => {
     expect(body.contains(part("wear-world"))).toBe(false);
   });
 
-  it("tints REVA with the color item's hex", () => {
+  it("tints REBOT with the color item's hex", () => {
     render(<RevaRobot wearables={{ color: itemFixture("color_nebula_violet") }} />);
     const tint = part("wear-color-body")!;
     expect(tint.querySelector("[fill]")?.getAttribute("fill")).toBe("#A78BFA");
@@ -94,8 +94,8 @@ describe("Store wearables on REVA", () => {
   });
 
   it("keeps wearables out of the accessibility tree and pointer events", () => {
-    render(<RevaRobot wearables={ALL_SLOTS} label="REVA" />);
-    expect(robot().getAttribute("aria-label")).toBe("REVA");
+    render(<RevaRobot wearables={ALL_SLOTS} label="REBOT" />);
+    expect(robot().getAttribute("aria-label")).toBe("REBOT");
     for (const layer of robot().querySelectorAll("[data-part^=wear-]")) {
       expect(layer.getAttribute("pointer-events")).toBe("none");
     }

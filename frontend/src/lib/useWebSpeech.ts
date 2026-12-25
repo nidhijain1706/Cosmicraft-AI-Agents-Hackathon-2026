@@ -111,7 +111,7 @@ export const VOICES_WAIT_MS = 1500;
 export const SPEECH_START_TIMEOUT_MS = 5000;
 
 export const VOICE_UNAVAILABLE_MESSAGE =
-  "REVA's voice couldn't play. Check that your computer has a speech voice installed (on Windows: Settings > Time & language > Speech) and that the sound is on.";
+  "REBOT's voice couldn't play. Check that your computer has a speech voice installed (on Windows: Settings > Time & language > Speech) and that the sound is on.";
 
 const languageOf = (lang: string) => lang.toLowerCase().replace("_", "-").split("-")[0];
 const sameLang = (a: string, b: string) => a.toLowerCase().replace("_", "-") === b.toLowerCase().replace("_", "-");

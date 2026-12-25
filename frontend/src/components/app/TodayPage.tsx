@@ -209,8 +209,8 @@ export function TodayPage({
           <button
             type="button"
             onClick={actions.openStudy}
-            aria-label="Study with REVA"
-            title="Study with REVA"
+            aria-label="Study with REBOT"
+            title="Study with REBOT"
             data-testid="today-reva-open-study"
             className={`pointer-events-auto absolute inset-x-[14%] top-[9%] bottom-[11%] cursor-pointer rounded-[40px] ${FOCUS_RING}`}
           />
@@ -241,7 +241,7 @@ export function TodayPage({
           {weakTopic && (
             <UpNextRow
               dot="bg-tb-cobalt"
-              label={`Ask REVA about ${weakTopic}`}
+              label={`Ask REBOT about ${weakTopic}`}
               meta="Study Mode"
               verb="Ask"
               testId="today-next-ask"

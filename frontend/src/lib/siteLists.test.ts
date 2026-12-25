@@ -78,7 +78,7 @@ describe("siteLists: sorting a site", () => {
     expect(categorizeHost("mail.google.com", lists)).toBe("distraction");
   });
 
-  it("counts a site on both lists as study, and REVA's own site as study", () => {
+  it("counts a site on both lists as study, and REBOT's own site as study", () => {
     expect(categorizeHost("both.com", { allowlist: ["both.com"], blocklist: ["both.com"] })).toBe("study");
     expect(categorizeHost("reva.example.org", lists, "reva.example.org")).toBe("study");
   });

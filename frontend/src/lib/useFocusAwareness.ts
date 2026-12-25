@@ -320,14 +320,14 @@ function cameraErrorText(error: unknown): string {
       case "permission":
         return "Camera permission is blocked. Allow the camera for this site in your browser, then try again.";
       case "unsupported":
-        return "This browser can't share a camera with web pages. Everything else in REVA still works.";
+        return "This browser can't share a camera with web pages. Everything else in REBOT still works.";
       case "model":
-        return "Focus Cam couldn't load its on-device model (are you offline?). Everything else in REVA still works.";
+        return "Focus Cam couldn't load its on-device model (are you offline?). Everything else in REBOT still works.";
       case "camera":
         return "Focus Cam couldn't open the camera. Is another app using it?";
     }
   }
-  return "Focus Cam couldn't start. Everything else in REVA still works.";
+  return "Focus Cam couldn't start. Everything else in REBOT still works.";
 }
 
 /** Abort a request after the check-in timeout, so REVA never leaves a student waiting. */
@@ -877,7 +877,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
         if (mountedRef.current) applySiteLists(next);
         return null;
       } catch {
-        return "Couldn't save your site lists (is REVA's server running?). Nothing changed; try again in a moment.";
+        return "Couldn't save your site lists (is REBOT's server running?). Nothing changed; try again in a moment.";
       }
     },
     [applySiteLists, sessionId],

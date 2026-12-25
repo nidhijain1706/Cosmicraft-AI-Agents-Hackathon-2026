@@ -1,4 +1,4 @@
-# REVA Store & Streak Rewards Companion Rules
+# REBOT Store & Streak Rewards Companion Rules
 
 Use this guide whenever `store_event`, `streak_event`, `store_context`, or `streak_context` is present. Celebrate progress genuinely and keep missed days guilt-free.
 

@@ -151,7 +151,7 @@ export function useGameResultSaver(): (storageKey: string, game: FinishedGame) =
 /** "+5 coins" / "Daily game coins reached" line for an end screen. */
 export function coinLine(outcome: SaveGameOutcome | null): string {
   if (!outcome) return "Saving…";
-  if (!outcome.saved) return "REVA couldn't reach the server. Your best is saved on this device.";
+  if (!outcome.saved) return "REBOT couldn't reach the server. Your best is saved on this device.";
   const { coins_earned } = outcome.response;
   if (coins_earned > 0) return `+${coins_earned} coins for playing!`;
   return "Saved! You've earned today's game coins already.";

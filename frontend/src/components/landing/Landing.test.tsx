@@ -63,18 +63,18 @@ describe("Landing", () => {
       "wardrobe",
     ]);
     expect(scene("hero").textContent).toContain(
-      "REVA remembers your exam, sits with you for 60 minutes a day and plays Simon Says on your breaks.",
+      "REBOT remembers your exam, sits with you for 60 minutes a day and plays Simon Says on your breaks.",
     );
     expect(scene("hero").textContent).toContain("Remembers your exam. Sits with you 60 minutes a day.");
     expect(scene("memory").querySelector("h2")!.textContent).toBe("It remembers you");
     expect(scene("memory").textContent).toContain(
-      "Tell REVA once. Next week it still knows your exam is Friday and that eigenvalues are the hard part.",
+      "Tell REBOT once. Next week it still knows your exam is Friday and that eigenvalues are the hard part.",
     );
     expect(scene("focus").querySelector("h2")!.textContent).toBe("Sprint, then play");
     expect(scene("focus").textContent).toContain(
       "25 minutes on one topic, a check-in, then five minutes of Simon Says. 60 minutes a day keeps the streak.",
     );
-    expect(scene("wardrobe").querySelector("h2")!.textContent).toBe("Dress REVA up");
+    expect(scene("wardrobe").querySelector("h2")!.textContent).toBe("Dress REBOT up");
     expect(scene("wardrobe").textContent).toContain(
       "Every finished sprint pays coins. Spend them on a Cozy Beanie for 90, or save for the Galaxy Suit at 600.",
     );
@@ -85,7 +85,7 @@ describe("Landing", () => {
 
   it("links the buttons, nav and footer to the right places", () => {
     render(<Landing />);
-    for (const a of linksNamed("Meet REVA")) expect(a.getAttribute("href")).toBe("/app");
+    for (const a of linksNamed("Meet REBOT")) expect(a.getAttribute("href")).toBe("/app");
     for (const a of linksNamed("Start studying")) expect(a.getAttribute("href")).toBe("/app/focus");
     for (const [sectionId, label, href] of [
       ["memory", "Open Memory →", "/app/memory"],
@@ -103,12 +103,12 @@ describe("Landing", () => {
       expect(buttons[0].className).toContain("mt-2");
       expect(buttons[0].className).not.toContain("max-md:hidden");
     }
-    expect(linksNamed("Meet REVA").length).toBeGreaterThanOrEqual(2);
+    expect(linksNamed("Meet REBOT").length).toBeGreaterThanOrEqual(2);
     expect(linksNamed("Sign in")).toEqual([]);
     expect(linksNamed("How it works")[0].getAttribute("href")).toBe("#memory");
     const nav = document.querySelector('nav[aria-label="Main"]')!;
     expect([...nav.querySelectorAll("a")].map((a) => a.textContent?.trim())).toEqual([
-      "REVA",
+      "REBOT",
       "How it works",
       "Focus",
       "Wardrobe",
@@ -141,7 +141,7 @@ describe("Landing", () => {
     render(<Landing />);
     await act(async () => {});
     const memory = scene("memory").querySelector("svg[data-scene=memory]")!;
-    expect(memory.textContent).toContain("Tell REVA");
+    expect(memory.textContent).toContain("Tell REBOT");
     expect(memory.textContent).not.toContain("Aarav");
   });
 

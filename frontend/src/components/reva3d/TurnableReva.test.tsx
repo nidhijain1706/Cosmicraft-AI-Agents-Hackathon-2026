@@ -15,7 +15,7 @@ const slider = () => byTestId("wardrobe-turn-turn");
 
 async function mount() {
   await act(async () => {
-    render(<TurnableReva testId="wardrobe-reva" turnTestId="wardrobe-turn" label="REVA in the wardrobe" />);
+    render(<TurnableReva testId="wardrobe-reva" turnTestId="wardrobe-turn" label="REBOT in the wardrobe" />);
   });
 }
 
@@ -28,7 +28,7 @@ function pointer(type: string, clientX: number, extra: Record<string, unknown> =
 }
 
 describe("TurnableReva", () => {
-  it("is a slider for REVA's angle, facing front to start", async () => {
+  it("is a slider for REBOT's angle, facing front to start", async () => {
     await mount();
     expect(byTestId("wardrobe-reva").getAttribute("data-renderer")).toBe("3d");
     expect(slider().getAttribute("role")).toBe("slider");

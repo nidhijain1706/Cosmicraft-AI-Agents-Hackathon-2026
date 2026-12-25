@@ -838,7 +838,7 @@ def _print_summary(report: dict[str, Any]) -> None:
     streak = report["summary"]["streak_reaction"]
     focus = report["summary"]["focus_awareness"]
     quiz = report["summary"]["quiz_generate"]
-    print(f"REVA Agent Eval Suite (provider={report['provider']}, model={report['model']})")
+    print(f"REBOT Agent Eval Suite (provider={report['provider']}, model={report['model']})")
     print(
         f"  Behavior compliance : {b['compliant']}/{b['total']} "
         f"({b['schema_compliance_rate'] * 100:.1f}%)"
@@ -893,7 +893,7 @@ def _print_summary(report: dict[str, Any]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint for REVA Agent evaluations."""
-    parser = argparse.ArgumentParser(description="Run REVA Agent benchmark evaluations.")
+    parser = argparse.ArgumentParser(description="Run REBOT Agent benchmark evaluations.")
     parser.add_argument(
         "--provider",
         choices=["google", "openai", "anthropic", "mock"],

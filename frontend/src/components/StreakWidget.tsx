@@ -76,7 +76,7 @@ function describeRestDayError(error: unknown): string {
   if (error instanceof ApiError && error.status !== 0) {
     return `Couldn't start the rest day (HTTP ${error.status}). Please try again.`;
   }
-  return "REVA can't reach the backend right now. Try again in a moment.";
+  return "REBOT can't reach the backend right now. Try again in a moment.";
 }
 
 /** Streak, today's minutes and coins on one line, for the top of the Focus tab. */
@@ -176,7 +176,7 @@ export function StreakWidget({ className = "" }: { className?: string }) {
       {status === "offline" && (
         <div className="flex flex-col items-start gap-2" data-testid="streak-offline">
           <p className="text-[15px] text-tb-ink">
-            REVA can&apos;t reach the backend, so your streak can&apos;t load right now.
+            REBOT can&apos;t reach the backend, so your streak can&apos;t load right now.
           </p>
           <button
             type="button"

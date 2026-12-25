@@ -58,9 +58,9 @@ interface Loaded {
 
 function loadError(error: unknown): string {
   if (error instanceof ApiError && error.status > 0) {
-    return `Couldn't load REVA's memory (HTTP ${error.status}).`;
+    return `Couldn't load REBOT's memory (HTTP ${error.status}).`;
   }
-  return "Couldn't load REVA's memory. Is the REVA backend running?";
+  return "Couldn't load REBOT's memory. Is the REBOT backend running?";
 }
 
 export function MemoryDashboard() {
@@ -162,7 +162,7 @@ export function MemoryDashboard() {
   async function saveEdit() {
     if (!editing || !editingFact) return;
     if (pendingId) {
-      setEditing({ ...editing, error: "Wait a moment: REVA is still saving another change." });
+      setEditing({ ...editing, error: "Wait a moment: REBOT is still saving another change." });
       return;
     }
     const value = editing.draft.trim();
@@ -237,7 +237,7 @@ export function MemoryDashboard() {
     if (busy !== null) {
       // The server saves a reply when it finishes, which would land after the
       // reset and bring that exchange back on the next reload.
-      setNotice("REVA is still replying. Reset All once the reply has finished.");
+      setNotice("REBOT is still replying. Reset All once the reply has finished.");
       setConfirmReset(false);
       return;
     }
@@ -256,7 +256,7 @@ export function MemoryDashboard() {
       void refreshStreaks();
       setEditing(null);
       refocusRef.current = HEADING;
-      setNotice(`Cleared ${deleted_count} memor${deleted_count === 1 ? "y" : "ies"}. REVA is starting fresh.`);
+      setNotice(`Cleared ${deleted_count} memor${deleted_count === 1 ? "y" : "ies"}. REBOT is starting fresh.`);
     } catch {
       setNotice("Couldn't reset memories. Please try again.");
     } finally {
@@ -277,12 +277,12 @@ export function MemoryDashboard() {
 
   const meters = (
     <section
-      aria-label="REVA's mood and personality"
+      aria-label="REBOT's mood and personality"
       data-testid="personality-meters"
       className="flex flex-col gap-4"
     >
       <h3 className="border-b border-tb-cloud-floor pb-3 text-[15px] font-medium text-tb-muted">
-        REVA&apos;s mood right now:{" "}
+        REBOT&apos;s mood right now:{" "}
         <span className="capitalize text-tb-ink" data-testid="personality-mood">
           {personality?.mood ?? "unknown"}
         </span>
@@ -315,7 +315,7 @@ export function MemoryDashboard() {
         );
       })}
       <p className="text-[15px] leading-relaxed text-tb-muted">
-        Mood rises when you finish sprints and dips if you skip days. It changes how REVA talks, never what it
+        Mood rises when you finish sprints and dips if you skip days. It changes how REBOT talks, never what it
         teaches.
       </p>
     </section>
@@ -325,7 +325,7 @@ export function MemoryDashboard() {
     <section aria-labelledby={titleId} data-testid="memory-dashboard" className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id={titleId} ref={headingRef} tabIndex={-1} className="text-[17px] text-tb-muted focus:outline-none">
-          What REVA remembers about you
+          What REBOT remembers about you
         </h2>
         <button
           type="button"
@@ -357,13 +357,13 @@ export function MemoryDashboard() {
             </div>
           )}
 
-          {firstLoad && <p className="text-[16.5px] text-tb-muted">Loading REVA&apos;s memory…</p>}
+          {firstLoad && <p className="text-[16.5px] text-tb-muted">Loading REBOT&apos;s memory…</p>}
 
           {empty && (
             <div data-testid="memory-empty" className="flex flex-col gap-2 rounded-[16px] bg-tb-cloud p-6">
-              <p className="text-[17px] font-medium text-tb-ink">REVA doesn&apos;t remember anything yet</p>
+              <p className="text-[17px] font-medium text-tb-ink">REBOT doesn&apos;t remember anything yet</p>
               <p className="max-w-md text-[15px] text-tb-muted">
-                Tell REVA your name and what you&apos;re studying in Chat, finish a focus sprint, or play Simon Says.
+                Tell REBOT your name and what you&apos;re studying in Chat, finish a focus sprint, or play Simon Says.
                 New memories show up here right away.
               </p>
             </div>
@@ -501,7 +501,7 @@ export function MemoryDashboard() {
               {confirmReset ? (
                 <>
                   <span className="text-tb-ink">
-                    Reset everything REVA knows? This also clears your coins, wardrobe, streak and chat history.
+                    Reset everything REBOT knows? This also clears your coins, wardrobe, streak and chat history.
                   </span>
                   <button
                     type="button"
@@ -523,7 +523,7 @@ export function MemoryDashboard() {
                 </>
               ) : (
                 <p className="text-tb-muted">
-                  REVA only remembers what you tell it.{" "}
+                  REBOT only remembers what you tell it.{" "}
                   <button
                     type="button"
                     onClick={() => setConfirmReset(true)}
