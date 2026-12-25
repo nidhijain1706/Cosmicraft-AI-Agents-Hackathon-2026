@@ -88,7 +88,7 @@ describe("Landing", () => {
     for (const a of linksNamed("Meet REVA")) expect(a.getAttribute("href")).toBe("/app");
     for (const a of linksNamed("Start studying")) expect(a.getAttribute("href")).toBe("/app/focus");
     expect(linksNamed("Meet REVA").length).toBeGreaterThanOrEqual(2);
-    expect(linksNamed("Sign in")[0].getAttribute("href")).toBe("/app");
+    expect(linksNamed("Sign in")).toEqual([]);
     expect(linksNamed("How it works")[0].getAttribute("href")).toBe("#memory");
     const nav = document.querySelector('nav[aria-label="Main"]')!;
     expect([...nav.querySelectorAll("a")].map((a) => a.textContent?.trim())).toEqual([
@@ -96,8 +96,8 @@ describe("Landing", () => {
       "How it works",
       "Focus",
       "Wardrobe",
-      "Sign in",
     ]);
+    expect(nav.querySelector("div")?.className).toContain("max-md:hidden");
     const footer = document.querySelector('nav[aria-label="Footer"]')!;
     expect([...footer.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Study", "/app/study"],
