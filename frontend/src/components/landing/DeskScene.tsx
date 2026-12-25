@@ -463,8 +463,6 @@ function applyState(
 // The scene
 // ---------------------------------------------------------------------------
 
-const LOADED_KEY = "reva-landing-loaded";
-
 interface DeskProps {
   onReady: () => void;
   facts: DeskFacts;
@@ -615,22 +613,15 @@ function Desk({ onReady, facts, navigate }: DeskProps) {
     return () => ctx.revert();
   }, [invalidate]);
 
-  // Load-in, once per session: desk up, objects drop in, REVA lands and waves, copy fades up.
+  // Load-in on every visit/reload at the top of the page: desk up, objects drop in, REBOT lands and waves, copy fades up.
   useEffect(() => {
     const copy = document.querySelector<HTMLElement>("#hero [data-scene-copy]");
-    let seen = false;
-    try {
-      seen = sessionStorage.getItem(LOADED_KEY) === "1";
-      sessionStorage.setItem(LOADED_KEY, "1");
-    } catch {
-      // Private mode: play it every time.
-    }
     // The walk starts a moment after REVA has landed (or at once if the load-in is skipped).
     const startTour = (delay: number) => window.setTimeout(() => {
       touring.current = true;
       invalidate();
     }, delay);
-    if (seen || window.scrollY > 40) {
+    if (window.scrollY > 40) {
       const timer = startTour(1500);
       return () => window.clearTimeout(timer);
     }
