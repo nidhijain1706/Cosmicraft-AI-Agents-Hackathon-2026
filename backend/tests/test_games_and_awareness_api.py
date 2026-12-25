@@ -760,8 +760,10 @@ def test_memory_reset_wipes_awareness_settings_scoped_to_session(
 
 def test_legacy_db_migration_adds_game_scores_metadata_and_awareness_table(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """init_db idempotently migrates an older DB lacking game_scores.metadata_json."""
+    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "off")
     legacy_db = tmp_path / "legacy.db"
     with sqlite3.connect(legacy_db) as conn:
         conn.execute(
