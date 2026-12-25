@@ -9,6 +9,7 @@ import {
   classifyFace,
   createFocusCamDetector,
   frameSignals,
+  withQuietMediaPipeLogs,
   type BlendshapeScore,
   type FrameReading,
   type Point,
@@ -507,5 +508,25 @@ describe("createFocusCamDetector", () => {
     await vi.advanceTimersByTimeAsync(4000);
     detector.stop();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("filters benign MediaPipe/TFLite INFO and delegate chatter without hiding real errors", () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      withQuietMediaPipeLogs(() => {
+        console.error("INFO: Created TensorFlow Lite XNNPACK delegate for CPU.");
+        console.warn("W1225 19:12:13.557000 1900640 gl_context.cc:1060] OpenGL error checking is disabled");
+        console.error("Real error: WebGL context failed");
+        console.warn("Real warning");
+      });
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(errorSpy).toHaveBeenCalledWith("Real error: WebGL context failed");
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenCalledWith("Real warning");
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
   });
 });

@@ -429,50 +429,110 @@ function defaultVideo(): HTMLVideoElement {
   return video;
 }
 
-/** Load MediaPipe and both models, preferring the GPU and falling back to the CPU. */
-async function loadMediaPipeModels(): Promise<VisionModels> {
-  const vision = await import("@mediapipe/tasks-vision");
-  const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
-  const withDelegate = async <T>(create: (delegate: "GPU" | "CPU") => Promise<T>): Promise<T> => {
-    try {
-      return await create("GPU");
-    } catch {
-      return create("CPU");
+const MEDIAPIPE_NOISE =
+  /^(?:INFO:\s*(?:Created TensorFlow Lite|XNNPACK)\b|W\d{4}\s+\d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+\S+\.cc:\d+\])/;
+
+let activeMediaPipeFilterCount = 0;
+let savedConsoleError: typeof console.error | null = null;
+let savedConsoleWarn: typeof console.warn | null = null;
+
+function isMediaPipeNoise(args: unknown[]): boolean {
+  return typeof args[0] === "string" && MEDIAPIPE_NOISE.test(args[0].trimStart());
+}
+
+function acquireMediaPipeConsoleFilter(): () => void {
+  if (activeMediaPipeFilterCount === 0) {
+    const origError = console.error;
+    const origWarn = console.warn;
+    savedConsoleError = origError;
+    savedConsoleWarn = origWarn;
+    console.error = (...args: unknown[]) => {
+      if (!isMediaPipeNoise(args)) origError.apply(console, args);
+    };
+    console.warn = (...args: unknown[]) => {
+      if (!isMediaPipeNoise(args)) origWarn.apply(console, args);
+    };
+  }
+  activeMediaPipeFilterCount += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeMediaPipeFilterCount = Math.max(0, activeMediaPipeFilterCount - 1);
+    if (activeMediaPipeFilterCount === 0) {
+      if (savedConsoleError) console.error = savedConsoleError;
+      if (savedConsoleWarn) console.warn = savedConsoleWarn;
+      savedConsoleError = null;
+      savedConsoleWarn = null;
     }
   };
-  const faces = await withDelegate((delegate) =>
-    vision.FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate },
-      runningMode: "VIDEO",
-      numFaces: 1,
-      outputFaceBlendshapes: true,
-    }),
-  );
-  const phones = await withDelegate((delegate) =>
-    vision.ObjectDetector.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: PHONE_MODEL_URL, delegate },
-      runningMode: "VIDEO",
-      categoryAllowlist: ["cell phone"],
-      scoreThreshold: 0.5,
-      maxResults: 1,
-    }),
-  ).catch((error: unknown) => {
-    faces.close();
-    throw error;
-  });
-  return {
-    read(video, timestampMs) {
-      const face = faces.detectForVideo(video, timestampMs);
-      const objects = phones.detectForVideo(video, timestampMs);
-      return {
-        face: face.faceLandmarks[0] ?? null,
-        blendshapes: face.faceBlendshapes[0]?.categories ?? [],
-        phoneSeen: objects.detections.some((d) => d.categories.some((c) => c.categoryName === "cell phone")),
-      };
-    },
-    close() {
+}
+
+/**
+ * Emscripten routes MediaPipe/TFLite C++ stderr (`INFO:` / `W...` delegate notices)
+ * through `console.error`, which triggers Next.js dev error overlays even when Focus Cam
+ * succeeds cleanly. Silence only those known benign lines while running MediaPipe calls.
+ */
+export function withQuietMediaPipeLogs<T>(fn: () => T): T {
+  const release = acquireMediaPipeConsoleFilter();
+  try {
+    return fn();
+  } finally {
+    release();
+  }
+}
+
+/** Load MediaPipe and both models, preferring the GPU and falling back to the CPU. */
+async function loadMediaPipeModels(): Promise<VisionModels> {
+  const release = acquireMediaPipeConsoleFilter();
+  try {
+    const vision = await import("@mediapipe/tasks-vision");
+    const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
+    const withDelegate = async <T>(create: (delegate: "GPU" | "CPU") => Promise<T>): Promise<T> => {
+      try {
+        return await create("GPU");
+      } catch {
+        return create("CPU");
+      }
+    };
+    const faces = await withDelegate((delegate) =>
+      vision.FaceLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate },
+        runningMode: "VIDEO",
+        numFaces: 1,
+        outputFaceBlendshapes: true,
+      }),
+    );
+    const phones = await withDelegate((delegate) =>
+      vision.ObjectDetector.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: PHONE_MODEL_URL, delegate },
+        runningMode: "VIDEO",
+        categoryAllowlist: ["cell phone"],
+        scoreThreshold: 0.5,
+        maxResults: 1,
+      }),
+    ).catch((error: unknown) => {
       faces.close();
-      phones.close();
-    },
-  };
+      throw error;
+    });
+    return {
+      read(video, timestampMs) {
+        return withQuietMediaPipeLogs(() => {
+          const face = faces.detectForVideo(video, timestampMs);
+          const objects = phones.detectForVideo(video, timestampMs);
+          return {
+            face: face.faceLandmarks[0] ?? null,
+            blendshapes: face.faceBlendshapes[0]?.categories ?? [],
+            phoneSeen: objects.detections.some((d) => d.categories.some((c) => c.categoryName === "cell phone")),
+          };
+        });
+      },
+      close() {
+        faces.close();
+        phones.close();
+      },
+    };
+  } finally {
+    release();
+  }
 }
