@@ -74,12 +74,6 @@ function Nav() {
           <a href="#wardrobe" className={`text-[17px] max-md:hidden ${FOCUS_RING} rounded`}>
             Wardrobe
           </a>
-          <Link
-            href="/app"
-            className={`rounded-[14px] bg-desk-ink px-5 pt-2.5 pb-2 text-[17px] font-medium text-white shadow-[0_4px_0_#0e1430] ${FOCUS_RING}`}
-          >
-            Sign in
-          </Link>
         </div>
       </nav>
     </header>

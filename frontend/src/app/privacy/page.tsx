@@ -17,7 +17,7 @@ export default function PrivacyPage() {
         </Link>
         <h1 className="font-display text-[clamp(44px,6vw,72px)] leading-[0.98] tracking-[-0.035em]">Privacy</h1>
         <p className="text-desk-pencil">
-          REVA is a hackathon project. There are no accounts: &ldquo;Sign in&rdquo; simply opens the app.
+          REVA is a hackathon project. There are no accounts: &ldquo;Meet REVA&rdquo; simply opens the app.
         </p>
         <h2 className="font-display text-[28px] tracking-[-0.02em]">What REVA keeps</h2>
         <p className="text-desk-pencil">
