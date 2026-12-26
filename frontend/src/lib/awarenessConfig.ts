@@ -7,11 +7,11 @@
  * visit without the backend still uses them. Anything missing or out of range
  * falls back to the default.
  *
- * Thresholds are deliberately conservative: REVA would rather miss a sleepy
+ * Thresholds are deliberately conservative: REBOT would rather miss a sleepy
  * moment than check in on a student who is fine (docs/FOCUS_AWARENESS_PRIVACY.md).
  */
 
-import type { AwarenessThresholds } from "@/types/reva";
+import type { AwarenessThresholds } from "@/types/rebot";
 
 /** Backend defaults (§11.4). */
 export const DEFAULT_AWARENESS_THRESHOLDS: Readonly<AwarenessThresholds> = {
@@ -20,14 +20,14 @@ export const DEFAULT_AWARENESS_THRESHOLDS: Readonly<AwarenessThresholds> = {
   phone_threshold_sec: 60,
   head_turned_threshold_sec: 60,
   away_threshold_sec: 60,
-  // Screen Watch: about 3 minutes on a distracting or unknown site, or away from REVA's tab.
+  // Screen Watch: about 3 minutes on a distracting or unknown site, or away from REBOT's tab.
   site_threshold_sec: 180,
   // Yawning: 3 yawns within 10 minutes.
   yawn_count_threshold: 3,
   yawn_window_sec: 600,
   // "Mostly present": the signal is on for at least 80% of its window.
   window_presence_ratio: 0.8,
-  // At least 5 minutes from one check-in to the next (5 to 15), counted from when REVA asked:
+  // At least 5 minutes from one check-in to the next (5 to 15), counted from when REBOT asked:
   // a student still on the phone after an unanswered check-in is asked again 5 minutes later.
   signal_cooldown_sec: 300,
   // "Studying" / "I'm fine": that kind of check-in stays quiet 25 minutes (20 to 30).
@@ -49,7 +49,7 @@ export const AWARENESS_THRESHOLD_RANGES: Readonly<Record<keyof AwarenessThreshol
 };
 
 /**
- * What REVA can check in about, most important first: if several hold at the
+ * What REBOT can check in about, most important first: if several hold at the
  * same moment, only the first one is asked about.
  */
 export const CHECK_IN_PRIORITY = ["drowsy", "phone", "site", "head_turned", "away"] as const;
@@ -67,7 +67,7 @@ export const AWARENESS_TIMING = {
   evaluateEveryMs: 1000,
   /** Camera analysis rate: 2.5 frames a second (2 to 3 FPS), never video rate. */
   cameraFrameIntervalMs: 400,
-  /** REVA's check-in line from the backend; slower than this, she uses her offline line. */
+  /** REBOT's check-in line from the backend; slower than this, she uses her offline line. */
   checkInRequestTimeoutMs: 8000,
   /** Screen Watch: a site check-in this soon after a break ends counts as drifting (20 minutes). */
   driftAfterBreakSec: 1200,
@@ -86,7 +86,7 @@ export const AWARENESS_TIMING = {
 } as const;
 
 /** Where the last thresholds from the backend are kept for offline visits. */
-export const AWARENESS_THRESHOLDS_STORAGE_KEY = "reva:awareness-thresholds:v2";
+export const AWARENESS_THRESHOLDS_STORAGE_KEY = "rebot:awareness-thresholds:v2";
 
 /**
  * Thresholds from untrusted input (the backend, localStorage): each value

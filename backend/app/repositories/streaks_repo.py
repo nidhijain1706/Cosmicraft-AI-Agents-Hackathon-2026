@@ -39,7 +39,7 @@ class RestDayAlreadyClaimedError(RuntimeError):
 
 
 class LocalDateOutOfRangeError(ValueError):
-    """Raised when client local_date exceeds REVA_MAX_LOCAL_DATE_SKEW_DAYS from server UTC."""
+    """Raised when client local_date exceeds REBOT_MAX_LOCAL_DATE_SKEW_DAYS from server UTC."""
 
     def __init__(self, local_date: date, utc_today: date, max_skew: int) -> None:
         self.local_date = local_date

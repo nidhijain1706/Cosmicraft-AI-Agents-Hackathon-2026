@@ -3,7 +3,7 @@
  * and helpers to build wallet responses.
  */
 
-import type { EquippedItems, StoreCatalogResponse, StoreItem, StoreStateResponse } from "@/types/reva";
+import type { EquippedItems, StoreCatalogResponse, StoreItem, StoreStateResponse } from "@/types/rebot";
 
 export const CATALOG_ITEMS: StoreItem[] = [
   { id: "face_focus_glasses", name: "Cyber Focus Glasses", description: "Round study glasses.", category: "accessories", slot: "face", price: 40, asset_key: "focus_glasses", color_hex: null, badge: "starter" },

@@ -2,18 +2,18 @@
 
 /**
  * Today (Toy Box, frame d1-today): one Cobalt block with today's minutes,
- * the next sprint and the streak, a big REVA saying "Hello <name>, Welcome
- * back!" (GET /v1/memory/welcome) and a plain "Up next" list. Clicking REVA
+ * the next sprint and the streak, a big REBOT saying "Hello <name>, Welcome
+ * back!" (GET /v1/memory/welcome) and a plain "Up next" list. Clicking REBOT
  * opens Study.
  *
- * On load the bar fills with a spring, the minutes roll up from 0 and REVA
- * hops once while its bubble pops in. At the daily goal REVA celebrates.
+ * On load the bar fills with a spring, the minutes roll up from 0 and REBOT
+ * hops once while its bubble pops in. At the daily goal REBOT celebrates.
  * Reduced motion: everything shows in its final state.
  */
 
 import { useEffect, useRef, useState } from "react";
 
-import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
+import { useRebotSession, useRebotStore, useRebotStreaks } from "@/components/RebotSession";
 import {
   goalFraction,
   storeSuggestion,
@@ -21,7 +21,7 @@ import {
   subjectLine,
   type MemoryMap,
 } from "@/components/app/todayData";
-import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
+import { RebotAvatar } from "@/components/rebot3d/RebotAvatar";
 import { getWelcome } from "@/lib/api";
 import { DAILY_GOAL_MINUTES } from "@/lib/useStreaks";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
@@ -75,9 +75,9 @@ export function TodayPage({
   /** Whether Today is the page on screen (the workspace keeps every page mounted). */
   onScreen?: boolean;
 }) {
-  const { sessionId, memoryVersion, sayAloud } = useRevaSession();
+  const { sessionId, memoryVersion, sayAloud } = useRebotSession();
   const [welcome, setWelcome] = useState<string | null>(null);
-  // Asked again when memories change, so a name told to REVA shows up here.
+  // Asked again when memories change, so a name told to REBOT shows up here.
   useEffect(() => {
     const controller = new AbortController();
     getWelcome(sessionId, controller.signal)
@@ -88,7 +88,7 @@ export function TodayPage({
     return () => controller.abort();
   }, [sessionId, memoryVersion]);
 
-  // With Voice on, REVA says the welcome (and nothing else) once each time the
+  // With Voice on, REBOT says the welcome (and nothing else) once each time the
   // student arrives in the app: on load, and on coming back from the landing
   // page, when React re-runs this page's effects. Moving between the app's own
   // pages doesn't repeat it, and neither does a name being learned later.
@@ -101,8 +101,8 @@ export function TodayPage({
     greetOnArrival.current = false;
     sayAloud(welcome);
   }, [welcome, onScreen, sayAloud]);
-  const { streak } = useRevaStreaks();
-  const { catalog, ownedItems, coins, status: storeStatus, wornWearables } = useRevaStore();
+  const { streak } = useRebotStreaks();
+  const { catalog, ownedItems, coins, status: storeStatus, wornWearables } = useRebotStore();
   const reducedMotion = usePrefersReducedMotion();
 
   const minutes = streak?.today_minutes ?? 0;
@@ -131,14 +131,14 @@ export function TodayPage({
 
   return (
     <div data-testid="today-page" className="flex flex-col gap-10">
-      {/* The block lays out by its own width (a container query), not the window's: REVA
+      {/* The block lays out by its own width (a container query), not the window's: REBOT
           stands beside the text only when the block is wide enough for both. Narrower, she
           stands on top and the text runs underneath, so the two never overlap. */}
       <div data-testid="today-hero" className="@container relative mt-24 sm:mt-28 lg:mt-20">
         <div className="relative rounded-[30px] bg-tb-cobalt px-6 pt-48 pb-6 text-white @3xl:px-12 @3xl:pt-11 @3xl:pb-11">
           <div data-testid="today-hero-text" className="@3xl:max-w-[58%] @5xl:max-w-[52%]">
-            {/* Where the card is too narrow for the bubble beside REVA (most Windows
-                laptops at 125-150% scaling), REVA's welcome sits at the top of the card. */}
+            {/* Where the card is too narrow for the bubble beside REBOT (most Windows
+                laptops at 125-150% scaling), REBOT's welcome sits at the top of the card. */}
             <p
               key={bubble}
               role="status"
@@ -189,21 +189,21 @@ export function TodayPage({
           </div>
         </div>
 
-        {/* REVA stands on the block's top edge, head above it. */}
+        {/* REBOT stands on the block's top edge, head above it. */}
         <div
-          data-testid="today-reva-stage"
+          data-testid="today-rebot-stage"
           className="pointer-events-none absolute -top-24 right-[4%] h-[300px] w-[60%] sm:-top-28 lg:-top-24 @3xl:right-[3%] @3xl:h-[520px] @3xl:w-[32%] @5xl:right-[14%] @5xl:h-[600px] @5xl:lg:h-[540px]"
         >
-          <RevaAvatar
+          <RebotAvatar
             eyes={done ? "excited" : "happy"}
             paint="#ffc83d"
             wearables={wornWearables}
             hop={hop}
             shadow={false}
-            testId="today-reva"
+            testId="today-rebot"
             className="absolute inset-0"
           />
-          {/* Clicking REVA opens Study. Only REVA's body takes the click: the
+          {/* Clicking REBOT opens Study. Only REBOT's body takes the click: the
               rest of this box is see-through and must not cover the block's
               own buttons. */}
           <button
@@ -211,7 +211,7 @@ export function TodayPage({
             onClick={actions.openStudy}
             aria-label="Study with REBOT"
             title="Study with REBOT"
-            data-testid="today-reva-open-study"
+            data-testid="today-rebot-open-study"
             className={`pointer-events-auto absolute inset-x-[14%] top-[9%] bottom-[11%] cursor-pointer rounded-[40px] ${FOCUS_RING}`}
           />
           <p

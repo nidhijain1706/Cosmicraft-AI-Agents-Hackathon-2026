@@ -2,14 +2,14 @@
 
 /**
  * Connects `AppWorkspace` to the Next router: the URL picks the page, and
- * nav links push the new URL. `RevaSessionProvider` mounts here, once, in
+ * nav links push the new URL. `RebotSessionProvider` mounts here, once, in
  * the /app layout, so the conversation, timer and wallet survive navigation.
  */
 
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect } from "react";
 
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import { AppWorkspace } from "@/components/app/AppWorkspace";
 import { APP_VIEWS, hrefForView, viewForPath, type AppViewId } from "@/components/app/appViews";
 
@@ -29,8 +29,8 @@ export function AppShell() {
     for (const view of APP_VIEWS) router.prefetch(view.href);
   }, [router]);
   return (
-    <RevaSessionProvider>
+    <RebotSessionProvider>
       <AppWorkspace active={viewForPath(pathname)} onNavigate={navigate} />
-    </RevaSessionProvider>
+    </RebotSessionProvider>
   );
 }

@@ -12,10 +12,10 @@
   height: 0.7rem;
   border-radius: 1px;
   opacity: 0;
-  animation: reva-confetti-fall 1.6s ease-in forwards;
+  animation: rebot-confetti-fall 1.6s ease-in forwards;
 }
 
-@keyframes reva-confetti-fall {
+@keyframes rebot-confetti-fall {
   0% {
     opacity: 1;
     transform: translateY(0) rotate(0deg);

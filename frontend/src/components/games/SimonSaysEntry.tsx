@@ -2,7 +2,7 @@
 
 /**
  * Simon Says in the games registry: the existing `SimonSaysGame`, unchanged,
- * with REVA's coaching bubble and moves (nod, hop, wave) on top, and its best
+ * with REBOT's coaching bubble and moves (nod, hop, wave) on top, and its best
  * kept on this device too. Simon still reports to `POST /v1/games/simon/result`.
  *
  * Simon keeps running while the Games page is hidden (as before): its
@@ -20,7 +20,7 @@ export const SIMON_GAME_TYPE = "simon_says";
 
 const IDLE: SimonProgress = { phase: "idle", round: 0, repeated: 0 };
 
-/** What REVA says in its bubble at each point of the game. */
+/** What REBOT says in its bubble at each point of the game. */
 export function gameBubble(progress: SimonProgress, blocked: boolean): string {
   if (blocked && progress.phase !== "showing" && progress.phase !== "input") {
     return "Let's finish your focus sprint first, then we can play!";
@@ -46,7 +46,7 @@ export function SimonSaysEntry({ blockedReason, onActiveChange, onBubble, onMove
   const [progress, setProgress] = useState<SimonProgress>(IDLE);
   const blocked = Boolean(blockedReason);
 
-  // REVA's bubble follows the game, and a focus sprint starting or ending.
+  // REBOT's bubble follows the game, and a focus sprint starting or ending.
   const say = useEffectEvent((text: string) => onBubble(text));
   useEffect(() => {
     say(gameBubble(progress, blocked));

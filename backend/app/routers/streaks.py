@@ -13,7 +13,7 @@ from app.repositories.streaks_repo import (
     RestDayAlreadyClaimedError,
     StreaksRepository,
 )
-from app.routers.chat import RevaServiceDep
+from app.routers.chat import RebotServiceDep
 from app.schemas.memory import NonBlankStr
 from app.schemas.streaks import RestDayRequest, RestDayResponse, StreakStatusResponse
 
@@ -75,7 +75,7 @@ def get_streak_status(
 async def claim_weekly_rest_day(
     payload: RestDayRequest,
     repo: StreaksRepoDep,
-    service: RevaServiceDep,
+    service: RebotServiceDep,
 ) -> RestDayResponse:
     """Mark a day as a protected Weekly Rest Day (1 per 7 days)."""
     try:

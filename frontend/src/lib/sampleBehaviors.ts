@@ -4,7 +4,7 @@
  * Real behaviors come from the backend (`/v1/chat`, `/v1/proactive`, ...).
  */
 
-import type { BehaviorJSON } from "@/types/reva";
+import type { BehaviorJSON } from "@/types/rebot";
 
 /** The sample behavior from PRD section 7.2 and `docs/API_CONTRACTS.md`. */
 export const REMATCH_INVITE_BEHAVIOR: BehaviorJSON = {
@@ -37,7 +37,7 @@ export const SAFE_FALLBACK_BEHAVIOR: BehaviorJSON = {
 
 /**
  * A gentle, curious look for a Focus Cam check-in when the backend can't be
- * reached (REVA's offline line). Never alarmed or stern.
+ * reached (REBOT's offline line). Never alarmed or stern.
  */
 export const FOCUS_CHECKIN_BEHAVIOR: BehaviorJSON = {
   behavior_id: "beh_focus_checkin_offline_01",

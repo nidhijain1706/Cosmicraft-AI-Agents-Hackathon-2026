@@ -16,11 +16,11 @@ from app.main import app
 @pytest.fixture()
 def temp_db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """An isolated SQLite database per test, with the mock LLM."""
-    db_file = tmp_path / "reva_desk_test.db"
+    db_file = tmp_path / "rebot_desk_test.db"
     monkeypatch.setenv("SQLITE_DB_PATH", str(db_file))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    monkeypatch.delenv("REVA_ALLOW_DEMO_FAST_COINS", raising=False)
-    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "off")
+    monkeypatch.delenv("REBOT_ALLOW_DEMO_FAST_COINS", raising=False)
+    monkeypatch.setenv("REBOT_MAX_LOCAL_DATE_SKEW_DAYS", "off")
     return db_file
 
 
@@ -60,14 +60,14 @@ def test_a_new_student_gets_an_empty_desk_not_an_example(api_client: TestClient)
     }
 
 
-def test_the_notebook_shows_what_reva_remembers(api_client: TestClient) -> None:
+def test_the_notebook_shows_what_rebot_remembers(api_client: TestClient) -> None:
     sid = "facts_u"
     remember(api_client, sid, "profile", "name", "  Nidhi  ")
     remember(api_client, sid, "subject", "current_subject", "Organic Chemistry")
     remember(api_client, sid, "subject", "weak_topic", "SN2 reactions")
     remember(api_client, sid, "goal", "exam_date", "Monday")
     remember(api_client, sid, "preference", "user_preference", "worked examples")
-    # REVA's own tuning note is not something the student told her.
+    # REBOT's own tuning note is not something the student told her.
     remember(api_client, sid, "preference", "focus_tuning_hint", "often reads with head down")
 
     body = desk(api_client, sid)
@@ -88,7 +88,7 @@ def test_falls_back_to_other_memories_of_the_same_kind(api_client: TestClient) -
     body = desk(api_client, sid)
     assert body["subject"] == "Kinematics"  # never the weak topic
     assert body["exam"] == "Finals on the 9th"
-    assert body["likes"] is None  # only REVA's private note: nothing to show
+    assert body["likes"] is None  # only REBOT's private note: nothing to show
 
 
 def test_long_facts_are_tidied_for_the_notebook(api_client: TestClient) -> None:

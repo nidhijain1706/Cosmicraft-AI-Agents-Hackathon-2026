@@ -7,7 +7,7 @@
  * - Dictation uses `SpeechRecognition` (prefixed `webkitSpeechRecognition` in
  *   Chrome and Safari; Firefox has none). One phrase per press; the text is
  *   handed to the caller, never sent automatically.
- * - Read-aloud uses `SpeechSynthesis`. `speaking` is true while REVA's voice
+ * - Read-aloud uses `SpeechSynthesis`. `speaking` is true while REBOT's voice
  *   plays, so the robot's mouth can follow it. If the voice can't play,
  *   `voiceError` says why instead of staying silent.
  *
@@ -117,7 +117,7 @@ const languageOf = (lang: string) => lang.toLowerCase().replace("_", "-").split(
 const sameLang = (a: string, b: string) => a.toLowerCase().replace("_", "-") === b.toLowerCase().replace("_", "-");
 
 /**
- * The voice to read REVA's (English) replies in, or `null` to let the browser
+ * The voice to read REBOT's (English) replies in, or `null` to let the browser
  * choose. When a voice for `lang` is installed the browser's own choice is
  * kept, as before. Otherwise an English voice that is installed: the default
  * one if it's English, then en-US, then any English, then whatever the default is.
@@ -137,7 +137,7 @@ export function pickVoice(voices: readonly SpeechSynthesisVoice[], lang: string)
   );
 }
 
-/** REVA speaks English: the student's own English variant (en-IN, en-GB...) if they use one, else en-US. */
+/** REBOT speaks English: the student's own English variant (en-IN, en-GB...) if they use one, else en-US. */
 export function speechLang(browserLang: string | undefined): string {
   return browserLang && languageOf(browserLang) === "en" ? browserLang : "en-US";
 }
@@ -159,9 +159,9 @@ export interface WebSpeech {
   startListening: (onText: (text: string) => void) => void;
   stopListening: () => void;
   synthesisSupported: boolean;
-  /** True while REVA's voice is playing. */
+  /** True while REBOT's voice is playing. */
   speaking: boolean;
-  /** Read `text` aloud, replacing anything REVA is already saying. */
+  /** Read `text` aloud, replacing anything REBOT is already saying. */
   speak: (text: string) => void;
   /** Why the last line couldn't be read aloud, if it couldn't. Cleared when a line plays. */
   voiceError: string | null;
@@ -323,7 +323,7 @@ export function useWebSpeech(): WebSpeech {
       setSpeaking(true);
       setVoiceError(null);
       // Some Chrome builds stop long utterances without firing `end`: don't
-      // leave REVA's mouth moving after the voice has gone quiet.
+      // leave REBOT's mouth moving after the voice has gone quiet.
       if (watchdogRef.current !== null) clearInterval(watchdogRef.current);
       watchdogRef.current = setInterval(() => {
         if (!synth.speaking && !synth.pending) finish();
@@ -377,7 +377,7 @@ export function useWebSpeech(): WebSpeech {
     queuedRef.current = setTimeout(waitThenSend, busy ? SPEECH_AFTER_CANCEL_MS : 0);
   }, [stopWatchdog]);
 
-  // Release the mic and silence REVA when the UI goes away.
+  // Release the mic and silence REBOT when the UI goes away.
   useEffect(
     () => () => {
       const recognition = recognitionRef.current;

@@ -21,7 +21,7 @@ import { SCENES, type SceneId } from "./world";
 export const REPO_URL = "https://github.com/nidhijain1706/Cosmicraft-AI-Agents-Hackathon-2026";
 
 function Logo() {
-  // The REVA cube: Highlighter top, Graph Blue sides.
+  // The REBOT cube: Highlighter top, Graph Blue sides.
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" className="size-7">
       <polygon points="12,2 21,7 12,12 3,7" fill="var(--desk-highlighter)" stroke="var(--desk-ink)" strokeWidth="1.6" strokeLinejoin="round" />
@@ -35,7 +35,7 @@ const FOCUS_RING = "focus-visible:outline-3 focus-visible:outline-offset-4 focus
 const PRIMARY_BUTTON_CLASS = `inline-flex items-center justify-center rounded-[18px] bg-desk-blue pt-4 pb-[13px] text-[19px] font-medium text-white shadow-[0_5px_0_var(--desk-blue-lip)] transition-transform hover:-translate-y-px active:translate-y-[3px] active:shadow-[0_2px_0_var(--desk-blue-lip)] ${FOCUS_RING}`;
 
 /** The primary button: Graph Blue with a solid 5 px desk-edge lip, no shadow. */
-export function MeetRevaButton({ className = "" }: { className?: string }) {
+export function MeetRebotButton({ className = "" }: { className?: string }) {
   return (
     <Link href="/app" className={`${PRIMARY_BUTTON_CLASS} px-11 ${className}`}>
       Meet REBOT
@@ -156,7 +156,7 @@ function Scene({
 function Actions({ className = "" }: { className?: string }) {
   return (
     <div className={`flex flex-wrap items-center gap-x-11 gap-y-5 self-start pt-4 max-md:hidden ${className}`}>
-      <MeetRevaButton />
+      <MeetRebotButton />
       <StartStudyingLink />
     </div>
   );
@@ -176,7 +176,7 @@ export function Landing() {
           <p className="md:hidden">Remembers your exam. Sits with you 60 minutes a day.</p>
         </Scene>
         <div className="flex flex-col items-center gap-5 px-5 pb-16 md:hidden">
-          <MeetRevaButton className="w-full" />
+          <MeetRebotButton className="w-full" />
           <StartStudyingLink />
         </div>
 

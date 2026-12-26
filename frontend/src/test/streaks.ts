@@ -1,4 +1,4 @@
-import type { FocusRewardSummary, StreakStatusResponse } from "@/types/reva";
+import type { FocusRewardSummary, StreakStatusResponse } from "@/types/rebot";
 
 /** A `GET /v1/streaks` response; a 6-day streak with 42 of 60 minutes today by default. */
 export function streakStatus(overrides: Partial<StreakStatusResponse> = {}): StreakStatusResponse {

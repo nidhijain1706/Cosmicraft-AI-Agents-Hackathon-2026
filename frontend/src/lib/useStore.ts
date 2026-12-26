@@ -3,15 +3,15 @@
 /**
  * Store, wallet and wardrobe state for one session (docs/API_CONTRACTS.md §7, §9).
  *
- * `RevaSessionProvider` runs this hook and shares the result through its own
+ * `RebotSessionProvider` runs this hook and shares the result through its own
  * context, so the Store tab and the robot pane read the same wallet without
  * re-rendering the chat.
  *
  * - The catalog and the student's wallet load on mount. Offline, `status` is
- *   `"offline"` and REVA simply wears nothing until `refreshStoreState` works.
+ *   `"offline"` and REBOT simply wears nothing until `refreshStoreState` works.
  * - Preview is local and free: it never calls the backend and never changes
  *   what is owned or worn. `displayedWearables` is what the Wardrobe's robot
- *   draws: worn items with any previewed ones on top. Every other REVA on the
+ *   draws: worn items with any previewed ones on top. Every other REBOT on the
  *   site draws `wornWearables`: only what was bought and put on.
  * - The Paint Studio (`customizable`) wears the student's own colour
  *   (`customColorHex`); `previewPaint` tries a colour on for free.
@@ -28,7 +28,7 @@ import {
   equipStoreItem,
   getStoreCatalog,
   getStoreState,
-  paintReva,
+  paintRebot,
   unequipStoreSlot,
 } from "@/lib/api";
 import {
@@ -42,7 +42,7 @@ import {
   type StoreTheme,
   type StoreUnequipResponse,
   type WearableSlot,
-} from "@/types/reva";
+} from "@/types/rebot";
 
 export type StoreStatus = "loading" | "ready" | "offline";
 
@@ -64,15 +64,15 @@ export interface StoreValue {
   coins: number;
   ownedItems: string[];
   equippedItems: EquippedItems;
-  /** The Paint Studio colour REVA wears while `color_custom` is on, if one was saved. */
+  /** The Paint Studio colour REBOT wears while `color_custom` is on, if one was saved. */
   customColorHex: string | null;
   /** A Paint Studio colour being tried on (free, local), or `null`. */
   previewPaint: string | null;
   /** Items being tried on, by slot. Local only; never bought or saved. */
   previewItems: PreviewItems;
-  /** What the Wardrobe's REVA shows: worn items, overlaid by previewed ones. */
+  /** What the Wardrobe's REBOT shows: worn items, overlaid by previewed ones. */
   displayedWearables: DisplayedWearables;
-  /** What every other REVA shows: only what is bought and worn, never a preview. */
+  /** What every other REBOT shows: only what is bought and worn, never a preview. */
   wornWearables: DisplayedWearables;
   /** At least one item is being previewed. */
   previewing: boolean;
@@ -95,7 +95,7 @@ export interface StoreValue {
   equipItem: (itemId: string) => Promise<StoreEquipResponse | null>;
   /** Take off what is worn in `slot`; it stays owned. `null` if busy. */
   unequipSlot: (slot: WearableSlot) => Promise<StoreUnequipResponse | null>;
-  /** Paint REVA `hex` with the owned Paint Studio and wear it. `null` if busy. */
+  /** Paint REBOT `hex` with the owned Paint Studio and wear it. `null` if busy. */
   paint: (hex: string) => Promise<StorePaintResponse | null>;
   /**
    * Reload the wallet (and the catalog, if it never loaded). Never rejects.
@@ -358,7 +358,7 @@ export function useStore(sessionId: string): StoreValue {
 
   const paint = useCallback(
     (hex: string) =>
-      runAction({ kind: "paint", target: "color_custom" }, () => paintReva({ session_id: sessionId, color_hex: hex })),
+      runAction({ kind: "paint", target: "color_custom" }, () => paintRebot({ session_id: sessionId, color_hex: hex })),
     [runAction, sessionId],
   );
 

@@ -1,4 +1,4 @@
-"""Deterministic headless validator (Tester Agent) for REVA BehaviorJSON."""
+"""Deterministic headless validator (Tester Agent) for REBOT BehaviorJSON."""
 
 from __future__ import annotations
 

@@ -13,7 +13,7 @@ client = TestClient(app)
 def test_break_config_offers_the_four_lengths_and_the_break_tune(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("REVA_BREAK_SONG_URL", raising=False)
+    monkeypatch.delenv("REBOT_BREAK_SONG_URL", raising=False)
     response = client.get("/v1/breaks/config")
     assert response.status_code == 200
     assert response.json() == {
@@ -23,17 +23,17 @@ def test_break_config_offers_the_four_lengths_and_the_break_tune(
 
 
 def test_break_tune_can_be_swapped_by_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("REVA_BREAK_SONG_URL", "https://cdn.example.com/tunes/dance.mp3")
-    monkeypatch.setenv("REVA_BREAK_SONG_TITLE", "Dance break")
-    monkeypatch.setenv("REVA_BREAK_SONG_ARTIST", "The Band")
+    monkeypatch.setenv("REBOT_BREAK_SONG_URL", "https://cdn.example.com/tunes/dance.mp3")
+    monkeypatch.setenv("REBOT_BREAK_SONG_TITLE", "Dance break")
+    monkeypatch.setenv("REBOT_BREAK_SONG_ARTIST", "The Band")
     assert client.get("/v1/breaks/config").json()["song"] == {
         "title": "Dance break",
         "artist": "The Band",
         "audio_url": "https://cdn.example.com/tunes/dance.mp3",
     }
 
-    monkeypatch.setenv("REVA_BREAK_SONG_URL", "/audio/other.mp3")
-    monkeypatch.delenv("REVA_BREAK_SONG_TITLE")
+    monkeypatch.setenv("REBOT_BREAK_SONG_URL", "/audio/other.mp3")
+    monkeypatch.delenv("REBOT_BREAK_SONG_TITLE")
     assert client.get("/v1/breaks/config").json()["song"]["title"] == "Break tune"
 
 
@@ -48,5 +48,5 @@ def test_break_tune_can_be_swapped_by_env(monkeypatch: pytest.MonkeyPatch) -> No
     ],
 )
 def test_unsafe_break_tune_urls_are_ignored(monkeypatch: pytest.MonkeyPatch, bad: str) -> None:
-    monkeypatch.setenv("REVA_BREAK_SONG_URL", bad)
+    monkeypatch.setenv("REBOT_BREAK_SONG_URL", bad)
     assert client.get("/v1/breaks/config").json()["song"]["audio_url"] == "/audio/break-tune.m4a"

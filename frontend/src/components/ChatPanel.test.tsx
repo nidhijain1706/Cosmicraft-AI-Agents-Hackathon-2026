@@ -1,13 +1,13 @@
-/** The Study chat's side of Focus Cam check-ins: REVA's question keeps its buttons until it is answered. */
+/** The Study chat's side of Focus Cam check-ins: REBOT's question keeps its buttons until it is answered. */
 import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ChatPanel, checkInRepliesFor, quickRepliesFor } from "@/components/ChatPanel";
-import { RevaSessionProvider, useRevaSession, type ChatMessage, type RevaSessionValue } from "@/components/RevaSession";
+import { RebotSessionProvider, useRebotSession, type ChatMessage, type RebotSessionValue } from "@/components/RebotSession";
 import { FocusAwarenessContext, type FocusAwarenessValue } from "@/lib/useFocusAwareness";
 import { installFakeSpeech } from "@/test/fakeSpeech";
 import { render } from "@/test/render";
-import type { AwarenessQuickReply, ProactiveResponse } from "@/types/reva";
+import type { AwarenessQuickReply, ProactiveResponse } from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -32,7 +32,7 @@ const REPLIES: AwarenessQuickReply[] = [
 ];
 
 const newCheckIn = (status: "open" | "closed"): Omit<ChatMessage, "id"> => ({
-  role: "reva",
+  role: "rebot",
   kind: "checkin",
   text: "Looks like you're on your phone for a bit. Studying, or a little break?",
   status: "done",
@@ -53,9 +53,9 @@ describe("checkInRepliesFor", () => {
   });
 });
 
-let session: RevaSessionValue;
+let session: RebotSessionValue;
 function SessionProbe() {
-  const value = useRevaSession();
+  const value = useRebotSession();
   useEffect(() => {
     session = value;
   });
@@ -73,12 +73,12 @@ describe("ChatPanel with a check-in", () => {
     const respond = vi.fn<FocusAwarenessValue["respond"]>();
     const awareness = { respond } as unknown as FocusAwarenessValue;
     render(
-      <RevaSessionProvider>
+      <RebotSessionProvider>
         <FocusAwarenessContext.Provider value={awareness}>
           <ChatPanel />
           <SessionProbe />
         </FocusAwarenessContext.Provider>
-      </RevaSessionProvider>,
+      </RebotSessionProvider>,
     );
     return { respond };
   }
@@ -99,7 +99,7 @@ describe("ChatPanel with a check-in", () => {
     let id = "";
     await act(async () => {
       id = session.addMessage(newCheckIn("open"));
-      session.addMessage({ role: "reva", kind: "checkin", text: "Another line.", status: "done" });
+      session.addMessage({ role: "rebot", kind: "checkin", text: "Another line.", status: "done" });
     });
     expect(buttons()).toHaveLength(4);
     await act(async () =>

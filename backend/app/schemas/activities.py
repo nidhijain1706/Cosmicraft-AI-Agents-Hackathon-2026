@@ -28,7 +28,7 @@ MAX_FOCUS_DURATION_SEC = 4 * 3600
 MAX_TOPIC_LENGTH = 120
 MAX_QUIZ_TOPIC_LENGTH = 80
 MAX_QUIZ_COUNT = 12
-# Check-in counters only shape REVA's wording; anything above these is not a real day.
+# Check-in counters only shape REBOT's wording; anything above these is not a real day.
 MAX_CHECKIN_MINUTES_TODAY = 24 * 60
 MAX_CHECKIN_COUNT = 1000
 MAX_GAME_METADATA_KEYS = 8
@@ -471,7 +471,7 @@ class FocusAwarenessCheckinRequest(BaseModel):
 
 
 class QuickReplyOption(BaseModel):
-    """Quick-reply button rendered beside REVA on Focus and Study chat."""
+    """Quick-reply button rendered beside REBOT on Focus and Study chat."""
 
     id: str
     label: str

@@ -8,7 +8,7 @@ import { IsoDesk } from "@/components/landing/IsoDesk";
 import { SCENES, project, viewBoxFor } from "@/components/landing/world";
 import * as api from "@/lib/api";
 import { render } from "@/test/render";
-import type { DeskResponse } from "@/types/reva";
+import type { DeskResponse } from "@/types/rebot";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/api", async (importOriginal) => ({
@@ -180,7 +180,7 @@ describe("IsoDesk", () => {
     const hero = document.querySelector("svg")!;
     expect(hero.textContent).not.toContain("Aarav");
     expect(hero.querySelector('[data-solid="chest"]')).not.toBeNull();
-    expect(hero.querySelector("image")!.getAttribute("href")).toBe("/landing/reva-happy.webp");
+    expect(hero.querySelector("image")!.getAttribute("href")).toBe("/landing/rebot-happy.webp");
     expect(hero.textContent).toContain("Study");
     expect(hero.textContent).not.toContain("Studio");
     document.body.innerHTML = "";
@@ -206,7 +206,7 @@ describe("IsoDesk", () => {
     const wardrobe = document.querySelector("svg")!;
     expect(wardrobe.textContent).toContain("120");
     expect(wardrobe.textContent).toContain("Cozy Beanie, 90 coins");
-    expect(wardrobe.querySelector("image")!.getAttribute("href")).toBe("/landing/reva-dressed.webp");
+    expect(wardrobe.querySelector("image")!.getAttribute("href")).toBe("/landing/rebot-dressed.webp");
   });
 
   it("makes each object a link to its part of the app, one tab stop per place", () => {
@@ -214,7 +214,7 @@ describe("IsoDesk", () => {
     const tabStops = [...document.querySelectorAll<SVGAElement>("a[data-desk-link]:not([tabindex='-1'])")];
     expect(tabStops.map((a) => [a.dataset.deskObject, a.getAttribute("href"), a.getAttribute("aria-label")])).toEqual(
       expect.arrayContaining([
-        ["reva", "/app", "Open Today"],
+        ["rebot", "/app", "Open Today"],
         ["notebook", "/app/study", "Open Study"],
         ["tomato", "/app/focus", "Open Focus"],
         ["calendar", "/app/focus#streak", "See your daily streak"],

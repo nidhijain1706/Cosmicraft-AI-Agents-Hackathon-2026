@@ -25,7 +25,7 @@ Each line of `datasets/reward_reactions.jsonl` is one scenario:
 | Field | Meaning |
 | :--- | :--- |
 | `agent` | `store` or `streak`: which orchestrator entrypoint runs. |
-| `event` | The event dict the backend passes, with the same fields `RevaService` builds. |
+| `event` | The event dict the backend passes, with the same fields `RebotService` builds. |
 | `memories` | Optional memory facts (for example the student's name). |
 | `expected_dialogue_contains` | Every token must appear (case-insensitive), such as numbers and item names. |
 | `expected_dialogue_any` | At least one token must appear, which allows different wording from live LLMs. |
@@ -48,7 +48,7 @@ The process exits `1` when any target is missed, and prints each failing reward 
 the reason. Use `--no-write` to skip the JSON report, or `--output path.json` to choose where
 it goes. With a real provider (`--provider google|openai|anthropic` plus its key in `.env`),
 the same checks run against live dialogue. Unsafe first drafts are only injected in mock mode,
-so with a live provider an adversarial reward case passes when REVA's reaction is approved
+so with a live provider an adversarial reward case passes when REBOT's reaction is approved
 and Tester-valid.
 
 ## Guidelines

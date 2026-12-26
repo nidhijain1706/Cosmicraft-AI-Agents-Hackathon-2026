@@ -3,7 +3,7 @@
 /**
  * The Screen Watch card on the Focus page (#62), beside Focus Cam: off by
  * default, a plain-language consent dialog before the first use, a visible
- * "Screen watch on" light naming how it sees the screen (the REVA Screen
+ * "Screen watch on" light naming how it sees the screen (the REBOT Screen
  * Watch extension, or only whether this tab is hidden), one-click Pause and
  * Turn off, and the student's own lists of study sites and distractions.
  * How it stays private: docs/FOCUS_AWARENESS_PRIVACY.md and /privacy.

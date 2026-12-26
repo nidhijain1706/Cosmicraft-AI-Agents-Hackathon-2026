@@ -1,6 +1,6 @@
 # API Contracts (Shared Across Tracks)
 
-This document is the **single source of truth** across `agents/`, `backend/`, `frontend/`, and `evals/` for REVA's `BehaviorJSON` format, shared domain models, REST endpoints, and Server-Sent Events (SSE) payloads.
+This document is the **single source of truth** across `agents/`, `backend/`, `frontend/`, and `evals/` for REBOT's `BehaviorJSON` format, shared domain models, REST endpoints, and Server-Sent Events (SSE) payloads.
 
 Update this file **whenever** an endpoint, request body, response payload, or SSE event format changes.
 
@@ -155,7 +155,7 @@ Verifies the backend service is running.
 
 ## 3. Chat & Proactive Agent Endpoints
 
-*(Supersedes the initial planned `/v1/agents/run` stub with REVA's domain endpoints.)*
+*(Supersedes the initial planned `/v1/agents/run` stub with REBOT's domain endpoints.)*
 
 > **Graceful LLM Fallback Rule:** If an LLM provider times out, hits rate limits, or lacks an API key, `POST /v1/chat`, `GET /v1/proactive`, and `POST /v1/surprise` **must still return `200 OK`** with a friendly fallback `dialogue`, a pre-validated `SAFE_FALLBACK_BEHAVIOR`, and `validation_status: "fallback"` (never an unhandled `500` crash).
 
@@ -178,7 +178,7 @@ Runs the synchronous multi-agent loop (`Memory read -> Personality -> Author <->
 - `context` (`object`, optional): Additional client metadata:
   - `time_of_day` (`string | null`, optional): `"morning"` | `"afternoon"` | `"evening"` | `"night"`.
   - `active_tab` (`string | null`, optional): Active workspace tab (e.g., `"chat"`).
-  - `study_mode` (`"socratic" | "concise" | null`, optional): Controls REVA's tutoring style. `"socratic"` requests bite-sized, level-aware explanations (~5–6 short lines) ending with a friendly check-in question; `"concise"`, `null`, or omitted preserves existing 1–3 sentence companion replies (100% backward-compatible with PR #16–#28 clients). Unknown values safely fall back to concise mode.
+  - `study_mode` (`"socratic" | "concise" | null`, optional): Controls REBOT's tutoring style. `"socratic"` requests bite-sized, level-aware explanations (~5–6 short lines) ending with a friendly check-in question; `"concise"`, `null`, or omitted preserves existing 1–3 sentence companion replies (100% backward-compatible with PR #16–#28 clients). Unknown values safely fall back to concise mode.
 
 **Response (`200 OK`):**
 ```json
@@ -427,7 +427,7 @@ Returns persisted chat history (`conversation_turns`) for a session in **chronol
       "created_at": "2026-12-20T10:15:00Z"
     },
     {
-      "id": "turn_01JReva1",
+      "id": "turn_01JRebot1",
       "session_id": "student_default",
       "role": "assistant",
       "content": "Think of an eigenvector as a direction that only stretches, never rotates, when a matrix acts on it. Want to try a 1-line check-in?",
@@ -477,7 +477,7 @@ Returns all persisted memories and current `PersonalityState` for a session.
 ```
 
 ### `GET /v1/memory/welcome`
-The Today page's one-line welcome under REVA. Uses the newest memory whose key is `name` (any category), tidied to at most 40 characters.
+The Today page's one-line welcome under REBOT. Uses the newest memory whose key is `name` (any category), tidied to at most 40 characters.
 
 **Query params:** `session_id` (default `student_default`; blank is `422`).
 
@@ -655,7 +655,7 @@ Marks a focus sprint as completed or cancelled and updates persistent study stre
 ### `POST /v1/focus/checkin`
 Records the student's post-sprint goal check-in on a focus session in `focus_sessions` and updates persistent study memories:
 - When `achieved: true`: upserts a milestone memory (`category: "focus_stat"`, `key: "last_completed_goal"`, `value: topic` or `"Completed focus sprint"`).
-- When `achieved: false` and `topic` is non-empty: upserts `weak_topic` (`category: "subject"`, `key: "weak_topic"`, `value: topic`) so REVA proactively offers spaced-repetition help in chat and session greetings.
+- When `achieved: false` and `topic` is non-empty: upserts `weak_topic` (`category: "subject"`, `key: "weak_topic"`, `value: topic`) so REBOT proactively offers spaced-repetition help in chat and session greetings.
 
 Returns `404 Not Found` if `focus_id` does not exist for `session_id`.
 
@@ -762,7 +762,7 @@ Records a *Simon Says* game outcome and upserts high score / last game memory fa
 - **`422 Unprocessable Entity`:** FastAPI/Pydantic automatic validation error when required fields are missing or out of bounds (e.g., `score < 0`, missing `session_id` on `DELETE /v1/memory`, `GET /v1/turns` with `limit < 1` or `limit > 100`, `POST /v1/focus/checkin` with missing `achieved` or `topic > 120` chars, or an invalid `WearableSlot` on `POST /v1/store/unequip`).
 
 ### `GET /v1/breaks/config`
-Settings for the Study card's **Break** window: the break lengths the student can pick and the tune that plays on a loop (while REVA does the horse-riding dance) when the break is over. The frontend has the same defaults built in, so a break still works if this call fails.
+Settings for the Study card's **Break** window: the break lengths the student can pick and the tune that plays on a loop (while REBOT does the horse-riding dance) when the break is over. The frontend has the same defaults built in, so a break still works if this call fails.
 
 **Response `200 OK`:**
 ```json
@@ -771,13 +771,13 @@ Settings for the Study card's **Break** window: the break lengths the student ca
   "song": { "title": "Break tune", "artist": "", "audio_url": "/audio/break-tune.m4a" }
 }
 ```
-- The default tune is a file that ships with the frontend, so it plays offline too. If it can't play, the window says so and REVA still dances.
+- The default tune is a file that ships with the frontend, so it plays offline too. If it can't play, the window says so and REBOT still dances.
 - `audio_url` is the file to play: a path on the frontend's own site (the default, `/audio/break-tune.m4a`, lives in `frontend/public/audio/`) or an `https://` URL. It loops until the student presses **Stop the music** or **Back to studying**.
-- `REVA_BREAK_SONG_URL` (with optional `REVA_BREAK_SONG_TITLE` and `REVA_BREAK_SONG_ARTIST`) swaps the tune. Anything that isn't a site path or an `https://` URL is ignored.
+- `REBOT_BREAK_SONG_URL` (with optional `REBOT_BREAK_SONG_TITLE` and `REBOT_BREAK_SONG_ARTIST`) swaps the tune. Anything that isn't a site path or an `https://` URL is ignored.
 
 ---
 
-## 7. REVA Store, Wardrobe & Coin Economy
+## 7. REBOT Store, Wardrobe & Coin Economy
 
 All store state is scoped by `session_id` (`student_default` by default) and persisted in SQLite (`student_wallet`, `owned_items`, `equipped_items`, `custom_paint`, `coin_transactions`). Calling `DELETE /v1/memory?session_id=...` clears the session's wallet, owned/equipped items, coin ledger, and streak state atomically alongside memories and turns (while still returning `"deleted_count"` for memories).
 
@@ -787,7 +787,7 @@ All store state is scoped by `session_id` (`student_default` by default) and per
 
 | Type | Allowed Values | Rules |
 | :--- | :--- | :--- |
-| **`WearableSlot`** (7) | `"head"`, `"face"`, `"back"`, `"body"`, `"hand"`, `"color"`, `"world"` | Strictly **1 active item per slot**. Equipping (or buying) a new item in a slot automatically replaces any previously equipped item in that slot. `"hand"` is something REVA holds (a bat, a wand, a mug). |
+| **`WearableSlot`** (7) | `"head"`, `"face"`, `"back"`, `"body"`, `"hand"`, `"color"`, `"world"` | Strictly **1 active item per slot**. Equipping (or buying) a new item in a slot automatically replaces any previously equipped item in that slot. `"hand"` is something REBOT holds (a bat, a wand, a mug). |
 | **`StoreCategory`** (5) | `"helmets"`, `"outfits"`, `"accessories"`, `"colors"`, `"world"` | UI filter categories (the Wardrobe labels `"helmets"` as "Headwear"). `"accessories"` covers the `"face"`, `"back"` and `"hand"` slots. |
 | **`StoreBadge`** (3) | `"starter"`, `"rare"`, `"legendary"` | Rarity/progression badge shown on Store cards. |
 
@@ -796,7 +796,7 @@ All store state is scoped by `session_id` (`student_default` by default) and per
 {
   "id": "helm_star",
   "name": "Star Halo",
-  "description": "A golden ring with a spinning star above REVA's head.",
+  "description": "A golden ring with a spinning star above REBOT's head.",
   "category": "helmets",
   "slot": "head",
   "price": 120,
@@ -830,7 +830,7 @@ Prices are tuned to the 60-minute daily streak milestones: starter items unlock 
 | `cricket` | Cricket | Padded up and ready to bat. | `#1E3A8A` |
 | `football` | Football | Boots laced, kit on, goal in sight. | `#16A34A` |
 | `basketball` | Basketball | Courtside cool with a jump shot. | `#EA580C` |
-| `space` | Space | Mission control, REVA is go for launch. | `#4338CA` |
+| `space` | Space | Mission control, REBOT is go for launch. | `#4338CA` |
 | `scholar` | Scholar | Top of the class, from glasses to gown. | `#B45309` |
 | `superhero` | Superhero | Saving the day, one problem at a time. | `#DC2626` |
 | `rockstar` | Rock Star | Shades on, mic up, encore please. | `#7C3AED` |
@@ -901,7 +901,7 @@ Prices are tuned to the 60-minute daily streak milestones: starter items unlock 
 *(Exact catalog items live in the backend central economy config; every item must supply all `StoreItem` fields and valid `slot` / `category` / `badge` values.)*
 
 #### Optional Inline `ReactionPayload`
-Store and Focus/Streak endpoints may include an optional `reaction` object generated by `RevaService` + `agents/` (falling back safely to `SAFE_FALLBACK_BEHAVIOR` or `null` when offline):
+Store and Focus/Streak endpoints may include an optional `reaction` object generated by `RebotService` + `agents/` (falling back safely to `SAFE_FALLBACK_BEHAVIOR` or `null` when offline):
 ```json
 {
   "dialogue": "Ooh, the Star Halo! I love it—thank you!",
@@ -941,7 +941,7 @@ Returns the full Store catalog alongside category and slot metadata.
     {
       "id": "helm_star",
       "name": "Star Halo",
-      "description": "A golden ring with a spinning star above REVA's head.",
+      "description": "A golden ring with a spinning star above REBOT's head.",
       "category": "helmets",
       "slot": "head",
       "price": 120,
@@ -1015,7 +1015,7 @@ Atomically purchases an item: verifies existence (`404`), ensures not already ow
   "purchased_item": {
     "id": "helm_star",
     "name": "Star Halo",
-    "description": "A golden ring with a spinning star above REVA's head.",
+    "description": "A golden ring with a spinning star above REBOT's head.",
     "category": "helmets",
     "slot": "head",
     "price": 120,
@@ -1103,7 +1103,7 @@ Clears an active slot (`equipped_items[slot] = null`). The item remains in `owne
 ```
 
 ### `POST /v1/store/paint`
-Sets REVA's colour in the Paint Studio and wears it, at **0 coin cost**. The Paint Studio (`color_custom`) must be owned first (bought once with `POST /v1/store/buy`); after that, any colour can be painted any number of times. The colour is stored upper-case and the studio is equipped into the `"color"` slot, replacing any other colour.
+Sets REBOT's colour in the Paint Studio and wears it, at **0 coin cost**. The Paint Studio (`color_custom`) must be owned first (bought once with `POST /v1/store/buy`); after that, any colour can be painted any number of times. The colour is stored upper-case and the studio is equipped into the `"color"` slot, replacing any other colour.
 
 **Request:**
 ```json
@@ -1138,7 +1138,7 @@ Sets REVA's colour in the Paint Studio and wears it, at **0 coin cost**. The Pai
   - `422 Unprocessable Entity`: `color_hex` isn't a 6-digit hex colour.
 
 ### `POST /v1/store/react` *(Optional Agent Nudge/Reaction Endpoint)*
-Generates an on-demand REVA `ReactionPayload` for Store events such as clicking or previewing a locked item (`"too_expensive_nudge"`) without mutating wallet or wardrobe state.
+Generates an on-demand REBOT `ReactionPayload` for Store events such as clicking or previewing a locked item (`"too_expensive_nudge"`) without mutating wallet or wardrobe state.
 
 **Request:**
 ```json
@@ -1161,8 +1161,8 @@ Generates an on-demand REVA `ReactionPayload` for Store events such as clicking 
 | Setting | Default Value | Rule / Purpose |
 | :--- | :--- | :--- |
 | **`DAILY_GOAL_MINUTES`** | `60` | Daily focused study target; accumulates across multiple completed sessions in the same local calendar day (`today_date`). |
-| **`COINS_PER_25M`** | `20` | Standard Pomodoro reward (`25` min -> `+20` coins). Scaled proportionally for other valid completed durations (`REVA_ALLOW_DEMO_FAST_COINS=true` allows short live-demo presets to earn demo coins cleanly). |
-| **Anti-Cheat Active Study Guard** | Enabled by default | Only valid `in_progress -> completed` focus sprints earn minutes and coins. Credited seconds use real elapsed duration `min(duration_sec, now - started_at)` (unless `REVA_ALLOW_DEMO_FAST_COINS=true`). Cancelled, missing, or already-completed sessions earn `0`. |
+| **`COINS_PER_25M`** | `20` | Standard Pomodoro reward (`25` min -> `+20` coins). Scaled proportionally for other valid completed durations (`REBOT_ALLOW_DEMO_FAST_COINS=true` allows short live-demo presets to earn demo coins cleanly). |
+| **Anti-Cheat Active Study Guard** | Enabled by default | Only valid `in_progress -> completed` focus sprints earn minutes and coins. Credited seconds use real elapsed duration `min(duration_sec, now - started_at)` (unless `REBOT_ALLOW_DEMO_FAST_COINS=true`). Cancelled, missing, or already-completed sessions earn `0`. |
 | **`COMEBACK_BONUS_COINS`** | `15` | Encouraging one-time bonus awarded once when a student restarts after an uncovered streak break. |
 | **`REST_DAY_WINDOW_DAYS`** | `7` | Students may activate 1 protected **Weekly Rest Day** per 7-day window without breaking their streak. |
 
@@ -1283,7 +1283,7 @@ Returns the student's coin wallet summary, daily 60-minute progress, freeze & re
 }
 ```
 - `next_milestone` is `null` once all milestones (`100` days) have been claimed.
-- `coins_per_25_minutes` is what a completed 25-minute focus sprint earns (`REVA_COINS_PER_25M`, default `20`). The Study card shows it on **Start focus** ("+20 coins") and shows `today_minutes` of `daily_goal_minutes` as **Today's mission**.
+- `coins_per_25_minutes` is what a completed 25-minute focus sprint earns (`REBOT_COINS_PER_25M`, default `20`). The Study card shows it on **Start focus** ("+20 coins") and shows `today_minutes` of `daily_goal_minutes` as **Today's mission**.
 
 ### `POST /v1/streaks/rest-day`
 Marks `local_date` (today) as the student's protected **Weekly Rest Day** so missing today's 60-minute goal does not break `current_streak`. Allowed once per `REST_DAY_WINDOW_DAYS` (`7` days).
@@ -1307,10 +1307,10 @@ Returns the updated `GET /v1/streaks` payload shape (`rest_day_available_this_we
 
 ### 9.1 Shared SVG Coordinate Space & Z-Order Layering
 
-`frontend/src/components/RevaRobot.tsx` renders REVA inside a fixed coordinate box so every wearable overlay aligns across breakpoints and naturally inherits CSS head-tilt and breathing animations:
+`frontend/src/components/RebotRobot.tsx` renders REBOT inside a fixed coordinate box so every wearable overlay aligns across breakpoints and naturally inherits CSS head-tilt and breathing animations:
 
 - **`VIEW_BOX`:** `"-28 0 456 460"` (`preserveAspectRatio="xMidYMax meet"`). Base character geometry spans `x = 0..400`, `y = 0..460`; `±28` horizontal padding keeps cat ears, headphones, and helmets inside view at full `±25°` tilt.
-- **Anchor Landmarks (`RevaRobot.tsx`):**
+- **Anchor Landmarks (`RebotRobot.tsx`):**
   - Horizontal center: `x = 200`
   - Aura center: `(200, 205)`
   - Eye centers: left `(155, 208)`, right `(245, 208)`
@@ -1320,26 +1320,26 @@ Returns the updated `GET /v1/streaks` payload shape (`rest_day_available_this_we
 
 #### Required Layer Render Order (Bottom to Top)
 
-1. **`world` slot** — Stage backdrop elements behind REVA (e.g., Cozy Desk Plant, Starry Window, Star Orbit) inside the stage / `<svg>` backdrop.
-2. **REVA Aura & Speaking Pulse** — Radial glow and `data-part="aura-pulse"`.
+1. **`world` slot** — Stage backdrop elements behind REBOT (e.g., Cozy Desk Plant, Starry Window, Star Orbit) inside the stage / `<svg>` backdrop.
+2. **REBOT Aura & Speaking Pulse** — Radial glow and `data-part="aura-pulse"`.
 3. **`back` slot** — Wings, cape, or study jetpack rendered inside `.body` (`data-part="body"`) **behind** `<Body />`.
-4. **REVA Body Shell** — `<Body />` torso, shoulder pads, and heart-R chest plate (tinted by **`color` slot** theme override when equipped).
+4. **REBOT Body Shell** — `<Body />` torso, shoulder pads, and heart-R chest plate (tinted by **`color` slot** theme override when equipped).
 5. **`body` slot** — Jackets, outfits, or Galaxy Suit rendered inside `.body` **over** `<Body />`.
-6. **REVA Head & Hair Base** — Inside `.head` (`data-part="head"`): `<HairBack />`, `<Headband />`, skin oval, face details, `blush`, `Eye`s, brows, `mouth`, `<HairFront />`, `<Headphones />`.
-7. **`face` slot** — Glasses or holographic visor rendered inside `.head` **over** eyes/hair-front so it tilts with REVA's head.
+6. **REBOT Head & Hair Base** — Inside `.head` (`data-part="head"`): `<HairBack />`, `<Headband />`, skin oval, face details, `blush`, `Eye`s, brows, `mouth`, `<HairFront />`, `<Headphones />`.
+7. **`face` slot** — Glasses or holographic visor rendered inside `.head` **over** eyes/hair-front so it tilts with REBOT's head.
 8. **`head` slot** — Helmets, beanies, or Space Helmet rendered **topmost** inside `.head` **over** `<Headband />` / hair.
 
 #### Temporary Preview vs. Permanent Wardrobe
-- **Preview (`previewItems`, plus a Paint Studio colour):** Frontend-only ephemeral overlay rendered on top of `equippedItems`, **only on the Wardrobe's own REVA**, with a `"Previewing, not bought yet"` banner. A whole theme can be tried on at once. Clicking **Cancel preview** or leaving the Wardrobe immediately clears the preview with zero backend mutations.
-- **Permanent Wardrobe (`owned_items` / `equipped_items` / `custom_color_hex`):** Persisted in backend SQLite via `/v1/store/*` and restored across page reloads. Every REVA on the site (Today, Study, Focus, the sidebar and the Wardrobe) wears exactly this, so a purchase or a new paint colour shows everywhere at once.
-- **`hand` slot:** held items hang from REVA's right hand in the 3D rig. The SVG fallback (used only without WebGL) draws no `hand` items and no Paint Studio colour beyond the tint.
+- **Preview (`previewItems`, plus a Paint Studio colour):** Frontend-only ephemeral overlay rendered on top of `equippedItems`, **only on the Wardrobe's own REBOT**, with a `"Previewing, not bought yet"` banner. A whole theme can be tried on at once. Clicking **Cancel preview** or leaving the Wardrobe immediately clears the preview with zero backend mutations.
+- **Permanent Wardrobe (`owned_items` / `equipped_items` / `custom_color_hex`):** Persisted in backend SQLite via `/v1/store/*` and restored across page reloads. Every REBOT on the site (Today, Study, Focus, the sidebar and the Wardrobe) wears exactly this, so a purchase or a new paint colour shows everywhere at once.
+- **`hand` slot:** held items hang from REBOT's right hand in the 3D rig. The SVG fallback (used only without WebGL) draws no `hand` items and no Paint Studio colour beyond the tint.
 
-### 9.2 Optional Agent Context & Reaction Entrypoints (`agents/` + `RevaService`)
+### 9.2 Optional Agent Context & Reaction Entrypoints (`agents/` + `RebotService`)
 
 **Strict `BehaviorJSON` Compatibility:** `BehaviorJSON` (`agents/src/schemas.py`) keeps `extra="forbid"`, the 10 `EyePreset` values, the 7 `SoundPreset` values, and the 7 `TriggerType` values completely unchanged.
 
 #### Optional `extra_context` for `run_turn`, `stream_turn`, and `run_proactive_greeting`
-`RevaService` may pass lightweight read-only snapshots alongside memories so REVA naturally references coins, worn outfits, and streak progress without modifying `ChatRequest` schemas:
+`RebotService` may pass lightweight read-only snapshots alongside memories so REBOT naturally references coins, worn outfits, and streak progress without modifying `ChatRequest` schemas:
 - **`store_context`**:
   ```json
   {
@@ -1495,7 +1495,7 @@ Returns per-game best scores and play counts for the Games page card grid.
 - Returns `"scores": {}` when no games have been played yet.
 
 ### 10.4 `POST /v1/games/quiz/generate` *(Optional Dynamic Quiz Bank with Offline Fallback)*
-Generates trivia questions for *Reva's Quick Quiz Dash* via `orchestrator.run_quiz_questions_generate()`. Always returns `200 OK` with schema-valid questions — if no LLM key is configured, the provider times out, or invalid JSON is returned, the backend falls back deterministically to the built-in offline bank.
+Generates trivia questions for *REBOT's Quick Quiz Dash* via `orchestrator.run_quiz_questions_generate()`. Always returns `200 OK` with schema-valid questions — if no LLM key is configured, the provider times out, or invalid JSON is returned, the backend falls back deterministically to the built-in offline bank.
 
 **Request:**
 ```json
@@ -1561,7 +1561,7 @@ Every entry in `allowlist`, `blocklist`, and `host` must pass strict hostname va
 | `"yawning"` | `camera` | **1 (`drowsy`)** | Repeated yawning (`3` yawns in `600s` default) |
 | `"phone"` | `camera` | **2** | Cell phone detected in sustained use (`60s` default) |
 | `"site_check"` | `screen` (MV3) | **3 (`site`)** | Blocklisted or ambiguous hostname (e.g., `youtube.com`) past `180s` default |
-| `"tab_left"` | `screen` (visibility) | **3 (`site`)** | Page Visibility fallback — student left REVA tab past `180s` default (no `host`) |
+| `"tab_left"` | `screen` (visibility) | **3 (`site`)** | Page Visibility fallback — student left REBOT tab past `180s` default (no `host`) |
 | `"head_turned"` | `camera` | **4** | Head turned away from screen (`60s` default) |
 | `"away"` | `camera` | **5** | Student absent from frame (`60s` default) |
 | `"cam_enabled"` | lifecycle | — | First confirmation after Focus Cam consent (`"I'm here with you..."`) |
@@ -1588,12 +1588,12 @@ drowsy (drowsy | eyes_closed | yawning)  >  phone  >  site (site_check | tab_lef
 | `YAWN_COUNT_THRESHOLD` | `3` | `2–6` | Number of yawns inside `YAWN_WINDOW_SEC` |
 | `YAWN_WINDOW_SEC` | `600` | `300–900` s | Sliding window for yawn counting (`10` min default) |
 | `WINDOW_PRESENCE_RATIO` | `0.8` | `0.6–1.0` | Signal must be active for `>= 80%` of the sliding window; resets cleanly if signal clearly stops |
-| `SIGNAL_COOLDOWN_SEC` | `300` | `300–900` s | Minimum time from one check-in to the next, counted from when REVA asked (`5–15` min; default `5` min). An unanswered check-in expires after `5` min, so a signal that keeps going is asked about again every `5` min |
+| `SIGNAL_COOLDOWN_SEC` | `300` | `300–900` s | Minimum time from one check-in to the next, counted from when REBOT asked (`5–15` min; default `5` min). An unanswered check-in expires after `5` min, so a signal that keeps going is asked about again every `5` min |
 | `STUDYING_SILENCE_SEC` | `1500` | `1200–1800` s | Silence duration after `"Studying"` or `"I'm fine"` (`20–30` min; default `25` min) |
 
 - **Default `allowlist`:** `["docs.google.com", "en.wikipedia.org", "khanacademy.org", "scholar.google.com", "localhost"]`
 - **Default `blocklist`:** `["instagram.com", "tiktok.com", "twitch.tv", "reddit.com", "netflix.com"]`
-- **Ambiguous / dual-use hosts (e.g., `youtube.com`):** Intentionally left in **neither** default list so REVA asks kindly instead of assuming.
+- **Ambiguous / dual-use hosts (e.g., `youtube.com`):** Intentionally left in **neither** default list so REBOT asks kindly instead of assuming.
 - **Paper-study suppression:** `head_down` + still screen + no `phone` detected suppresses the drowsy count for the first `2` min of an unbroken stretch (reading on paper); kept up longer it counts as dozing off over the desk (`head_down` is an internal detector posture cue used only for suppression and drowsiness fusion, never sent as a standalone check-in signal).
 - **Break & game auto-pause:** Check-in engine pauses during **Focus Timer breaks**, the **Study card's Break window**, and **any active game**.
 
@@ -1704,9 +1704,9 @@ Lightweight persistence endpoint used by Wave 1 (and as an offline fallback logg
 ```
 
 ### 11.7 `POST /v1/focus/awareness/checkin` *(Canonical Check-In Orchestration — PR-32)*
-Receives tiny text/event context, invokes `RevaService.generate_focus_checkin()` -> `orchestrator.run_focus_checkin_reaction()` (with `TesterAgent` safety validation and non-judgmental offline fallback), optionally increments date-scoped `checkins_today`, and optionally persists a benign `focus_tuning_hint` when `action` is `"false_alarm"`. Uses `extra="forbid"`.
+Receives tiny text/event context, invokes `RebotService.generate_focus_checkin()` -> `orchestrator.run_focus_checkin_reaction()` (with `TesterAgent` safety validation and non-judgmental offline fallback), optionally increments date-scoped `checkins_today`, and optionally persists a benign `focus_tuning_hint` when `action` is `"false_alarm"`. Uses `extra="forbid"`.
 
-- **Extension-to-API mapping:** The Chrome MV3 extension emits `{ type: "REVA_ACTIVE_HOST", hostname, timestamp }`. The frontend maps `hostname` -> `host` when calling this endpoint (and omits `host` in Page Visibility fallback mode).
+- **Extension-to-API mapping:** The Chrome MV3 extension emits `{ type: "REBOT_ACTIVE_HOST", hostname, timestamp }`. The frontend maps `hostname` -> `host` when calling this endpoint (and omits `host` in Page Visibility fallback mode).
 
 **Request:**
 ```json
@@ -1731,9 +1731,9 @@ Receives tiny text/event context, invokes `RevaService.generate_focus_checkin()`
 - `host` (`string | null`, optional): Validated hostname only (see §11.1); rejected with `422` if a URL/path/query/title is passed.
 - `action` (`string | null`, optional): Student quick-reply trigger (`"stretch"`, `"play_game"`, `"short_rest"`, `"im_fine"`, `"studying"`, `"just_a_break"`, `"not_now"`, `"false_alarm"`, `"allowlist_yes"`, `"allowlist_no"`, or `null`).
 - `checkins_today` (`int`, optional, default `0`): Non-negative count (`<= 1000`) for phrasing variety (server uses `max(payload, stored)` when incrementing).
-- `minutes_studied_today` (`int`, optional, default `0`): Non-negative minutes, `<= 1440` (`RevaService` reads authoritative `today_minutes` from `StreaksRepository` when available).
+- `minutes_studied_today` (`int`, optional, default `0`): Non-negative minutes, `<= 1440` (`RebotService` reads authoritative `today_minutes` from `StreaksRepository` when available).
 - `tuning_hint` (`string | null`, optional, max `120` chars): Optional benign preference hint persisted only when the student confirms `"false_alarm"`.
-- `drift_count` (`int`, optional, default `0`): Non-negative count (`<= 1000`) used to pace gentle `drift_escalate` suggestions: `1` is the first escalation (encouragement), `2` offers a game, `3` a lighter topic or real rest, then it cycles. `0` lets REVA pick. The frontend sends `drift_escalate` only from the second site check-in that comes within 20 minutes of a break ending (the first is asked like any site check-in).
+- `drift_count` (`int`, optional, default `0`): Non-negative count (`<= 1000`) used to pace gentle `drift_escalate` suggestions: `1` is the first escalation (encouragement), `2` offers a game, `3` a lighter topic or real rest, then it cycles. `0` lets REBOT pick. The frontend sends `drift_escalate` only from the second site check-in that comes within 20 minutes of a break ending (the first is asked like any site check-in).
 - `study_confirmations_for_host` (`int`, optional, default `0`): Non-negative count (`<= 1000`) used to offer allowlisting a dual-use site (e.g., `youtube.com`) after repeated `"Studying"` replies. Sent with `action: "studying"` and counts that answer too, so the offer comes with the second `"Studying"` for the same host (`>= 2`). The frontend counts per host in memory for the current visit only (never stored).
 - `local_date` / `timezone_offset_min` (optional): Same rules as Section 8.2.
 
@@ -1779,13 +1779,13 @@ Receives tiny text/event context, invokes `RevaService.generate_focus_checkin()`
   "offer_allowlist": false
 }
 ```
-- `quick_replies`: list of `{ id, label, action, duration_minutes?, host? }` buttons rendered both in the Study chat (`ChatPanel`) and beside REVA on the Focus page.
+- `quick_replies`: list of `{ id, label, action, duration_minutes?, host? }` buttons rendered both in the Study chat (`ChatPanel`) and beside REBOT on the Focus page.
   - Drowsy / eyes closed / yawning: `[Stretch break] [Play a game] [Short rest] [I'm fine]` (`short_rest` carries `duration_minutes: 10`).
   - Phone / `site_check`: `[Studying] [Just a break] [Not now]` (`just_a_break` carries `duration_minutes: 5`).
   - Allowlist promotion (when `offer_allowlist: true`): `[Yes, allowlist it] [Just this once]`.
   - Sending `action: "allowlist_yes"` with `host` adds that host to the session's `allowlist` (idempotent, at most `100` hosts) and removes it from the `blocklist`, so a site the student confirmed as study is never both. `"allowlist_no"` changes nothing.
   - Any guess check-in may also include `[That's not right]` (`action: "false_alarm"`).
-- `dialogue` when `action` is set: REVA replies to the student's answer (e.g. `short_rest` -> "I'll be right here when you're back.") and never repeats the check-in question; when `offer_allowlist` is `true` it asks about the allowlist, matching the buttons.
+- `dialogue` when `action` is set: REBOT replies to the student's answer (e.g. `short_rest` -> "I'll be right here when you're back.") and never repeats the check-in question; when `offer_allowlist` is `true` it asks about the allowlist, matching the buttons.
 - `validation_status`: `"passed"` | `"fallback"` (never returns a shaming or `TesterAgent`-unsafe behavior).
 - **Zero-penalty guarantee:** Calling this endpoint never alters `student_wallet` coins or `streak_state`.
 
@@ -1826,10 +1826,10 @@ What the landing page's desk prints: the student's own facts in one read, so the
   "coins": 120
 }
 ```
-- Facts are `null` until REVA learns them (a new student gets every fact `null` and every count `0`, `daily_goal_minutes` `60`). Facts are trimmed, whitespace collapsed, at most `40` characters.
-- Picked from memories, newest first: `name` = the `name` memory (as `GET /v1/memory/welcome`); `subject` = `current_subject`, else any other `subject` memory except `weak_topic`; `exam` = `exam_date`, else any `goal` memory; `weak_topic` = `weak_topic`; `likes` = `user_preference`, else any other `preference` memory. REVA's private `focus_tuning_hint` is never shown.
+- Facts are `null` until REBOT learns them (a new student gets every fact `null` and every count `0`, `daily_goal_minutes` `60`). Facts are trimmed, whitespace collapsed, at most `40` characters.
+- Picked from memories, newest first: `name` = the `name` memory (as `GET /v1/memory/welcome`); `subject` = `current_subject`, else any other `subject` memory except `weak_topic`; `exam` = `exam_date`, else any `goal` memory; `weak_topic` = `weak_topic`; `likes` = `user_preference`, else any other `preference` memory. REBOT's private `focus_tuning_hint` is never shown.
 - `simon_high_score` from `GET /v1/games/high-scores` (`simon_says`); `current_streak`, `today_minutes`, `daily_goal_minutes` and `coins` as `GET /v1/streaks` returns them for the same day.
-- The frontend (`components/landing/DeskData.tsx`) shows neutral placeholders ("Tell REVA", "Not set yet", `0`) until this answers, or when it can't be reached; never an example student.
+- The frontend (`components/landing/DeskData.tsx`) shows neutral placeholders ("Tell REBOT", "Not set yet", `0`) until this answers, or when it can't be reached; never an example student.
 
 ### 12.2 Desk objects as links
-On the landing page each desk object opens its part of the app (`DESK_LINKS` in `components/landing/world.ts`): REVA → Today (`/app`), the notebook, pencil and monitor → Study (`/app/study`), the tomato timer and check-in note → Focus (`/app/focus`), the streak calendar → the Daily Streak card (`/app/focus#streak`, which scrolls into view), the Simon Says pads → Games (`/app/games`), the drawer chest and coins → Wardrobe (`/app/wardrobe`). The SVG stills use real links (one tab stop per destination); the 3D desk casts a ray from the pointer (hover shows a pointer cursor and the object's name, nothing moves; Cmd/Ctrl-click opens a new tab).
+On the landing page each desk object opens its part of the app (`DESK_LINKS` in `components/landing/world.ts`): REBOT → Today (`/app`), the notebook, pencil and monitor → Study (`/app/study`), the tomato timer and check-in note → Focus (`/app/focus`), the streak calendar → the Daily Streak card (`/app/focus#streak`, which scrolls into view), the Simon Says pads → Games (`/app/games`), the drawer chest and coins → Wardrobe (`/app/wardrobe`). The SVG stills use real links (one tab stop per destination); the 3D desk casts a ray from the pointer (hover shows a pointer cursor and the object's name, nothing moves; Cmd/Ctrl-click opens a new tab).

@@ -3,7 +3,7 @@
  *
  * Every game keeps its best result on this device (localStorage), so the
  * Games page shows a best score even offline, then reports the game to
- * `POST /v1/games/result`, which keeps the server high score, updates REVA's
+ * `POST /v1/games/result`, which keeps the server high score, updates REBOT's
  * memories and credits game coins (5 a game, at most 25 a day).
  *
  * Simon Says still reports to its own `POST /v1/games/simon/result`; the
@@ -12,10 +12,10 @@
 
 import { useCallback } from "react";
 
-import { useRevaSession, useRevaStore } from "@/components/RevaSession";
+import { useRebotSession, useRebotStore } from "@/components/RebotSession";
 import { recordGameResult } from "@/lib/api";
 import { localDay } from "@/lib/useStreaks";
-import type { GameHighScore, GameMetadataValue, GameResultResponse } from "@/types/reva";
+import type { GameHighScore, GameMetadataValue, GameResultResponse } from "@/types/rebot";
 
 /** A game's best result: the highest score, plus the best of each metric (lowest moves/time, highest streak). */
 export interface GameBest {
@@ -118,12 +118,12 @@ export type SaveGameOutcome =
 
 /**
  * Save a finished game: device best first (never lost), then the backend,
- * which credits game coins. On success the coin balance and REVA's memories
+ * which credits game coins. On success the coin balance and REBOT's memories
  * refresh. Never throws: offline, `saved` is false and the device best stands.
  */
 export function useGameResultSaver(): (storageKey: string, game: FinishedGame) => Promise<SaveGameOutcome> {
-  const { sessionId, notifyMemoryChanged } = useRevaSession();
-  const { refreshStoreState } = useRevaStore();
+  const { sessionId, notifyMemoryChanged } = useRebotSession();
+  const { refreshStoreState } = useRebotStore();
   return useCallback(
     async (storageKey, game) => {
       const localBest = saveLocalBest(storageKey, game);

@@ -30,7 +30,7 @@
 ## Store Dress-Up & 60-Minute Streak Rewards
 
 Students earn coins by finishing Focus sprints, keep a daily streak by studying 60 minutes a
-day, and spend coins on items REVA wears. The rules live in one place on the backend
+day, and spend coins on items REBOT wears. The rules live in one place on the backend
 (`backend/app/economy_config.py`); the frontend only displays what the API returns.
 
 ```text
@@ -45,16 +45,16 @@ Wardrobe page ──POST /v1/store/buy|equip──▶ store_repo ──▶ walle
 
 Endpoints: `GET /v1/store/catalog`, `GET /v1/store/state`, `POST /v1/store/{buy,equip,unequip,react}`,
 `GET /v1/streaks`, `POST /v1/streaks/rest-day`, and the `reward_summary` field of
-`POST /v1/focus/complete`. Request and response shapes: [API_CONTRACTS.md §7–§9](./API_CONTRACTS.md#7-reva-store-wardrobe--coin-economy).
+`POST /v1/focus/complete`. Request and response shapes: [API_CONTRACTS.md §7–§9](./API_CONTRACTS.md#7-rebot-store-wardrobe--coin-economy).
 
 ### Economy configuration
 
 | Setting | Default | Override (`.env`) | Rule |
 | :--- | :--- | :--- | :--- |
-| Daily goal | 60 minutes | `REVA_DAILY_GOAL_MINUTES` | Minutes from every completed sprint on the same local day add up. |
-| Focus coins | +20 per 25 minutes | `REVA_COINS_PER_25M` | Paid on whole credited minutes. Credited time is the real elapsed time, capped at the scheduled length (5-second grace). Cancelled sprints earn nothing. |
-| Demo fast coins | off | `REVA_ALLOW_DEMO_FAST_COINS=true` | Credits a finished sprint's scheduled length without waiting for it, so the demo seed script can log earlier study days through the API. Live demos only. |
-| Local-date guard | ±2 days | `REVA_MAX_LOCAL_DATE_SKEW_DAYS` (`off` disables) | Rejects a client `local_date` too far from the server's UTC date. |
+| Daily goal | 60 minutes | `REBOT_DAILY_GOAL_MINUTES` | Minutes from every completed sprint on the same local day add up. |
+| Focus coins | +20 per 25 minutes | `REBOT_COINS_PER_25M` | Paid on whole credited minutes. Credited time is the real elapsed time, capped at the scheduled length (5-second grace). Cancelled sprints earn nothing. |
+| Demo fast coins | off | `REBOT_ALLOW_DEMO_FAST_COINS=true` | Credits a finished sprint's scheduled length without waiting for it, so the demo seed script can log earlier study days through the API. Live demos only. |
+| Local-date guard | ±2 days | `REBOT_MAX_LOCAL_DATE_SKEW_DAYS` (`off` disables) | Rejects a client `local_date` too far from the server's UTC date. |
 | Comeback bonus | +15 coins | — | Once per broken streak, on the first goal day after the break. |
 | Weekly rest day | 1 per 7 days | — | `POST /v1/streaks/rest-day`; a second claim within 7 days returns `409`. |
 | Store catalog | 11 items, 40–600 coins | — | One item per slot is worn at a time; owned items stay owned. |
@@ -82,31 +82,31 @@ streak never pays twice):
 5. Every update runs in one SQLite transaction, so coins, minutes and the streak can't
    drift apart.
 
-Each completion's `reward_summary` is turned into one REVA reaction (`milestone_reached`,
+Each completion's `reward_summary` is turned into one REBOT reaction (`milestone_reached`,
 `streak_comeback`, `goal_completed` or `daily_progress`) by `run_streak_reaction`; claiming
 a rest day uses `rest_day`. The Focus tab shows the result as the
 "X of 60 minutes today" bar, a coins line, and a confetti celebration for completed goals,
 milestones and comebacks (left out when the OS asks for reduced motion).
 
-### Store dress-up (`frontend/src/components/RevaRobot.tsx`)
+### Store dress-up (`frontend/src/components/RebotRobot.tsx`)
 
-- **Shared coordinate box.** REVA and every wearable draw inside
+- **Shared coordinate box.** REBOT and every wearable draw inside
   `VIEW_BOX = "-28 0 456 460"`. The character spans x 0–400; the 28-unit side padding keeps
   helmets and ears in view at full ±25° head tilt. Overlays sit inside the same `.head` or
-  `.body` group as REVA, so they tilt and breathe with REVA.
+  `.body` group as REBOT, so they tilt and breathe with REBOT.
 - **Slot layering, bottom to top:** `world` backdrop → aura → `back` (behind the body) →
   body shell, tinted by `color` → `body` outfit → head and hair → `face` (glasses, visors) →
   `head` (helmets, on top).
 - **Preview vs wardrobe.** *Preview* is frontend-only state: try on several items in
-  different slots at once and REVA's stage shows a "Previewing, not bought yet" badge.
+  different slots at once and REBOT's stage shows a "Previewing, not bought yet" badge.
   **Cancel preview**, or leaving the Wardrobe page, drops it with no API call. The *wardrobe*
   (`owned_items`, `equipped_items`) is stored in SQLite and comes back on reload. Buying
   wears the item; **Remove** takes it off; **Wear** puts an owned item back on for free.
-- **Reactions.** Buy and Wear return a Tester-validated REVA reaction
-  (`run_store_reaction`: `purchase` or `equip`) that REVA plays and says. A card the
+- **Reactions.** Buy and Wear return a Tester-validated REBOT reaction
+  (`run_store_reaction`: `purchase` or `equip`) that REBOT plays and says. A card the
   student can't afford shows "Need N more coins" and how many study minutes that is,
   computed in the browser. `POST /v1/store/react` with `too_expensive_nudge` asks the agents
-  for the same encouragement as a REVA reaction; it changes no coins or items, and the web
+  for the same encouragement as a REBOT reaction; it changes no coins or items, and the web
   app does not call it yet.
 
 ### How these are evaluated
@@ -126,7 +126,7 @@ drafts that the Tester must reject and the retry must fix. See [evals/README.md]
   and the extensible `GAMES_REGISTRY` (`SimonSaysEntry`, `StarMatchGame`, `QuizDashGame`). A
   shared `activityLock` ensures a sprint and a game cannot run simultaneously across pages.
 - **Opt-in Focus Awareness (zero penalties):** Both **Focus Cam** (on-device `@mediapipe/tasks-vision`,
-  zero video/frames uploaded) and **Screen Watch** (optional MV3 extension `extensions/reva-screen-watch/`
+  zero video/frames uploaded) and **Screen Watch** (optional MV3 extension `extensions/rebot-screen-watch/`
   sending hostnames only, plus a zero-install Page Visibility fallback) are off by default behind
   a plain-language consent dialog with a guardian-awareness note for minors, show an active
   indicator with one-click Pause/Off, and auto-pause during breaks and games. Full architecture

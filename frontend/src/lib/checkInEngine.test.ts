@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_AWARENESS_THRESHOLDS, engineConfigFor } from "@/lib/awarenessConfig";
 import { CheckInEngine, type EngineSignal, type EngineEvent } from "@/lib/checkInEngine";
-import type { AwarenessThresholds } from "@/types/reva";
+import type { AwarenessThresholds } from "@/types/rebot";
 
 const S = 1000;
 const MIN = 60 * S;
@@ -546,7 +546,7 @@ describe("checkInEngine: Screen Awareness (#62)", () => {
     const { engine, cam, screen, run } = setup();
     screen("site", true, 0, "youtube.com");
     expect(run(0, 180 * S)?.event.checkIn.family).toBe("site");
-    engine.clearSignals("screen"); // Screen Watch turned off while REVA asks
+    engine.clearSignals("screen"); // Screen Watch turned off while REBOT asks
     expect(engine.openCheckIn).toBeNull();
     expect(engine.quietUntilFor("away")).toBeLessThanOrEqual(180 * S); // no quiet time from it
     cam("away", true, 200 * S); // Focus Cam can still ask straight away

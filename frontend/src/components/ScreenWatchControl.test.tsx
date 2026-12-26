@@ -14,17 +14,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityLockProvider, useActivityLock } from "@/components/activityLock";
 import { ChatPanel } from "@/components/ChatPanel";
 import { FocusAwarenessProvider } from "@/components/FocusAwareness";
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import { ScreenWatchControl, thresholdWords } from "@/components/ScreenWatchControl";
 import type { AwarenessSignalEvent } from "@/lib/checkInEngine";
-import { createScreenWatcher, DEFAULT_REVA_EXTENSION_ID, type ExtensionPort, type ScreenWatchMode } from "@/lib/screenWatcher";
+import { createScreenWatcher, DEFAULT_REBOT_EXTENSION_ID, type ExtensionPort, type ScreenWatchMode } from "@/lib/screenWatcher";
 import { defaultSiteLists, normalizeHostname, type SiteCategory, type SiteLists } from "@/lib/siteLists";
 import { AWARENESS_THRESHOLDS_STORAGE_KEY, DEFAULT_AWARENESS_THRESHOLDS } from "@/lib/awarenessConfig";
 import { SCREEN_WATCH_CONSENT_KEY } from "@/lib/useFocusAwareness";
 import { installFakeSpeech } from "@/test/fakeSpeech";
 import { installMemoryStorage } from "@/test/memoryStorage";
 import { render } from "@/test/render";
-import type { AwarenessCheckinRequest, ProactiveResponse } from "@/types/reva";
+import type { AwarenessCheckinRequest, ProactiveResponse } from "@/types/rebot";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -50,7 +50,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 // ---------------------------------------------------------------------------
-// A fake REVA backend for /v1/focus/awareness/* (its rules mirror reva_service.py)
+// A fake REBOT backend for /v1/focus/awareness/* (its rules mirror rebot_service.py)
 // ---------------------------------------------------------------------------
 
 const ALLOWED_CHECKIN_KEYS = new Set([
@@ -197,7 +197,7 @@ function requests(path: string) {
 const checkins = () => requests("/v1/focus/awareness/checkin").map((r) => r.body!);
 
 // ---------------------------------------------------------------------------
-// A fake REVA Screen Watch extension and page visibility behind the real watcher
+// A fake REBOT Screen Watch extension and page visibility behind the real watcher
 // ---------------------------------------------------------------------------
 
 interface FakePort extends ExtensionPort {
@@ -212,7 +212,7 @@ const extension = {
   installed: true,
   active: "localhost" as string | null,
   ports: [] as FakePort[],
-  /** The student switches tabs: the extension tells every connected REVA tab. */
+  /** The student switches tabs: the extension tells every connected REBOT tab. */
   visit(hostname: string | null) {
     extension.active = hostname;
     for (const port of extension.ports) if (port.open) port.deliver(hostname);
@@ -222,7 +222,7 @@ const extension = {
 
 const runtime = {
   connect: vi.fn((id: string): ExtensionPort => {
-    if (!extension.installed || id !== DEFAULT_REVA_EXTENSION_ID) throw new Error("Could not establish connection.");
+    if (!extension.installed || id !== DEFAULT_REBOT_EXTENSION_ID) throw new Error("Could not establish connection.");
     const onMessage: ((m: unknown) => void)[] = [];
     const onDisconnect: (() => void)[] = [];
     const port: FakePort = {
@@ -232,7 +232,7 @@ const runtime = {
       disconnect: () => void (port.open = false),
       onMessage: { addListener: (l) => void onMessage.push(l) },
       onDisconnect: { addListener: (l) => void onDisconnect.push(l) },
-      deliver: (hostname) => onMessage.forEach((l) => l({ type: "REVA_ACTIVE_HOST", hostname, timestamp: 1 })),
+      deliver: (hostname) => onMessage.forEach((l) => l({ type: "REBOT_ACTIVE_HOST", hostname, timestamp: 1 })),
       drop: () => {
         port.open = false;
         onDisconnect.forEach((l) => l());
@@ -275,7 +275,7 @@ function watcherFactory(
     onModeChange,
     runtime,
     doc: page,
-    extensionId: DEFAULT_REVA_EXTENSION_ID,
+    extensionId: DEFAULT_REBOT_EXTENSION_ID,
   });
 }
 
@@ -294,7 +294,7 @@ function LockProbe() {
 
 function Harness() {
   return (
-    <RevaSessionProvider>
+    <RebotSessionProvider>
       <ActivityLockProvider>
         <FocusAwarenessProvider createScreenWatcher={watcherFactory}>
           <ScreenWatchControl />
@@ -302,7 +302,7 @@ function Harness() {
           <LockProbe />
         </FocusAwarenessProvider>
       </ActivityLockProvider>
-    </RevaSessionProvider>
+    </RebotSessionProvider>
   );
 }
 
@@ -541,8 +541,8 @@ describe("Flow F: site check-ins end to end", () => {
     expect(checkins()).toEqual([expect.objectContaining({ signal: "site_check", host: "www.youtube.com", duration_sec: 180 })]);
     expect(chatTexts()).toContain("I see you're on www.youtube.com. Is this for studying, or a little break?");
     expect(openReplies()).toEqual(["Studying", "Just a break", "Not now", "That's not right"]);
-    // The extension shows its badge while REVA asks.
-    expect(extension.openPorts()[0].received.at(-1)).toEqual({ type: "REVA_CHECKIN", open: true });
+    // The extension shows its badge while REBOT asks.
+    expect(extension.openPorts()[0].received.at(-1)).toEqual({ type: "REBOT_CHECKIN", open: true });
   });
 
   it("never asks about a study site, however long", async () => {
@@ -566,7 +566,7 @@ describe("Flow F: site check-ins end to end", () => {
     await click("checkin-chat-reply-studying");
     await flush();
     expect(checkins().at(-1)).toMatchObject({ action: "studying", host: "youtube.com", study_confirmations_for_host: 1 });
-    expect(extension.openPorts()[0].received.at(-1)).toEqual({ type: "REVA_CHECKIN", open: false });
+    expect(extension.openPorts()[0].received.at(-1)).toEqual({ type: "REBOT_CHECKIN", open: false });
 
     // Quiet about YouTube for 25 minutes, then asked again.
     await advance(1499_000);
@@ -596,7 +596,7 @@ describe("Flow F: site check-ins end to end", () => {
   it("\"Just this once\" isn't asked again this visit, and an unanswered offer lapses", async () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 23, 9, 0) });
     await turnOnWithConsent();
-    /** Stay on YouTube until REVA asks again (her 25-minute quiet for it ends), then say "Studying". */
+    /** Stay on YouTube until REBOT asks again (her 25-minute quiet for it ends), then say "Studying". */
     async function studyingOnYouTube(seconds = 1500 + 182) {
       await stayOn("youtube.com", seconds);
       await click("checkin-chat-reply-studying");
@@ -610,7 +610,7 @@ describe("Flow F: site check-ins end to end", () => {
     // Nobody answers: the offer lapses like any question (and the extension's badge clears).
     await advance(301_000);
     expect(openReplies()).toEqual([]);
-    expect(extension.openPorts()[0].received.at(-1)).toEqual({ type: "REVA_CHECKIN", open: false });
+    expect(extension.openPorts()[0].received.at(-1)).toEqual({ type: "REBOT_CHECKIN", open: false });
 
     await studyingOnYouTube(1500 + 182 - 301);
     expect(openReplies()).toEqual(["Yes, allowlist it", "Just this once"]);
@@ -631,7 +631,7 @@ describe("Flow F: site check-ins end to end", () => {
     await click("screen-watch-off");
     await flush();
     expect(openReplies()).toEqual([]);
-    // On again soon after: REVA can ask after the usual 3 minutes (no 12-minute quiet from the old question).
+    // On again soon after: REBOT can ask after the usual 3 minutes (no 12-minute quiet from the old question).
     await click("screen-watch-on");
     await flush();
     const before = checkins().length;
@@ -662,7 +662,7 @@ describe("Flow F: site check-ins end to end", () => {
     await act(async () => lock.setGameActive(false));
     await flush();
     // Studying for a while (no drift), then another break and YouTube after it: that is the
-    // first drift REVA actually asked about, so a plain question, not an escalation.
+    // first drift REBOT actually asked about, so a plain question, not an escalation.
     await stayOn("localhost", 25 * 60);
     await stayOn("youtube.com", 181);
     expect(openReplies()).toEqual(["Studying", "Just a break", "Not now", "That's not right"]);

@@ -83,9 +83,9 @@ describe("awarenessConfig", () => {
 
   it("doesn't bring back a copy cached under the old timings (a new storage key)", () => {
     const storage = memory();
-    storage.store.set("reva:awareness-thresholds", JSON.stringify({ phone_threshold_sec: 180, signal_cooldown_sec: 720 }));
+    storage.store.set("rebot:awareness-thresholds", JSON.stringify({ phone_threshold_sec: 180, signal_cooldown_sec: 720 }));
     expect(readCachedThresholds(storage)).toEqual(DEFAULT_AWARENESS_THRESHOLDS);
-    expect(AWARENESS_THRESHOLDS_STORAGE_KEY).not.toBe("reva:awareness-thresholds");
+    expect(AWARENESS_THRESHOLDS_STORAGE_KEY).not.toBe("rebot:awareness-thresholds");
   });
 
   it("turns thresholds into the engine's windows and quiet times", () => {

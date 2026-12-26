@@ -32,7 +32,7 @@ import { CheckInToast, FocusAwarenessProvider } from "@/components/FocusAwarenes
 import { FocusPanel } from "@/components/FocusPanel";
 import { GamesPanel, type GameLaunch, type GameReturnTo } from "@/components/GamesPanel";
 import { MemoryDashboard } from "@/components/MemoryDashboard";
-import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
+import { useRebotSession, useRebotStore, useRebotStreaks } from "@/components/RebotSession";
 import { StorePanel } from "@/components/StorePanel";
 import { StreakPill, StreakWidget } from "@/components/StreakWidget";
 import { APP_VIEWS, type AppViewId, type WorkspaceTabId } from "@/components/app/appViews";
@@ -41,13 +41,13 @@ import { TodayPage, type TodayActions } from "@/components/app/TodayPage";
 import { longDate, memoryMap, type MemoryMap } from "@/components/app/todayData";
 import { WorkspaceNavContext } from "@/components/layout/workspaceNav";
 import { listMemories } from "@/lib/api";
-import type { MemoryFact } from "@/types/reva";
+import type { MemoryFact } from "@/types/rebot";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 
 /** Memories for Today and the avatar initial; reloads when a panel changes them. */
 function useAppMemories(): { facts: MemoryFact[] | null; map: MemoryMap } {
-  const { sessionId, memoryVersion } = useRevaSession();
+  const { sessionId, memoryVersion } = useRebotSession();
   const [facts, setFacts] = useState<MemoryFact[] | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -99,9 +99,9 @@ export interface AppWorkspaceProps {
 }
 
 export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
-  const { clearPreview, refreshStoreState, previewItem, previewItems } = useRevaStore();
-  const { refreshStreaks } = useRevaStreaks();
-  const { sendMessage, setStudyMode, busy } = useRevaSession();
+  const { clearPreview, refreshStoreState, previewItem, previewItems } = useRebotStore();
+  const { refreshStreaks } = useRebotStreaks();
+  const { sendMessage, setStudyMode, busy } = useRebotSession();
   const memories = useAppMemories();
   const navRefs = useRef(new Map<AppViewId, Set<HTMLAnchorElement>>());
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -175,7 +175,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
     navRefs.current.set(id, set);
   }, []);
 
-  /** Open a game REVA suggested; "Back to studying" then returns to `returnTo`. */
+  /** Open a game REBOT suggested; "Back to studying" then returns to `returnTo`. */
   const launchGame = useCallback(
     (gameId: string, returnTo: GameReturnTo) => {
       setGameLaunch((prev) => ({ gameId, returnTo, nonce: (prev?.nonce ?? 0) + 1 }));
@@ -277,7 +277,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
           </div>
         </main>
       </div>
-      {/* Focus and Study show REVA's check-in already; elsewhere it pops up in the corner. */}
+      {/* Focus and Study show REBOT's check-in already; elsewhere it pops up in the corner. */}
       <CheckInToast hidden={active === "focus" || active === "chat"} />
       </FocusAwarenessProvider>
       </ActivityLockProvider>
@@ -328,7 +328,7 @@ function ViewContent({
     case "today":
       return <TodayPage memories={memories} today={today} actions={actions} onScreen={shown} />;
     case "chat":
-      // REVA on the left (38%), the chat on the right (62%), whether the nav is
+      // REBOT on the left (38%), the chat on the right (62%), whether the nav is
       // open or collapsed; stacked on phones. Neither column scrolls the page:
       // the chat log scrolls inside the chat.
       return (
@@ -362,7 +362,7 @@ function ViewContent({
 // Nav
 // ---------------------------------------------------------------------------
 
-function RevaRing({ className = "" }: { className?: string }) {
+function RebotRing({ className = "" }: { className?: string }) {
   // The Simon ring: four pads around an Ink hub.
   return (
     <svg viewBox="0 0 40 40" aria-hidden className={className}>
@@ -376,7 +376,7 @@ function RevaRing({ className = "" }: { className?: string }) {
   );
 }
 
-export const NAV_COLLAPSED_KEY = "reva:nav-collapsed";
+export const NAV_COLLAPSED_KEY = "rebot:nav-collapsed";
 
 /**
  * Whether the desktop rail is collapsed to its buttons. Remembered in
@@ -436,7 +436,7 @@ function AppNav({
               collapsed ? "px-2" : "px-3"
             }`}
           >
-            <RevaRing className="size-8" />
+            <RebotRing className="size-8" />
             <span className={collapsed ? "sr-only" : undefined}>REBOT</span>
           </Link>
           <button
@@ -563,7 +563,7 @@ function TopBar({
 }
 
 function StreakChip() {
-  const { streak } = useRevaStreaks();
+  const { streak } = useRebotStreaks();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -625,7 +625,7 @@ function StreakChip() {
 }
 
 function CoinChip() {
-  const { coins, status } = useRevaStore();
+  const { coins, status } = useRebotStore();
   return (
     <p className="flex items-center gap-2 px-1 text-[17px] font-medium tabular-nums" aria-live="polite">
       <svg viewBox="0 0 20 20" aria-hidden className="size-5">

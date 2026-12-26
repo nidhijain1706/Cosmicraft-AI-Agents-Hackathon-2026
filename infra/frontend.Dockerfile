@@ -1,4 +1,4 @@
-# REVA frontend (Next.js). Build from the repo root:
+# REBOT frontend (Next.js). Build from the repo root:
 #   docker build -f infra/frontend.Dockerfile .
 
 # --- Build: install everything, build, then drop dev dependencies ----------
@@ -18,9 +18,9 @@ COPY --chown=node:node frontend/ ./
 # The browser calls the backend directly, and Next.js inlines NEXT_PUBLIC_*
 # values at build time, so the URL is a build argument, not a runtime setting.
 ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
-ARG NEXT_PUBLIC_REVA_EXTENSION_ID=""
+ARG NEXT_PUBLIC_REBOT_EXTENSION_ID=""
 ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL} \
-    NEXT_PUBLIC_REVA_EXTENSION_ID=${NEXT_PUBLIC_REVA_EXTENSION_ID}
+    NEXT_PUBLIC_REBOT_EXTENSION_ID=${NEXT_PUBLIC_REBOT_EXTENSION_ID}
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 
 # --- Run: the built app and production dependencies only -------------------

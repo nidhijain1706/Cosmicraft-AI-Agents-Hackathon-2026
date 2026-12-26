@@ -1,4 +1,4 @@
-"""Pydantic v2 schemas for REVA daily study goals, streaks, freezes, and rest days."""
+"""Pydantic v2 schemas for REBOT daily study goals, streaks, freezes, and rest days."""
 
 from __future__ import annotations
 

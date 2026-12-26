@@ -1,4 +1,4 @@
-"""Unit, concurrency, and API tests for REVA Store catalog, wallet, wardrobe, and equip flows."""
+"""Unit, concurrency, and API tests for REBOT Store catalog, wallet, wardrobe, and equip flows."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from app.repositories.store_repo import StoreRepository, credit_coins_on_conn
 @pytest.fixture()
 def temp_db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Configure an isolated temporary SQLite database per test."""
-    db_file = tmp_path / "reva_store_test.db"
+    db_file = tmp_path / "rebot_store_test.db"
     monkeypatch.setenv("SQLITE_DB_PATH", str(db_file))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     return db_file

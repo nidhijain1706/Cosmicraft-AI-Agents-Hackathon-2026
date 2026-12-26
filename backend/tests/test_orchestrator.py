@@ -35,8 +35,8 @@ from agents.src.schemas import (  # noqa: E402
 from agents.src.tester_agent import TesterAgent  # noqa: E402
 
 from app.main import app  # noqa: E402
-from app.routers.chat import get_reva_service  # noqa: E402
-from app.services.reva_service import RevaService, _InMemoryFallbackRepository  # noqa: E402
+from app.routers.chat import get_rebot_service  # noqa: E402
+from app.services.rebot_service import RebotService, _InMemoryFallbackRepository  # noqa: E402
 
 
 def _mock_client(responder: Any | None = None) -> LLMClient:
@@ -319,11 +319,11 @@ def test_orchestrator_surprise_me_pipeline() -> None:
 
 
 def test_e2e_backend_fastapi_uses_real_orchestrator(monkeypatch: pytest.MonkeyPatch) -> None:
-    """E2E check: RevaService loads real agents.src.orchestrator across REST & SSE routes."""
+    """E2E check: RebotService loads real agents.src.orchestrator across REST & SSE routes."""
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     repo = _InMemoryFallbackRepository()
-    service = RevaService(memory_repo=repo)
-    app.dependency_overrides[get_reva_service] = lambda: service
+    service = RebotService(memory_repo=repo)
+    app.dependency_overrides[get_rebot_service] = lambda: service
 
     try:
         with TestClient(app) as client:

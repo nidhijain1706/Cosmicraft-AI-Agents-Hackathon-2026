@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AwarenessSignalEvent } from "@/lib/checkInEngine";
 import {
   createScreenWatcher,
-  DEFAULT_REVA_EXTENSION_ID,
-  revaExtensionId,
+  DEFAULT_REBOT_EXTENSION_ID,
+  rebotExtensionId,
   type ExtensionPort,
   type ExtensionRuntime,
 } from "@/lib/screenWatcher";
@@ -77,7 +77,7 @@ function setup(options: { runtime?: ExtensionRuntime | null; lists?: SiteLists }
     onSignal: (event) => events.push(event),
     categorize: (host) => categorizeHost(host, lists, "localhost"),
     onModeChange: (mode) => modes.push(mode),
-    extensionId: DEFAULT_REVA_EXTENSION_ID,
+    extensionId: DEFAULT_REBOT_EXTENSION_ID,
     runtime: options.runtime === undefined ? null : options.runtime,
     doc,
     now: () => clock,
@@ -96,7 +96,7 @@ function setup(options: { runtime?: ExtensionRuntime | null; lists?: SiteLists }
   };
 }
 
-const host = (hostname: string | null) => ({ type: "REVA_ACTIVE_HOST", hostname, timestamp: 123 });
+const host = (hostname: string | null) => ({ type: "REBOT_ACTIVE_HOST", hostname, timestamp: 123 });
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -138,7 +138,7 @@ describe("screenWatcher: the REBOT Screen Watch extension", () => {
     const { runtime, ports } = fakeRuntime();
     const { watcher, modes } = setup({ runtime });
     watcher.start();
-    expect(runtime.connect).toHaveBeenCalledWith(DEFAULT_REVA_EXTENSION_ID, { name: "reva-screen-watch" });
+    expect(runtime.connect).toHaveBeenCalledWith(DEFAULT_REBOT_EXTENSION_ID, { name: "rebot-screen-watch" });
     expect(watcher.mode).toBe("visibility_fallback"); // until it answers
     ports[0].send(host("localhost"));
     expect(watcher.mode).toBe("extension");
@@ -180,7 +180,7 @@ describe("screenWatcher: the REBOT Screen Watch extension", () => {
     watcher.start();
     ports[0].send(host("https://youtube.com/watch?v=1"));
     ports[0].send({ type: "SOMETHING_ELSE", hostname: "youtube.com" });
-    ports[0].send({ type: "REVA_ACTIVE_HOST", hostname: 5 });
+    ports[0].send({ type: "REBOT_ACTIVE_HOST", hostname: 5 });
     ports[0].send("youtube.com");
     expect(signals()).toEqual([]);
     expect(watcher.mode).toBe("extension"); // the first one was from the extension, just not a website
@@ -219,11 +219,11 @@ describe("screenWatcher: the REBOT Screen Watch extension", () => {
     const { watcher } = setup({ runtime });
     watcher.notifyCheckIn(true); // before connecting: remembered
     watcher.start();
-    expect(ports[0].sent).toEqual([{ type: "REVA_CHECKIN", open: true }]);
+    expect(ports[0].sent).toEqual([{ type: "REBOT_CHECKIN", open: true }]);
     vi.advanceTimersByTime(40_000);
-    expect(ports[0].sent.filter((m) => (m as { type: string }).type === "REVA_PING")).toHaveLength(2);
+    expect(ports[0].sent.filter((m) => (m as { type: string }).type === "REBOT_PING")).toHaveLength(2);
     watcher.notifyCheckIn(false);
-    expect(ports[0].sent.at(-1)).toEqual({ type: "REVA_CHECKIN", open: false });
+    expect(ports[0].sent.at(-1)).toEqual({ type: "REBOT_CHECKIN", open: false });
   });
 
   it("falls back to tab visibility when the extension goes away, then reconnects", () => {
@@ -268,7 +268,7 @@ describe("screenWatcher: the REBOT Screen Watch extension", () => {
     watcher.start();
     watcher.notifyCheckIn(true);
     watcher.stop();
-    expect(ports[0].sent.at(-1)).toEqual({ type: "REVA_CHECKIN", open: false });
+    expect(ports[0].sent.at(-1)).toEqual({ type: "REBOT_CHECKIN", open: false });
     expect(ports[0].closed).toBe(true);
     ports[0].send(host("youtube.com"));
     expect(signals()).toEqual([]);
@@ -293,9 +293,9 @@ describe("screenWatcher: the REBOT Screen Watch extension", () => {
 
 describe("screenWatcher: the extension ID", () => {
   it("uses the ID of the extension's fixed key unless a valid one is configured", () => {
-    expect(revaExtensionId(undefined)).toBe(DEFAULT_REVA_EXTENSION_ID);
-    expect(revaExtensionId("abcdefghijklmnopabcdefghijklmnop")).toBe("abcdefghijklmnopabcdefghijklmnop");
-    expect(revaExtensionId("not-an-id")).toBe(DEFAULT_REVA_EXTENSION_ID);
-    expect(revaExtensionId("off")).toBeNull();
+    expect(rebotExtensionId(undefined)).toBe(DEFAULT_REBOT_EXTENSION_ID);
+    expect(rebotExtensionId("abcdefghijklmnopabcdefghijklmnop")).toBe("abcdefghijklmnopabcdefghijklmnop");
+    expect(rebotExtensionId("not-an-id")).toBe(DEFAULT_REBOT_EXTENSION_ID);
+    expect(rebotExtensionId("off")).toBeNull();
   });
 });

@@ -20,7 +20,7 @@ from app.repositories.memory_repo import MemoryRepository
 @pytest.fixture()
 def temp_db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Configure an isolated temporary SQLite database and mock LLM provider per test."""
-    db_file = tmp_path / "reva_activities_test.db"
+    db_file = tmp_path / "rebot_activities_test.db"
     monkeypatch.setenv("SQLITE_DB_PATH", str(db_file))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     return db_file

@@ -17,7 +17,7 @@ import {
 } from "@/lib/sampleBehaviors";
 import { SoundSynth } from "@/lib/soundSynth";
 import { render } from "@/test/render";
-import type { BehaviorJSON, Keyframe, SoundPreset } from "@/types/reva";
+import type { BehaviorJSON, Keyframe, SoundPreset } from "@/types/rebot";
 
 function sink() {
   return {

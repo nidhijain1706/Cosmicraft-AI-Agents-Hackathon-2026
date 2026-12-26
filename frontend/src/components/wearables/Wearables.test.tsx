@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { RevaRobot } from "@/components/RevaRobot";
+import { RebotRobot } from "@/components/RebotRobot";
 import { hasWearableArt, type RobotWearables } from "@/components/wearables/Wearables";
 import { render } from "@/test/render";
 import { CATALOG_ITEMS, itemFixture } from "@/test/store";
 
-const robot = () => document.querySelector("[data-testid=reva-robot]") as SVGSVGElement;
+const robot = () => document.querySelector("[data-testid=rebot-robot]") as SVGSVGElement;
 const part = (name: string) => robot().querySelector(`[data-part="${name}"]`) as SVGGElement | null;
 
 /** Every `data-part` in document (paint) order. */
@@ -23,7 +23,7 @@ const ALL_SLOTS: RobotWearables = {
 
 describe("Store wearables on REBOT", () => {
   it("draws nothing extra without wearables (unchanged default robot)", () => {
-    render(<RevaRobot />);
+    render(<RebotRobot />);
     expect(robot().querySelector("[data-part^=wear-]")).toBeNull();
     expect(robot().dataset.wearing).toBeUndefined();
   });
@@ -35,7 +35,7 @@ describe("Store wearables on REBOT", () => {
   });
 
   it("layers all six slots in the documented order", () => {
-    render(<RevaRobot wearables={ALL_SLOTS} />);
+    render(<RebotRobot wearables={ALL_SLOTS} />);
     const order = paintOrder();
     const at = (name: string) => {
       const index = order.indexOf(name);
@@ -59,7 +59,7 @@ describe("Store wearables on REBOT", () => {
   });
 
   it("moves body and head items with REBOT, but keeps the backdrop still", () => {
-    render(<RevaRobot wearables={ALL_SLOTS} tiltDeg={10} />);
+    render(<RebotRobot wearables={ALL_SLOTS} tiltDeg={10} />);
     const head = part("head")!;
     const body = part("body")!;
     expect(head.contains(part("wear-head"))).toBe(true);
@@ -70,7 +70,7 @@ describe("Store wearables on REBOT", () => {
   });
 
   it("tints REBOT with the color item's hex", () => {
-    render(<RevaRobot wearables={{ color: itemFixture("color_nebula_violet") }} />);
+    render(<RebotRobot wearables={{ color: itemFixture("color_nebula_violet") }} />);
     const tint = part("wear-color-body")!;
     expect(tint.querySelector("[fill]")?.getAttribute("fill")).toBe("#A78BFA");
     expect(part("wear-color-head")).not.toBeNull();
@@ -78,7 +78,7 @@ describe("Store wearables on REBOT", () => {
 
   it("skips items it cannot draw instead of failing", () => {
     render(
-      <RevaRobot
+      <RebotRobot
         wearables={{
           head: { asset_key: "retired_hat", color_hex: null },
           color: { asset_key: "broken", color_hex: "violet" },
@@ -94,7 +94,7 @@ describe("Store wearables on REBOT", () => {
   });
 
   it("keeps wearables out of the accessibility tree and pointer events", () => {
-    render(<RevaRobot wearables={ALL_SLOTS} label="REBOT" />);
+    render(<RebotRobot wearables={ALL_SLOTS} label="REBOT" />);
     expect(robot().getAttribute("aria-label")).toBe("REBOT");
     for (const layer of robot().querySelectorAll("[data-part^=wear-]")) {
       expect(layer.getAttribute("pointer-events")).toBe("none");

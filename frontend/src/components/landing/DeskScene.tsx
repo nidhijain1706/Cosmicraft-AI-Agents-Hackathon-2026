@@ -7,7 +7,7 @@
  *
  * The desk is the same model as the SVG stills (`world.ts`): solids in flat
  * unlit tones (top, left, right) with Ink Navy edges, text drawn onto the
- * surfaces, the tomato and the star in toon shading, and REVA from the same
+ * surfaces, the tomato and the star in toon shading, and REBOT from the same
  * rig as the app. The camera maths matches `project()` exactly, so the 3D
  * scenes line up with the stills they replace.
  *
@@ -28,7 +28,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
-import { createReva, outlined, toon, type RevaRig, type RigWearables } from "@/three/reva";
+import { createRebot, outlined, toon, type RebotRig, type RigWearables } from "@/three/rebot";
 
 import { DESK_PLACEHOLDERS, type DeskFacts } from "./deskFacts";
 import { PAGE_TARGETS, deskLinkAt } from "./deskPointer";
@@ -46,7 +46,7 @@ import {
   notebookFacts,
   type Drawing,
 } from "./deskTextures";
-import { FACING_VIEWER, RevaTour, SCENE_REACTIONS, angleDelta, type TourReaction } from "./revaTour";
+import { FACING_VIEWER, RebotTour, SCENE_REACTIONS, angleDelta, type TourReaction } from "./rebotTour";
 import {
   DESK,
   DESK_LABELS,
@@ -74,7 +74,7 @@ const UP = new THREE.Vector3().crossVectors(DIR, RIGHT).normalize();
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, z, y);
 
 const SCENE_COUNT = SCENES.length;
-const REVA_SCALE = 1.4;
+const REBOT_SCALE = 1.4;
 const DRESSED: RigWearables = { head: { asset_key: "scholar_beanie" }, face: { asset_key: "focus_glasses" } };
 /** Segment eases, from the design's motion spec. */
 const SEGMENT_EASES = ["power2.inOut", "sine.inOut", "power3.inOut", "power2.inOut"];
@@ -169,7 +169,7 @@ function coin(x: number, y: number, z: number): THREE.Mesh {
 interface World {
   root: THREE.Group;
   entries: Entry[];
-  rig: RevaRig;
+  rig: RebotRig;
   drawerGroup: THREE.Group;
   drawerClosedZ: number;
   star: THREE.Object3D;
@@ -294,9 +294,9 @@ function buildWorld(): World {
   star.position.copy(v3(9.8, 1.4, 2.2));
   add(star, unlessHidden("star"), { fade: "scale" });
 
-  // REVA.
-  const rig = createReva();
-  rig.root.scale.setScalar(REVA_SCALE);
+  // REBOT.
+  const rig = createRebot();
+  rig.root.scale.setScalar(REBOT_SCALE);
   rig.root.rotation.y = Math.PI / 4;
   root.add(rig.root);
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.9, 48), new THREE.MeshBasicMaterial({ color: T.left }));
@@ -304,8 +304,8 @@ function buildWorld(): World {
   shadow.scale.set(1, 1, 1);
   rig.root.add(shadow);
   shadow.position.y = 0.005;
-  shadow.scale.setScalar(1 / REVA_SCALE);
-  rig.root.traverse((child) => (child.userData.deskObject = "reva"));
+  shadow.scale.setScalar(1 / REBOT_SCALE);
+  rig.root.traverse((child) => (child.userData.deskObject = "rebot"));
   // Her shadow is the desk: pointing at bare desk beside her opens nothing.
   shadow.userData.deskObject = "";
 
@@ -369,13 +369,13 @@ export interface LoadIn {
   b: number;
   c: number;
   chest: number;
-  reva: number;
+  rebot: number;
   star: number;
 }
 
-const SETTLED: LoadIn = { desk: 0, a: 0, b: 0, c: 0, chest: 0, reva: 0, star: 1 };
+const SETTLED: LoadIn = { desk: 0, a: 0, b: 0, c: 0, chest: 0, rebot: 0, star: 1 };
 
-/** How much REVA's desk walk shows at scroll progress `p`: all of it on the hero, none by halfway to the next scene. */
+/** How much REBOT's desk walk shows at scroll progress `p`: all of it on the hero, none by halfway to the next scene. */
 export function tourWeight(p: number): number {
   return Math.min(1, Math.max(0, 1 - p / 0.5));
 }
@@ -386,13 +386,13 @@ function applyState(
   size: { width: number; height: number },
   p: number,
   load: LoadIn,
-  tour: RevaTour | null = null,
+  tour: RebotTour | null = null,
 ) {
   // Camera.
   const cam = cameraAt(p);
   // Fit the scene's 1440 x 900 design into the window both ways, centred (`deskFit`, shared
   // with the flat pictures): a wide, short window no longer crops the desk, and a big one no
-  // longer zooms REVA into the copy. Narrow windows shrink it a bit more and slide it out
+  // longer zooms REBOT into the copy. Narrow windows shrink it a bit more and slide it out
   // from under the text.
   const fit = deskFit(cam, size.width, size.height);
   const zoom = (cam.scale * fit.scale) / ISO;
@@ -429,25 +429,25 @@ function applyState(
   const open = weightAt(inScenes("wardrobe"), p);
   world.drawerGroup.position.z = world.drawerClosedZ + 1.5 * open;
 
-  // REVA: between the scenes she appears in; she shrinks away where she doesn't.
+  // REBOT: between the scenes she appears in; she shrinks away where she doesn't.
   const i0 = Math.max(0, Math.min(SCENE_COUNT - 1, Math.floor(p)));
   const i1 = Math.min(SCENE_COUNT - 1, i0 + 1);
   const t = p - i0;
-  const ra = SCENES[i0].reva;
-  const rb = SCENES[i1].reva;
+  const ra = SCENES[i0].rebot;
+  const rb = SCENES[i1].rebot;
   const from = ra ?? rb;
   const to = rb ?? ra;
   const weight = lerp(ra ? 1 : 0, rb ? 1 : 0, t);
-  // On the hero, REVA walks the desk (`RevaTour`); scrolling on blends it back to its scene spot.
+  // On the hero, REBOT walks the desk (`RebotTour`); scrolling on blends it back to its scene spot.
   const walk = tour ? tourWeight(p) : 0;
   if (from && to) {
-    const x = lerp(from.x, to.x, t) + (tour ? (tour.x - SCENES[0].reva!.x) * walk : 0);
-    const y = lerp(from.y, to.y, t) + (tour ? (tour.y - SCENES[0].reva!.y) * walk : 0);
-    world.rig.root.position.copy(v3(x, y, load.reva + (tour ? tour.lift * walk : 0)));
+    const x = lerp(from.x, to.x, t) + (tour ? (tour.x - SCENES[0].rebot!.x) * walk : 0);
+    const y = lerp(from.y, to.y, t) + (tour ? (tour.y - SCENES[0].rebot!.y) * walk : 0);
+    world.rig.root.position.copy(v3(x, y, load.rebot + (tour ? tour.lift * walk : 0)));
   }
   world.rig.root.rotation.y = FACING_VIEWER + (tour ? angleDelta(FACING_VIEWER, tour.heading) * walk : 0);
   world.rig.root.visible = weight > 0.01;
-  world.rig.root.scale.setScalar(REVA_SCALE * Math.max(0.001, weight));
+  world.rig.root.scale.setScalar(REBOT_SCALE * Math.max(0.001, weight));
   world.star.scale.multiplyScalar(load.star);
 }
 
@@ -473,8 +473,8 @@ function Desk({ onReady, facts, navigate }: DeskProps) {
   const dressed = useRef(false);
   const elapsed = useRef(0);
   const animating = useRef(0);
-  /** REVA's walk around the hero desk; it starts once the load-in is over. */
-  const tour = useMemo(() => new RevaTour(), []);
+  /** REBOT's walk around the hero desk; it starts once the load-in is over. */
+  const tour = useMemo(() => new RebotTour(), []);
   const touring = useRef(false);
 
   useEffect(() => () => world.dispose(), [world]);
@@ -608,7 +608,7 @@ function Desk({ onReady, facts, navigate }: DeskProps) {
   // Load-in on every visit/reload at the top of the page: desk up, objects drop in, REBOT lands and waves, copy fades up.
   useEffect(() => {
     const copy = document.querySelector<HTMLElement>("#hero [data-scene-copy]");
-    // The walk starts a moment after REVA has landed (or at once if the load-in is skipped).
+    // The walk starts a moment after REBOT has landed (or at once if the load-in is skipped).
     const startTour = (delay: number) => window.setTimeout(() => {
       touring.current = true;
       invalidate();
@@ -618,7 +618,7 @@ function Desk({ onReady, facts, navigate }: DeskProps) {
       return () => window.clearTimeout(timer);
     }
     let timer = 0;
-    Object.assign(load.current, { desk: -3, a: 2.4, b: 2.4, chest: 2.4, reva: 4, star: 0 });
+    Object.assign(load.current, { desk: -3, a: 2.4, b: 2.4, chest: 2.4, rebot: 4, star: 0 });
     animating.current += 1;
     const tl = gsap.timeline({
       onUpdate: invalidate,
@@ -631,7 +631,7 @@ function Desk({ onReady, facts, navigate }: DeskProps) {
       .to(load.current, { a: 0, duration: 0.3, ease: "back.out(2)" }, 0.35)
       .to(load.current, { b: 0, duration: 0.3, ease: "back.out(2)" }, 0.55)
       .to(load.current, { chest: 0, duration: 0.3, ease: "back.out(2)" }, 0.9)
-      .to(load.current, { reva: 0, duration: 0.45, ease: "elastic.out(1, 0.6)" }, 1.2)
+      .to(load.current, { rebot: 0, duration: 0.45, ease: "elastic.out(1, 0.6)" }, 1.2)
       .add(() => world.rig.wave(1.6), 1.5)
       .to(load.current, { star: 1, duration: 0.35, ease: "back.out(3)" }, 1.4);
     if (copy) tl.from(copy, { y: 12, opacity: 0, duration: 0.3, ease: "power2.out" }, 1.5);
@@ -641,7 +641,7 @@ function Desk({ onReady, facts, navigate }: DeskProps) {
     };
   }, [world, invalidate]);
 
-  // Plays a reaction on REVA and draws it.
+  // Plays a reaction on REBOT and draws it.
   const react = useCallback(
     (reaction: TourReaction) => {
       world.rig.setExpression(reaction.eyes);
@@ -651,7 +651,7 @@ function Desk({ onReady, facts, navigate }: DeskProps) {
     [world, invalidate],
   );
 
-  // In the other scenes REVA stays put but keeps reacting while the page rests there.
+  // In the other scenes REBOT stays put but keeps reacting while the page rests there.
   useEffect(() => {
     let turn = 0;
     const timer = window.setInterval(() => {
@@ -666,7 +666,7 @@ function Desk({ onReady, facts, navigate }: DeskProps) {
     return () => window.clearInterval(timer);
   }, [react]);
 
-  // While REVA waves, keep frames coming. Also catch up when the scroll
+  // While REBOT waves, keep frames coming. Also catch up when the scroll
   // progress moved past the last frame drawn: a scrub's final update can
   // land after the frame that consumed its invalidate, leaving the canvas
   // one step behind (seen in tall windows as a half-faded scene).
@@ -703,7 +703,7 @@ function Desk({ onReady, facts, navigate }: DeskProps) {
     const moving = world.rig.update(step, elapsed.current, false);
     applyState(world, camera, size, p, load.current, touring.current ? tour : null);
     drawnP.current = p;
-    // One more frame after a move ends, so REVA settles back to rest.
+    // One more frame after a move ends, so REBOT settles back to rest.
     if (moving || wasMoving.current) invalidate();
     wasMoving.current = moving;
     if (!readyRef.current) {

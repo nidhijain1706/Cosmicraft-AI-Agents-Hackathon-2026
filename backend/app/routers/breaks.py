@@ -18,12 +18,12 @@ _AUDIO_URL = re.compile(AUDIO_URL_PATTERN)
 
 
 def get_break_song() -> BreakSong:
-    """The break-over tune; REVA_BREAK_SONG_URL swaps the audio file for another one."""
-    override = os.getenv("REVA_BREAK_SONG_URL", "").strip()
+    """The break-over tune; REBOT_BREAK_SONG_URL swaps the audio file for another one."""
+    override = os.getenv("REBOT_BREAK_SONG_URL", "").strip()
     if override and _AUDIO_URL.match(override):
         return BreakSong(
-            title=os.getenv("REVA_BREAK_SONG_TITLE", "").strip() or "Break tune",
-            artist=os.getenv("REVA_BREAK_SONG_ARTIST", "").strip(),
+            title=os.getenv("REBOT_BREAK_SONG_TITLE", "").strip() or "Break tune",
+            artist=os.getenv("REBOT_BREAK_SONG_ARTIST", "").strip(),
             audio_url=override,
         )
     return DEFAULT_BREAK_SONG
@@ -31,7 +31,7 @@ def get_break_song() -> BreakSong:
 
 @router.get("/breaks/config", response_model=BreakConfigResponse)
 def get_break_config() -> BreakConfigResponse:
-    """Break lengths for the Study card's Break window and the tune REVA dances to after."""
+    """Break lengths for the Study card's Break window and the tune REBOT dances to after."""
     return BreakConfigResponse(
         durations_minutes=list(BREAK_DURATIONS_MINUTES), song=get_break_song()
     )

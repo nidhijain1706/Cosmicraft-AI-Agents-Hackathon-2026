@@ -3,7 +3,7 @@
  * already loads (memories, streak status, Store catalog and wallet).
  */
 
-import type { MemoryFact, StoreItem, StreakStatusResponse } from "@/types/reva";
+import type { MemoryFact, StoreItem, StreakStatusResponse } from "@/types/rebot";
 
 export type MemoryMap = Partial<Record<string, string>>;
 

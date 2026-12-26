@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QUIZ_CORRECT_PAUSE_MS, QUIZ_GENERATE_TIMEOUT_MS, QuizDashGame, quizDoneMessage } from "@/components/games/QuizDashGame";
 import type { GameComponentProps } from "@/components/games/types";
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { QUIZ_BANK } from "@/lib/quizBank";
 import { soundSynth } from "@/lib/soundSynth";
 import { installMemoryStorage } from "@/test/memoryStorage";
 import { render } from "@/test/render";
-import type { GameResultResponse, ProactiveResponse, QuizQuestion } from "@/types/reva";
+import type { GameResultResponse, ProactiveResponse, QuizQuestion } from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -74,14 +74,14 @@ async function renderQuiz(overrides: Partial<GameComponentProps> = {}) {
     onBack: vi.fn(),
     onBubble: vi.fn(),
     onMove: vi.fn(),
-    storageKey: "reva:game-best:quiz_dash",
+    storageKey: "rebot:game-best:quiz_dash",
     random: () => 0.3,
     ...overrides,
   };
   const view = render(
-    <RevaSessionProvider>
+    <RebotSessionProvider>
       <QuizDashGame {...props} />
-    </RevaSessionProvider>,
+    </RebotSessionProvider>,
   );
   await act(async () => {});
   return {
@@ -89,9 +89,9 @@ async function renderQuiz(overrides: Partial<GameComponentProps> = {}) {
     rerenderWith: (more: Partial<GameComponentProps>) => {
       props = { ...props, ...more };
       view.rerender(
-        <RevaSessionProvider>
+        <RebotSessionProvider>
           <QuizDashGame {...props} />
-        </RevaSessionProvider>,
+        </RebotSessionProvider>,
       );
     },
   };
@@ -252,7 +252,7 @@ describe("Quick Quiz Dash", () => {
       metadata: { correct: 7, total: 8, best_streak: 4, topic: "general", source: "server" },
     });
     expect(byTestId("quiz-saved")!.textContent).toBe("+5 coins for playing!");
-    expect(JSON.parse(window.localStorage.getItem("reva:game-best:quiz_dash")!)).toEqual({
+    expect(JSON.parse(window.localStorage.getItem("rebot:game-best:quiz_dash")!)).toEqual({
       high_score: 100,
       best_metric: { correct: 7, total: 8, best_streak: 4 },
     });

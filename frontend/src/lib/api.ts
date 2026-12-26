@@ -1,5 +1,5 @@
 /**
- * Typed client for the REVA backend.
+ * Typed client for the REBOT backend.
  *
  * Every endpoint and payload here mirrors `docs/API_CONTRACTS.md`. The base
  * URL comes from `NEXT_PUBLIC_API_BASE_URL` (inlined at build time) and
@@ -61,7 +61,7 @@ import {
   type SurpriseRequest,
   type SurpriseResponse,
   type TurnsListResponse,
-} from "@/types/reva";
+} from "@/types/rebot";
 
 export const DEFAULT_API_BASE_URL = "http://localhost:8000";
 
@@ -341,11 +341,11 @@ export const getAwarenessSettings = (sessionId = DEFAULT_SESSION_ID, day?: Local
 export const updateAwarenessSettings = (request: AwarenessSettingsUpdateRequest, signal?: AbortSignal) =>
   apiFetch<AwarenessSettingsResponse>("/v1/focus/awareness/settings", { method: "PUT", body: request, signal });
 
-/** REVA's check-in line, behavior and buttons for a signal, or her reply to a button. */
+/** REBOT's check-in line, behavior and buttons for a signal, or her reply to a button. */
 export const requestAwarenessCheckin = (request: AwarenessCheckinRequest, signal?: AbortSignal) =>
   apiFetch<AwarenessCheckinResponse>("/v1/focus/awareness/checkin", { method: "POST", body: request, signal });
 
-/** Count a check-in REVA showed from her offline lines, so today's total stays right. */
+/** Count a check-in REBOT showed from her offline lines, so today's total stays right. */
 export const logAwarenessCheckin = (request: AwarenessLogRequest, signal?: AbortSignal) =>
   apiFetch<AwarenessLogResponse>("/v1/focus/awareness/log", { method: "POST", body: request, signal });
 
@@ -375,11 +375,11 @@ export const equipStoreItem = (request: StoreItemRequest, signal?: AbortSignal) 
 export const unequipStoreSlot = (request: StoreUnequipRequest, signal?: AbortSignal) =>
   apiFetch<StoreUnequipResponse>("/v1/store/unequip", { method: "POST", body: request, signal });
 
-/** Paint REVA any colour with the owned Paint Studio, and wear it. 403 if not owned. */
-export const paintReva = (request: StorePaintRequest, signal?: AbortSignal) =>
+/** Paint REBOT any colour with the owned Paint Studio, and wear it. 403 if not owned. */
+export const paintRebot = (request: StorePaintRequest, signal?: AbortSignal) =>
   apiFetch<StorePaintResponse>("/v1/store/paint", { method: "POST", body: request, signal });
 
-/** Ask REVA for a reaction (e.g. a nudge for an item that costs too much). Changes nothing. */
+/** Ask REBOT for a reaction (e.g. a nudge for an item that costs too much). Changes nothing. */
 export const reactToStoreItem = (request: StoreReactRequest, signal?: AbortSignal) =>
   apiFetch<ReactionPayload>("/v1/store/react", { method: "POST", body: request, signal });
 

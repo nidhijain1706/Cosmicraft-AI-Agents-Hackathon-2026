@@ -2,32 +2,32 @@
 
 /**
  * Focus Awareness in the app: Focus Cam (#61) and Screen Watch (#62) ->
- * check-in engine -> REVA.
+ * check-in engine -> REBOT.
  *
- * When the engine decides to check in, REVA asks once, in the same words
+ * When the engine decides to check in, REBOT asks once, in the same words
  * everywhere: the line comes from `POST /v1/focus/awareness/checkin` (or her
  * offline line within 8 s), goes into the Study chat with its buttons, shows
- * beside REVA on Focus (and as a small card on other pages), plays her
+ * beside REBOT on Focus (and as a small card on other pages), plays her
  * expression and is read aloud when Voice is on.
  *
  * The buttons act at once: "Play a game" opens Games, "Short rest" / "Just a
  * break" / "Stretch break" start the Study card's Break window, and every
- * answer sets the engine's quiet time. Then REVA replies (again from the
+ * answer sets the engine's quiet time. Then REBOT replies (again from the
  * backend, or offline), and after a break or a game she welcomes the
  * student back.
  *
  * Breaks and games pause everything: the engine forgets what it saw, and
  * the camera and Screen Watch turn off until they end.
  *
- * Screen Watch: after "Studying" on the same site twice in one visit, REVA
+ * Screen Watch: after "Studying" on the same site twice in one visit, REBOT
  * offers to put it on the allowlist. A site check-in soon after a break
- * counts as drifting; from the second time, REVA escalates gently instead of
+ * counts as drifting; from the second time, REBOT escalates gently instead of
  * asking again (encouragement, then a game, then a lighter topic or rest).
  */
 
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
-import type { ChatMessage } from "@/components/RevaSession";
+import type { ChatMessage } from "@/components/RebotSession";
 import { logAwarenessCheckin, requestAwarenessCheckin, updateAwarenessSettings, getAwarenessSettings } from "@/lib/api";
 import {
   AWARENESS_TIMING,
@@ -65,11 +65,11 @@ import type {
   AwarenessSignal,
   BehaviorJSON,
   ValidationStatus,
-} from "@/types/reva";
+} from "@/types/rebot";
 
 // ---------------------------------------------------------------------------
 // Words and buttons for when the backend can't be reached (they mirror its
-// offline lines in backend/app/services/reva_service.py).
+// offline lines in backend/app/services/rebot_service.py).
 // ---------------------------------------------------------------------------
 
 const NOT_RIGHT: AwarenessQuickReply = { id: "false_alarm", label: "That's not right", action: "false_alarm" };
@@ -169,7 +169,7 @@ export const CAM_ON_LINE = "I'm here with you. I'll only nudge you if you look l
 export const WELCOME_BACK_LINE = "Welcome back! Ready to jump in?";
 export const GAME_RETURN_LINE = "Fresh brain! Ready to continue?";
 
-/** Saved (benign, no URLs) after "That's not right", so REVA's agents can adjust. */
+/** Saved (benign, no URLs) after "That's not right", so REBOT's agents can adjust. */
 const TUNING_HINT: Record<CheckInFamily, string> = {
   drowsy: "often reads with head down",
   phone: "often uses phone for study",
@@ -197,8 +197,8 @@ function breakMinutesFor(reply: AwarenessQuickReply): number | null {
 // Consent (remembered on this device only)
 // ---------------------------------------------------------------------------
 
-export const FOCUS_CAM_CONSENT_KEY = "reva:focus-cam-consent";
-export const SCREEN_WATCH_CONSENT_KEY = "reva:screen-watch-consent";
+export const FOCUS_CAM_CONSENT_KEY = "rebot:focus-cam-consent";
+export const SCREEN_WATCH_CONSENT_KEY = "rebot:screen-watch-consent";
 const CONSENT_VERSION = "v1";
 
 function hasConsent(key: string): boolean {
@@ -236,7 +236,7 @@ export type FocusCamState = "off" | "starting" | "on" | "paused" | "auto_paused"
 /** Screen Watch: like Focus Cam, without a slow start. */
 export type ScreenWatchState = "off" | "on" | "paused" | "auto_paused";
 
-/** The question REVA is asking right now, if any. */
+/** The question REBOT is asking right now, if any. */
 export interface ActiveCheckIn {
   messageId: string;
   text: string;
@@ -269,7 +269,7 @@ export interface FocusAwarenessValue {
   respond: (reply: AwarenessQuickReply) => void;
 
   screenState: ScreenWatchState;
-  /** How Screen Watch sees the screen while on: the extension, or only whether REVA's tab is hidden. */
+  /** How Screen Watch sees the screen while on: the extension, or only whether REBOT's tab is hidden. */
   screenMode: ScreenWatchMode | null;
   /** How long a distracting site (or time away from the tab) lasts before a check-in: the saved setting. */
   siteThresholdSec: number;
@@ -288,7 +288,7 @@ export interface FocusAwarenessValue {
 
 export interface FocusAwarenessDeps {
   sessionId: string;
-  /** A chat turn is streaming: REVA doesn't interrupt it. */
+  /** A chat turn is streaming: REBOT doesn't interrupt it. */
   busy: boolean;
   pausedFor: "break" | "game" | null;
   minutesStudiedToday: number;
@@ -333,7 +333,7 @@ function cameraErrorText(error: unknown): string {
   return "Focus Cam couldn't start. Everything else in REBOT still works.";
 }
 
-/** Abort a request after the check-in timeout, so REVA never leaves a student waiting. */
+/** Abort a request after the check-in timeout, so REBOT never leaves a student waiting. */
 function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), AWARENESS_TIMING.checkInRequestTimeoutMs);
@@ -358,7 +358,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
   const respondingRef = useRef(false);
   const settingsLoadedRef = useRef(false);
   const checkinsTodayRef = useRef(0);
-  /** After a break or game a check-in started, REVA says something kind when it ends. */
+  /** After a break or game a check-in started, REBOT says something kind when it ends. */
   const awaitingRef = useRef<{ kind: "break" | "game"; started: boolean } | null>(null);
   const pausedRef = useRef(pausedFor);
   const busyRef = useRef(busy);
@@ -395,7 +395,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
   const showCheckIn = useCallback((next: ActiveCheckIn | null) => {
     checkInRef.current = next;
     setCheckIn(next);
-    // The extension shows a badge while REVA asks (she may be in another tab).
+    // The extension shows a badge while REBOT asks (she may be in another tab).
     watcherRef.current?.notifyCheckIn(next !== null);
   }, []);
 
@@ -404,11 +404,11 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
     setIntent(next);
   }, []);
 
-  /** Post a REVA line (with buttons when it asks something) and perform it. */
+  /** Post a REBOT line (with buttons when it asks something) and perform it. */
   const say = useCallback((reply: Reply, open: boolean): string => {
     const { addMessage, playBehavior, sayAloud } = depsRef.current;
     const id = addMessage({
-      role: "reva",
+      role: "rebot",
       kind: "checkin",
       text: reply.text,
       status: "done",
@@ -430,7 +430,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
     engineCheckInIdRef.current = null;
   }, [showCheckIn]);
 
-  /** Ask the backend for REVA's line; her offline line if it is slow or down. */
+  /** Ask the backend for REBOT's line; her offline line if it is slow or down. */
   const fetchLine = useCallback(
     async (
       signal: AwarenessSignal,
@@ -488,7 +488,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
 
   const ask = useCallback(
     async (opened: CheckIn) => {
-      // A site check-in soon after a break: drifting. The second time on, REVA escalates gently.
+      // A site check-in soon after a break: drifting. The second time on, REBOT escalates gently.
       let apiSignal: AwarenessSignal = opened.signal;
       let driftCount: number | undefined;
       const breakEndedAt = breakEndedAtRef.current;
@@ -527,7 +527,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
         return;
       }
       if (!reply.ok) {
-        // Shown from REVA's offline lines: still count it today, if the backend is back.
+        // Shown from REBOT's offline lines: still count it today, if the backend is back.
         void logAwarenessCheckin({ session_id: sessionId, increment_checkin: true, ...localDay() })
           .then((logged) => (checkinsTodayRef.current = logged.checkins_today))
           .catch(() => {});
@@ -576,7 +576,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
       const { addMessage, openTab, requestBreak } = depsRef.current;
       addMessage({ role: "user", kind: "checkin", text: reply.label, status: "done" });
 
-      // Act at once; REVA's reply follows.
+      // Act at once; REBOT's reply follows.
       const breakMinutes = breakMinutesFor(reply);
       if (reply.action === "play_game") {
         awaitingRef.current = { kind: "game", started: false };
@@ -590,7 +590,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
       const host = reply.host ?? current.host;
       // "Studying" on the same site again: from the second time, the backend offers the allowlist.
       let studyConfirmations: number | undefined;
-      // After "Just this once", REVA doesn't offer the allowlist for that site again this visit.
+      // After "Just this once", REBOT doesn't offer the allowlist for that site again this visit.
       if (reply.action === "studying" && current.family === "site" && host && !declinedHostsRef.current.has(host)) {
         studyConfirmations = (studyCountsRef.current.get(host) ?? 0) + 1;
         studyCountsRef.current.set(host, studyConfirmations);
@@ -682,7 +682,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
 
   /** Only the latest startCamera() call updates the card. */
   const startTokenRef = useRef(0);
-  /** Turn on asked for REVA's hello; the first start that gets the camera running says it. */
+  /** Turn on asked for REBOT's hello; the first start that gets the camera running says it. */
   const helloDueRef = useRef(false);
   const saveEnabled = useCallback(
     (enabled: boolean) => {
@@ -720,7 +720,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
     }
   }, [announce, changeIntent, detector, saveEnabled]);
 
-  /** A source stopped: its question (or follow-up) on screen is about nothing REVA watches now. */
+  /** A source stopped: its question (or follow-up) on screen is about nothing REBOT watches now. */
   const closeCheckInFrom = useCallback(
     (source?: "camera" | "screen") => {
       const current = checkInRef.current;
@@ -934,7 +934,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
   }, [pausedFor]);
 
   // Look at the signals once a second while the camera or Screen Watch runs (on a clock that
-  // keeps time while REVA's tab is hidden, which is when Screen Watch matters most).
+  // keeps time while REBOT's tab is hidden, which is when Screen Watch matters most).
   const watching = running || screenRunning;
   const tick = useEffectEvent(() => {
     if (busyRef.current) return;

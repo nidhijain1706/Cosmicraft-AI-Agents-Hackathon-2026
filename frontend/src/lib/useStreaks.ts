@@ -3,7 +3,7 @@
 /**
  * Daily 60-minute goal and streak state for one session (docs/API_CONTRACTS.md §8).
  *
- * `RevaSessionProvider` runs this hook and shares it through its own context,
+ * `RebotSessionProvider` runs this hook and shares it through its own context,
  * like the Store, so the Focus tab and the streak widget read the same numbers.
  *
  * - Loads `GET /v1/streaks` on mount. Offline, `status` is `"offline"` and the
@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { activateRestDay, ApiError, getStreakStatus, type LocalDay } from "@/lib/api";
-import type { FocusRewardSummary, RestDayResponse, StreakStatusResponse } from "@/types/reva";
+import type { FocusRewardSummary, RestDayResponse, StreakStatusResponse } from "@/types/rebot";
 
 /** One-time streak milestones (§8.1 `STREAK_MILESTONES`). No endpoint serves these. */
 export const STREAK_MILESTONES = [

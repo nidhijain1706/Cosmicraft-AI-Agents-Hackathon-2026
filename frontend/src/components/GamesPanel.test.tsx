@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ActivityLockProvider, useActivityLock } from "@/components/activityLock";
 import { GamesPanel, type GameLaunch, type GamesPanelProps } from "@/components/GamesPanel";
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { GAMES_REGISTRY } from "@/lib/gamesRegistry";
 import { installMemoryStorage } from "@/test/memoryStorage";
 import { render } from "@/test/render";
-import type { GameHighScoresResponse, ProactiveResponse } from "@/types/reva";
+import type { GameHighScoresResponse, ProactiveResponse } from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -49,12 +49,12 @@ const bubble = () => byTestId("games-bubble")!.textContent;
 
 function tree(props: GamesPanelProps) {
   return (
-    <RevaSessionProvider>
+    <RebotSessionProvider>
       <ActivityLockProvider>
         <LockProbe />
         <GamesPanel {...props} />
       </ActivityLockProvider>
-    </RevaSessionProvider>
+    </RebotSessionProvider>
   );
 }
 
@@ -110,8 +110,8 @@ describe("Games page", () => {
 
   it("shows the best kept on this device when the server can't be reached, and the better of the two", async () => {
     getGameHighScores.mockRejectedValue(new ApiError("offline", 0));
-    storage.store.set("reva:game-best:star_match", JSON.stringify({ high_score: 80, best_metric: { moves: 9 } }));
-    storage.store.set("reva:game-best:quiz_dash", "{broken");
+    storage.store.set("rebot:game-best:star_match", JSON.stringify({ high_score: 80, best_metric: { moves: 9 } }));
+    storage.store.set("rebot:game-best:quiz_dash", "{broken");
     await renderPanel();
     expect(byTestId("games-best-star_match")!.textContent).toBe("Best: 9 moves");
     expect(byTestId("games-best-quiz_dash")!.textContent).toBe("No best yet");
@@ -123,7 +123,7 @@ describe("Games page", () => {
     expect(byTestId("games-panel")!.dataset.open).toBe("star_match");
     expect(byTestId("games-grid")).toBeNull();
     expect(byTestId("star-match")).not.toBeNull();
-    expect(byTestId("games-reva")).not.toBeNull();
+    expect(byTestId("games-rebot")).not.toBeNull();
     expect(bubble()).toBe("Pick a board and I'll shuffle the stars!");
     // Opened from the grid: nothing to go back to but the games.
     expect(byTestId("games-back-to-study")).toBeNull();
@@ -152,7 +152,7 @@ describe("Games page", () => {
     expect(vi.getTimerCount()).toBeGreaterThan(timersBefore); // the game's clock is running
     await click("games-back"); // mid-game: the board is dropped
     expect(lock.current!.gameActive).toBe(false);
-    // Nothing the game started keeps running once REVA's short reactions finish.
+    // Nothing the game started keeps running once REBOT's short reactions finish.
     await act(async () => vi.advanceTimersByTime(5000));
     expect(vi.getTimerCount()).toBe(timersBefore);
   });

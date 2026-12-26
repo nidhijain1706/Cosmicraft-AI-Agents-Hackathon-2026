@@ -13,7 +13,7 @@ import {
   type SimonAction,
   type SimonState,
 } from "@/lib/simonSays";
-import { BEHAVIOR_LIMITS, EYE_PRESETS } from "@/types/reva";
+import { BEHAVIOR_LIMITS, EYE_PRESETS } from "@/types/rebot";
 
 const run = (actions: SimonAction[], from: SimonState = SIMON_INITIAL_STATE) => actions.reduce(simonReducer, from);
 const press = (pad: SimonState["sequence"][number], nextPad: SimonState["sequence"][number] = "curious"): SimonAction => ({

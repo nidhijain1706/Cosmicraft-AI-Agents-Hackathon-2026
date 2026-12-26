@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Always-available Mute/Unmute toggle for REVA's sounds (PRD FR-04).
+ * Always-available Mute/Unmute toggle for REBOT's sounds (PRD FR-04).
  *
  * A native button with `aria-pressed`: pressed means muted. The preference is
  * remembered between visits. Mounting it also arms the "first user gesture"

@@ -12,14 +12,14 @@ import { ActivityLockProvider, useActivityLock } from "@/components/activityLock
 import { ChatPanel } from "@/components/ChatPanel";
 import { FocusAwarenessProvider } from "@/components/FocusAwareness";
 import { FocusCameraControl } from "@/components/FocusCameraControl";
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import type { AwarenessSignalEvent } from "@/lib/checkInEngine";
 import { createFocusCamDetector, type FrameReading, type Point, type VisionModels } from "@/lib/focusCamDetector";
 import { CAM_ON_LINE, FOCUS_CAM_CONSENT_KEY, GAME_RETURN_LINE } from "@/lib/useFocusAwareness";
 import { installFakeSpeech } from "@/test/fakeSpeech";
 import { installMemoryStorage } from "@/test/memoryStorage";
 import { render } from "@/test/render";
-import type { AwarenessCheckinRequest, ProactiveResponse } from "@/types/reva";
+import type { AwarenessCheckinRequest, ProactiveResponse } from "@/types/rebot";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -46,7 +46,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 // ---------------------------------------------------------------------------
-// A fake REVA backend for /v1/focus/awareness/*
+// A fake REBOT backend for /v1/focus/awareness/*
 // ---------------------------------------------------------------------------
 
 const ALLOWED_CHECKIN_KEYS = new Set([
@@ -214,7 +214,7 @@ function LockProbe() {
 
 function Harness() {
   return (
-    <RevaSessionProvider>
+    <RebotSessionProvider>
       <ActivityLockProvider>
         <FocusAwarenessProvider createDetector={detectorFactory}>
           <FocusCameraControl />
@@ -222,7 +222,7 @@ function Harness() {
           <LockProbe />
         </FocusAwarenessProvider>
       </ActivityLockProvider>
-    </RevaSessionProvider>
+    </RebotSessionProvider>
   );
 }
 
@@ -234,7 +234,7 @@ const click = async (id: string) => {
 };
 const flush = () => act(async () => {});
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-/** The chat's messages, without the screen-reader "REVA: " / "You: " prefix. */
+/** The chat's messages, without the screen-reader "REBOT: " / "You: " prefix. */
 const chatTexts = () =>
   [...document.querySelectorAll('[data-testid="chat-message"] p')].map((p) =>
     (p.textContent ?? "").replace(/^(REBOT|You): /, ""),
@@ -494,7 +494,7 @@ describe("FocusCameraControl: breaks and games pause it", () => {
 
     expect(byTestId("focus-cam-card")?.dataset.state).toBe("on");
     expect(tracks.filter((track) => track.stop.mock.calls.length === 0)).toHaveLength(1);
-    // REVA says hello once, not once per attempt.
+    // REBOT says hello once, not once per attempt.
     const hellos = requests("/v1/focus/awareness/checkin").filter((r) => r.body?.signal === "cam_enabled");
     expect(hellos).toHaveLength(1);
 
@@ -535,7 +535,7 @@ describe("Focus Cam check-ins end to end", () => {
     expect(chatTexts()).toEqual(expect.arrayContaining(["That's not right", "Server reply to false_alarm."]));
     expect(byTestId("checkin-replies")).toBeNull();
 
-    // Still sleepy-looking, but REVA stays quiet for the extended cooldown (24 minutes).
+    // Still sleepy-looking, but REBOT stays quiet for the extended cooldown (24 minutes).
     const asked = requests("/v1/focus/awareness/checkin").length;
     await advance(23 * 60_000);
     expect(requests("/v1/focus/awareness/checkin")).toHaveLength(asked);
@@ -551,7 +551,7 @@ describe("Focus Cam check-ins end to end", () => {
     await flush();
     expect(byTestId("checkin-chat-reply-allowlist_yes")).not.toBeNull(); // the follow-up waits
 
-    scene = "away"; // left unanswered; later REVA asks something new
+    scene = "away"; // left unanswered; later REBOT asks something new
     await advance(13 * 60_000);
     expect(chatTexts()).toContain("Everything okay? Take your time, I'll be here.");
     expect(document.querySelectorAll('[data-testid="checkin-replies"]')).toHaveLength(1);

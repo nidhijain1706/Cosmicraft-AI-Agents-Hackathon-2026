@@ -1,17 +1,17 @@
 "use client";
 
 /**
- * REVA beside the Study chat. REVA is the star: a large live 3D REVA, with no
+ * REBOT beside the Study chat. REBOT is the star: a large live 3D REBOT, with no
  * ring or backdrop, fills about 70% of the card. The rest is a compact strip:
  *
- * - REVA's name and what it is doing, with Voice and Sound toggles;
+ * - REBOT's name and what it is doing, with Voice and Sound toggles;
  * - today's mission: minutes studied of the daily goal (`GET /v1/streaks`);
  * - Start focus, with the coins a 25-minute sprint earns (from the server);
- * - Hype me and Quiz me, which ask REVA in the chat (`POST /v1/chat`),
+ * - Hype me and Quiz me, which ask REBOT in the chat (`POST /v1/chat`),
  *   and Break, which opens the Break window: a 2 to 15 minute timer, then
- *   the break tune while REVA does the horse-riding dance (`GET /v1/breaks/config`).
+ *   the break tune while REBOT does the horse-riding dance (`GET /v1/breaks/config`).
  *
- * It shows the session's robot state (`useRevaRobot`), so chat replies and the
+ * It shows the session's robot state (`useRebotRobot`), so chat replies and the
  * greeting play here too. It waves when a reply lands and nods when the
  * student sends a message. It wears only what the student bought.
  *
@@ -23,20 +23,20 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type R
 import { QUICK_REPLIES } from "@/components/ChatPanel";
 import { useSoundSettings } from "@/components/MuteToggle";
 import { useOptionalActivityLock } from "@/components/activityLock";
-import { useRevaRobot, useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
+import { useRebotRobot, useRebotSession, useRebotStore, useRebotStreaks } from "@/components/RebotSession";
 import { BreakWindow } from "@/components/app/BreakWindow";
-import { revaStatus } from "@/components/app/revaStatus";
-import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
+import { rebotStatus } from "@/components/app/rebotStatus";
+import { RebotAvatar } from "@/components/rebot3d/RebotAvatar";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 /** Used until the first `GET /v1/streaks` answers (the backend's defaults). */
 const FALLBACK_GOAL_MINUTES = 60;
 const FALLBACK_SPRINT_COINS = 20;
 
-/** What Hype me sends REVA. */
+/** What Hype me sends REBOT. */
 export const HYPE_MESSAGE = "Hype me up! Give me a quick pep talk to keep studying.";
 
-/** What Quiz me sends REVA: the chat's own recall-quiz prompt. */
+/** What Quiz me sends REBOT: the chat's own recall-quiz prompt. */
 export function quizMessage(topic: string | null): string {
   const quiz = QUICK_REPLIES.find((reply) => reply.id === "quiz");
   return quiz ? quiz.message(topic ?? undefined) : "Quiz me on what I'm studying.";
@@ -57,10 +57,10 @@ export function StudyBuddy({
   topic?: string | null;
   className?: string;
 }) {
-  const { pose, speaking } = useRevaRobot();
-  const { messages, busy, speech, voiceReplies, setVoiceReplies, sendMessage } = useRevaSession();
-  const { wornWearables } = useRevaStore();
-  const { streak } = useRevaStreaks();
+  const { pose, speaking } = useRebotRobot();
+  const { messages, busy, speech, voiceReplies, setVoiceReplies, sendMessage } = useRebotSession();
+  const { wornWearables } = useRebotStore();
+  const { streak } = useRebotStreaks();
   const { muted, toggleMuted } = useSoundSettings();
   const [wave, setWave] = useState(0);
   const [nod, setNod] = useState(0);
@@ -95,7 +95,7 @@ export function StudyBuddy({
   }
   const titleId = useId();
   const missionId = useId();
-  const status = revaStatus({ busy, speaking, aloud: speech.speaking, eyes: pose.eyes });
+  const status = rebotStatus({ busy, speaking, aloud: speech.speaking, eyes: pose.eyes });
 
   const minutes = streak?.today_minutes ?? 0;
   const goal = streak?.daily_goal_minutes ?? FALLBACK_GOAL_MINUTES;
@@ -131,12 +131,12 @@ export function StudyBuddy({
       data-testid="study-buddy"
       className={`flex min-h-0 flex-col gap-3 rounded-[28px] bg-tb-cloud p-4 lg:p-5 ${className}`}
     >
-      {/* About 70% of the card is REVA. The camera sizes REVA by the stage's
-          height, so the stage fills the whole area (not a square) and REVA is
+      {/* About 70% of the card is REBOT. The camera sizes REBOT by the stage's
+          height, so the stage fills the whole area (not a square) and REBOT is
           as big as the card allows, with its waving arm still in view. */}
       <div className="flex min-h-0 max-lg:h-[260px] lg:flex-[7_1_0%]">
         <div data-testid="buddy-stage" data-dancing={dancing ? "true" : "false"} className="relative size-full">
-          <RevaAvatar
+          <RebotAvatar
             eyes={dancing ? "excited" : pose.eyes}
             tiltDeg={pose.tiltDeg}
             color={pose.color}
@@ -148,14 +148,14 @@ export function StudyBuddy({
             dancing={dancing}
             framing="full"
             shadow={false}
-            testId="study-reva"
+            testId="study-rebot"
             className="absolute inset-x-0 top-0 h-[94%] w-full"
           />
         </div>
       </div>
 
       {/* About 30%: a compact strip of what to do next. On a short window it can
-          reach up into the bottom of REVA's stage, which is see-through there; it
+          reach up into the bottom of REBOT's stage, which is see-through there; it
           sits above the stage so its buttons, not the stage, get the clicks. */}
       <div
         data-testid="buddy-controls"

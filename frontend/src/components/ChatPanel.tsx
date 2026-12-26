@@ -4,7 +4,7 @@
  * Chat tab (PRD FR-10): the transcript, streamed agent progress and the
  * composer with optional dictation (FR-16).
  *
- * Study Mode asks the agents for Socratic tutoring replies. After REVA's
+ * Study Mode asks the agents for Socratic tutoring replies. After REBOT's
  * greeting or a Study Mode reply, quick-reply chips start a recall quiz or a
  * practice check in one click. Turns from earlier visits sit above a divider.
  *
@@ -16,9 +16,9 @@
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { CheckInButtons } from "@/components/FocusAwareness";
-import { useRevaSession, type ChatMessage } from "@/components/RevaSession";
+import { useRebotSession, type ChatMessage } from "@/components/RebotSession";
 import { useFocusAwareness } from "@/lib/useFocusAwareness";
-import type { AgentStepStatus, AgentTraceStep, AwarenessQuickReply } from "@/types/reva";
+import type { AgentStepStatus, AgentTraceStep, AwarenessQuickReply } from "@/types/rebot";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 
@@ -115,18 +115,18 @@ export const QUICK_REPLIES: readonly QuickReply[] = [
   },
 ];
 
-/** Which chips to offer under `message`, or none. Only the latest REVA message gets chips. */
+/** Which chips to offer under `message`, or none. Only the latest REBOT message gets chips. */
 export function quickRepliesFor(message: ChatMessage | undefined): readonly QuickReply[] {
-  if (!message || message.role !== "reva" || message.status !== "done" || !message.text) return [];
+  if (!message || message.role !== "rebot" || message.status !== "done" || !message.text) return [];
   // "Explain simpler" needs something to simplify, so the greeting skips it.
   if (message.kind === "greeting") return QUICK_REPLIES.filter((reply) => reply.id !== "simpler");
   if (message.kind === "chat" && message.socratic) return QUICK_REPLIES;
   return [];
 }
 
-/** A Focus Cam check-in's buttons, under REVA's question while it is still open. */
+/** A Focus Cam check-in's buttons, under REBOT's question while it is still open. */
 export function checkInRepliesFor(message: ChatMessage | undefined): readonly AwarenessQuickReply[] {
-  if (!message || message.role !== "reva" || message.kind !== "checkin") return [];
+  if (!message || message.role !== "rebot" || message.kind !== "checkin") return [];
   return message.checkIn?.status === "open" ? message.checkIn.replies : [];
 }
 
@@ -155,7 +155,7 @@ function QuickReplies({
   return (
     <div role="group" aria-label="Quick replies" className="flex flex-wrap gap-2 sm:pl-14" data-testid="quick-replies">
       {replies.map((reply) => (
-        // aria-disabled (not disabled) so a focused chip keeps focus while REVA replies.
+        // aria-disabled (not disabled) so a focused chip keeps focus while REBOT replies.
         <button
           key={reply.id}
           type="button"
@@ -205,11 +205,11 @@ function MessageBubble({ message }: { message: ChatMessage }) {
     <div
       className="flex items-start justify-start gap-4"
       data-testid="chat-message"
-      data-role="reva"
+      data-role="rebot"
       data-kind={message.kind}
       data-status={message.status}
     >
-      <RevaFace />
+      <RebotFace />
       <div
         className={[
           "max-w-[85%] pt-1.5 text-[16.5px] leading-relaxed",
@@ -252,8 +252,8 @@ function MessageBubble({ message }: { message: ChatMessage }) {
   );
 }
 
-/** REVA's small round face beside its messages (static, no canvas). */
-function RevaFace() {
+/** REBOT's small round face beside its messages (static, no canvas). */
+function RebotFace() {
   return (
     <svg viewBox="0 0 40 40" aria-hidden="true" className="mt-0.5 size-10 shrink-0">
       <circle cx="20" cy="20" r="19" fill="#ffffff" stroke="#121a33" strokeWidth="1.5" />
@@ -272,7 +272,7 @@ const MIC_UNSUPPORTED = "Voice input isn't supported in this browser. You can st
 const STICKY_SCROLL_PX = 48;
 
 export function ChatPanel() {
-  const { messages, busy, sendMessage, speech, studyMode, setStudyMode } = useRevaSession();
+  const { messages, busy, sendMessage, speech, studyMode, setStudyMode } = useRebotSession();
   const [draft, setDraft] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);

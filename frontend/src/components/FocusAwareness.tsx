@@ -2,15 +2,15 @@
 
 /**
  * Focus Awareness in the app shell (#61, #62): the provider that runs the
- * check-in engine (Focus Cam and Screen Watch) for every page, and the card that shows REVA's open check-in with
- * its buttons (beside REVA on Focus, and as a small card on other pages; the
+ * check-in engine (Focus Cam and Screen Watch) for every page, and the card that shows REBOT's open check-in with
+ * its buttons (beside REBOT on Focus, and as a small card on other pages; the
  * Study chat shows the same buttons under her message).
  */
 
 import { useEffect, useRef } from "react";
 
 import { useActivityLock } from "@/components/activityLock";
-import { useRevaSession, useRevaStreaks } from "@/components/RevaSession";
+import { useRebotSession, useRebotStreaks } from "@/components/RebotSession";
 import { useOpenWorkspaceTab } from "@/components/layout/workspaceNav";
 import type { AwarenessSignalEvent } from "@/lib/checkInEngine";
 import type { FocusCamDetector } from "@/lib/focusCamDetector";
@@ -22,7 +22,7 @@ import {
   useFocusAwarenessController,
   type ActiveCheckIn,
 } from "@/lib/useFocusAwareness";
-import type { AwarenessQuickReply } from "@/types/reva";
+import type { AwarenessQuickReply } from "@/types/rebot";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 
@@ -41,8 +41,8 @@ export function FocusAwarenessProvider({
     onModeChange: (mode: ScreenWatchMode) => void,
   ) => ScreenWatcher;
 }) {
-  const { sessionId, busy, addMessage, editMessage, playBehavior, sayAloud } = useRevaSession();
-  const { streak } = useRevaStreaks();
+  const { sessionId, busy, addMessage, editMessage, playBehavior, sayAloud } = useRebotSession();
+  const { streak } = useRebotStreaks();
   const { gameActive, focusBreakActive, studyBreakActive, requestBreak } = useActivityLock();
   const openTab = useOpenWorkspaceTab();
   const pausedFor = gameActive ? "game" : focusBreakActive || studyBreakActive ? "break" : null;
@@ -71,7 +71,7 @@ export function FocusAwarenessProvider({
   );
 }
 
-/** REVA's check-in buttons. Shared by the chat, the Focus page and the card on other pages. */
+/** REBOT's check-in buttons. Shared by the chat, the Focus page and the card on other pages. */
 export function CheckInButtons({
   replies,
   onPick,
@@ -116,12 +116,12 @@ function CheckInBody({ checkIn, testId }: { checkIn: ActiveCheckIn; testId: stri
   );
 }
 
-/** Beside REVA on the Focus page: her open check-in, so there's no need to switch pages. */
+/** Beside REBOT on the Focus page: her open check-in, so there's no need to switch pages. */
 export function FocusCheckInCard() {
   const checkIn = useFocusAwareness()?.checkIn;
   const cardRef = useRef<HTMLElement>(null);
   const checkInId = checkIn?.messageId;
-  // The card sits at the top of REVA's column; if the student has scrolled down
+  // The card sits at the top of REBOT's column; if the student has scrolled down
   // (to the Focus Cam controls, say), bring the new question into view. "nearest"
   // doesn't move anything when it's already on screen.
   useEffect(() => {

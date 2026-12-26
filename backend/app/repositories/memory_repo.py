@@ -1,4 +1,4 @@
-"""SQLite repository for REVA persistent memories, personality state, and conversation turns."""
+"""SQLite repository for REBOT persistent memories, personality state, and conversation turns."""
 
 from __future__ import annotations
 
@@ -254,7 +254,7 @@ class MemoryRepository:
         playfulness: int,
         warmth: int,
     ) -> PersonalityState:
-        """Persist or update REVA's personality state for a session."""
+        """Persist or update REBOT's personality state for a session."""
         validated = PersonalityState(
             session_id=session_id,
             mood=mood,

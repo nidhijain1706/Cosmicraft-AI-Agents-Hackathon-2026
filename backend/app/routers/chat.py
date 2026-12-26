@@ -1,4 +1,4 @@
-"""REVA orchestration endpoints for chat, SSE streaming, proactive, and surprise."""
+"""REBOT orchestration endpoints for chat, SSE streaming, proactive, and surprise."""
 
 from __future__ import annotations
 
@@ -18,19 +18,19 @@ from app.schemas.chat import (
     SurpriseRequest,
     SurpriseResponse,
 )
-from app.services.reva_service import RevaService
+from app.services.rebot_service import RebotService
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1", tags=["orchestration"])
 
 
-def get_reva_service() -> RevaService:
-    """Provide a RevaService instance wired to default persistence and orchestrator."""
-    return RevaService()
+def get_rebot_service() -> RebotService:
+    """Provide a RebotService instance wired to default persistence and orchestrator."""
+    return RebotService()
 
 
-RevaServiceDep = Annotated[RevaService, Depends(get_reva_service)]
+RebotServiceDep = Annotated[RebotService, Depends(get_rebot_service)]
 
 
 def _format_sse_event(event: str, data: dict[str, Any]) -> str:
@@ -39,13 +39,13 @@ def _format_sse_event(event: str, data: dict[str, Any]) -> str:
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat_turn(payload: ChatRequest, service: RevaServiceDep) -> ChatResponse:
+async def chat_turn(payload: ChatRequest, service: RebotServiceDep) -> ChatResponse:
     """Run the synchronous multi-agent chat turn and persist memories/state."""
     return await service.run_chat(payload)
 
 
 @router.post("/chat/stream")
-async def chat_stream(payload: ChatRequest, service: RevaServiceDep) -> StreamingResponse:
+async def chat_stream(payload: ChatRequest, service: RebotServiceDep) -> StreamingResponse:
     """Stream ordered agent_step, behavior, memory_update, and done SSE events."""
 
     async def event_generator() -> AsyncIterator[str]:
@@ -69,7 +69,7 @@ async def chat_stream(payload: ChatRequest, service: RevaServiceDep) -> Streamin
 
 @router.get("/proactive", response_model=ProactiveResponse)
 async def proactive_greeting(
-    service: RevaServiceDep,
+    service: RebotServiceDep,
     session_id: Annotated[NonBlankStr, Query()] = "student_default",
     time_of_day: Annotated[str | None, Query()] = None,
 ) -> ProactiveResponse:
@@ -81,6 +81,6 @@ async def proactive_greeting(
 
 
 @router.post("/surprise", response_model=SurpriseResponse)
-async def surprise_me(payload: SurpriseRequest, service: RevaServiceDep) -> SurpriseResponse:
+async def surprise_me(payload: SurpriseRequest, service: RebotServiceDep) -> SurpriseResponse:
     """Invoke the 'Surprise Me' workflow grounded in stored user memories."""
     return await service.run_surprise(payload)

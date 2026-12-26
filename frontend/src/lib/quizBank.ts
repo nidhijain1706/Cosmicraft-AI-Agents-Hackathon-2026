@@ -7,7 +7,7 @@
  * falls back to this bank.
  */
 
-import type { QuizQuestion } from "@/types/reva";
+import type { QuizQuestion } from "@/types/rebot";
 
 export const QUIZ_TOPICS = ["science", "math", "general"] as const;
 export type QuizTopic = (typeof QUIZ_TOPICS)[number];

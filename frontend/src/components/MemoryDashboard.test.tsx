@@ -7,7 +7,7 @@ import { act, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MemoryDashboard, humanizeKey } from "@/components/MemoryDashboard";
-import { RevaSessionProvider, useRevaSession, type RevaSessionValue } from "@/components/RevaSession";
+import { RebotSessionProvider, useRebotSession, type RebotSessionValue } from "@/components/RebotSession";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { render } from "@/test/render";
@@ -18,7 +18,7 @@ import type {
   MemoryListResponse,
   PersonalityState,
   ProactiveResponse,
-} from "@/types/reva";
+} from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -86,9 +86,9 @@ const button = (label: string) =>
     (b) => b.getAttribute("aria-label") === label || b.textContent === label,
   )!;
 
-const probe: { session?: RevaSessionValue } = {};
+const probe: { session?: RebotSessionValue } = {};
 function SessionProbe() {
-  const value = useRevaSession();
+  const value = useRebotSession();
   useEffect(() => {
     probe.session = value;
   });
@@ -99,10 +99,10 @@ async function renderDashboard(first: Promise<MemoryListResponse> | MemoryListRe
   getProactiveGreeting.mockReturnValue(new Promise<ProactiveResponse>(() => {}));
   listMemories.mockImplementationOnce(() => Promise.resolve(first));
   const view = render(
-    <RevaSessionProvider>
+    <RebotSessionProvider>
       <SessionProbe />
       <MemoryDashboard />
-    </RevaSessionProvider>,
+    </RebotSessionProvider>,
   );
   await act(async () => {});
   return view;
@@ -330,7 +330,7 @@ describe("Memory Dashboard", () => {
   });
 
   it("Reset All waits while REBOT is still replying", async () => {
-    // A reply that never finishes keeps REVA busy.
+    // A reply that never finishes keeps REBOT busy.
     streamChat.mockImplementationOnce(async function* () {
       await new Promise(() => {});
     });

@@ -1,4 +1,4 @@
-# REVA backend (FastAPI + agents). Build from the repo root:
+# REBOT backend (FastAPI + agents). Build from the repo root:
 #   docker build -f infra/backend.Dockerfile .
 FROM python:3.11-slim
 
@@ -9,7 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_ROOT_USER_ACTION=ignore \
     # Works offline with no API key. A value in .env (env_file) overrides it.
     LLM_PROVIDER=mock \
-    SQLITE_DB_PATH=/app/backend/data/reva.db
+    SQLITE_DB_PATH=/app/backend/data/rebot.db
 
 WORKDIR /app/backend
 
@@ -24,10 +24,10 @@ COPY backend/app ./app
 
 # Run as a non-root user. The data folder is created here so a new named
 # volume mounted on it starts with the right owner.
-RUN useradd --create-home --uid 10001 reva \
+RUN useradd --create-home --uid 10001 rebot \
     && mkdir -p /app/backend/data \
-    && chown reva:reva /app/backend/data
-USER reva
+    && chown rebot:rebot /app/backend/data
+USER rebot
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

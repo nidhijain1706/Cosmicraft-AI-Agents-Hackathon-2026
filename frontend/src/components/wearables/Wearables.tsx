@@ -1,9 +1,9 @@
 /**
- * Store items drawn on REVA (docs/API_CONTRACTS.md §9.1).
+ * Store items drawn on REBOT (docs/API_CONTRACTS.md §9.1).
  *
- * Every drawing uses `RevaRobot`'s own coordinate space (viewBox
+ * Every drawing uses `RebotRobot`'s own coordinate space (viewBox
  * "-28 0 456 460", character centered on x = 200), so any combination lines
- * up at every size and moves with REVA's head tilt and breathing. Each slot
+ * up at every size and moves with REBOT's head tilt and breathing. Each slot
  * is drawn at its own depth inside the robot:
  *
  *   world (backdrop) < aura < back < torso < color tint < body
@@ -11,12 +11,12 @@
  *
  * Drawings are looked up by the catalog's `asset_key`. A key with no drawing
  * (say, an item added to the backend later) draws nothing instead of failing.
- * `color` items have one generic drawing that tints REVA with `color_hex`.
+ * `color` items have one generic drawing that tints REBOT with `color_hex`.
  */
 
 import type { ReactElement } from "react";
 
-import type { StoreItem, WearableSlot } from "@/types/reva";
+import type { StoreItem, WearableSlot } from "@/types/rebot";
 
 /** The part of a Store item the robot needs in order to draw it. */
 export type WearableArt = Pick<StoreItem, "asset_key" | "color_hex">;
@@ -295,7 +295,7 @@ function AuraObservatory() {
 }
 
 // ---------------------------------------------------------------------------
-// color (tints REVA's shell and headphone cups)
+// color (tints REBOT's shell and headphone cups)
 // ---------------------------------------------------------------------------
 
 const CHEST_SHELL =

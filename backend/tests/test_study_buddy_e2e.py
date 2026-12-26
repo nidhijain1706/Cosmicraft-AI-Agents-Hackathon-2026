@@ -1,6 +1,6 @@
 """End-to-end integration tests for Issue #32 (PR-18): Study Buddy flows.
 
-Exercises the full FastAPI stack (routers -> RevaService -> SQLite repositories ->
+Exercises the full FastAPI stack (routers -> RebotService -> SQLite repositories ->
 real multi-agent Orchestrator) offline under LLM_PROVIDER=mock, plus fallback and
 backward-compatibility paths with spy/legacy orchestrators.
 """
@@ -23,11 +23,11 @@ if str(REPO_ROOT) not in sys.path:
 from agents.src.tester_agent import validate_behavior  # noqa: E402
 
 from app.main import app  # noqa: E402
-from app.routers.chat import get_reva_service  # noqa: E402
+from app.routers.chat import get_rebot_service  # noqa: E402
 from app.schemas.chat import SAFE_FALLBACK_BEHAVIOR, BehaviorJSON, MemoryFact  # noqa: E402
-from app.services import reva_service as reva_service_module  # noqa: E402
-from app.services.reva_service import (  # noqa: E402
-    RevaService,
+from app.services import rebot_service as rebot_service_module  # noqa: E402
+from app.services.rebot_service import (  # noqa: E402
+    RebotService,
     _build_proactive_fallback_dialogue,
     _extract_study_mode,
     _InMemoryFallbackRepository,
@@ -37,17 +37,17 @@ from app.services.reva_service import (  # noqa: E402
 @pytest.fixture(autouse=True)
 def reset_surprise_rotation() -> Iterator[None]:
     """Keep per-session Surprise rotation state isolated across tests."""
-    with reva_service_module._surprise_lock:
-        reva_service_module._surprise_state.clear()
+    with rebot_service_module._surprise_lock:
+        rebot_service_module._surprise_state.clear()
     yield
-    with reva_service_module._surprise_lock:
-        reva_service_module._surprise_state.clear()
+    with rebot_service_module._surprise_lock:
+        rebot_service_module._surprise_state.clear()
 
 
 @pytest.fixture()
 def study_db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Isolate SQLite DB and run offline mock LLM for each E2E test."""
-    db_file = tmp_path / "reva_study_e2e.db"
+    db_file = tmp_path / "rebot_study_e2e.db"
     monkeypatch.setenv("SQLITE_DB_PATH", str(db_file))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     for env_key in ("GOOGLE_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
@@ -340,7 +340,7 @@ def test_consecutive_surprise_calls_rotate_with_valid_behaviors(client: TestClie
 
 
 class SpyModernOrchestrator:
-    """Tracks study_mode and surprise rotation kwargs forwarded by RevaService."""
+    """Tracks study_mode and surprise rotation kwargs forwarded by RebotService."""
 
     def __init__(self) -> None:
         self.turn_calls: list[tuple[Any, str | bool | None]] = []
@@ -391,10 +391,10 @@ class SpyModernOrchestrator:
         return _sample_ok_result(f"surprise #{rotation_index}", behavior_id=beh_id)
 
 
-def test_reva_service_forwards_study_mode_and_surprise_rotation_kwargs() -> None:
+def test_rebot_service_forwards_study_mode_and_surprise_rotation_kwargs() -> None:
     spy = SpyModernOrchestrator()
     repo = _InMemoryFallbackRepository()
-    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+    app.dependency_overrides[get_rebot_service] = lambda: RebotService(
         memory_repo=repo,
         orchestrator=spy,
     )
@@ -495,7 +495,7 @@ class LegacyMinimalOrchestrator:
 
 def test_legacy_orchestrator_signatures_remain_backward_compatible() -> None:
     repo = _InMemoryFallbackRepository()
-    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+    app.dependency_overrides[get_rebot_service] = lambda: RebotService(
         memory_repo=repo,
         orchestrator=LegacyMinimalOrchestrator(),
     )

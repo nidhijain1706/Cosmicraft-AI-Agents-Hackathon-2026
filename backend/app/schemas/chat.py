@@ -1,4 +1,4 @@
-"""Pydantic v2 schemas for REVA orchestration endpoints.
+"""Pydantic v2 schemas for REBOT orchestration endpoints.
 
 Shared behavior contracts are imported from ``agents.src.schemas`` and memory/personality
 models are reused from ``app.schemas.memory`` when available to prevent schema drift.
@@ -71,7 +71,7 @@ except ImportError:
         updated_at: str
 
     class PersonalityState(BaseModel):
-        """REVA's current mood and trait meters (0-100) per session."""
+        """REBOT's current mood and trait meters (0-100) per session."""
 
         session_id: str
         mood: str = Field(default="curious", min_length=1)

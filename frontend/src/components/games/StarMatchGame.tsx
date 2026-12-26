@@ -7,7 +7,7 @@
  * flip). Cards flip with a CSS turn, instantly with reduced motion. Moves and
  * time count up; the timer starts on the first flip and stops while the
  * Games page is hidden. Tones go through the mute-aware sound synth, and
- * REVA reacts to pairs, misses and the win. A finished board is saved with
+ * REBOT reacts to pairs, misses and the win. A finished board is saved with
  * `useGameResultSaver` (device best, then `POST /v1/games/result`).
  */
 
@@ -15,7 +15,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent 
 
 import { SpaceIcon } from "@/components/games/SpaceIcons";
 import type { GameComponentProps } from "@/components/games/types";
-import { useRevaSession } from "@/components/RevaSession";
+import { useRebotSession } from "@/components/RebotSession";
 import { coinLine, useGameResultSaver, type SaveGameOutcome } from "@/lib/gameResults";
 import { STAR_MATCH_MISS_BEHAVIOR, STAR_MATCH_PAIR_BEHAVIOR, STAR_MATCH_WIN_BEHAVIOR } from "@/lib/sampleBehaviors";
 import { soundSynth } from "@/lib/soundSynth";
@@ -58,7 +58,7 @@ export function StarMatchGame({
   storageKey,
   random = Math.random,
 }: GameComponentProps) {
-  const { playBehavior } = useRevaSession();
+  const { playBehavior } = useRebotSession();
   const saveGame = useGameResultSaver();
   const blockedId = useId();
   const titleId = useId();
@@ -84,7 +84,7 @@ export function StarMatchGame({
     reportActive(active);
   }, [active]);
 
-  // REVA's opening line, and the focus-sprint reminder.
+  // REBOT's opening line, and the focus-sprint reminder.
   const say = useEffectEvent((text: string) => onBubble(text));
   useEffect(() => {
     if (phase !== "setup") return;

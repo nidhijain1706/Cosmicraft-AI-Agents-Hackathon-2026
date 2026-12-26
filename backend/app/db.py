@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-DEFAULT_DB_PATH = "./data/reva.db"
+DEFAULT_DB_PATH = "./data/rebot.db"
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS memories (
@@ -198,7 +198,7 @@ def _apply_column_migrations(
 
 
 def init_db(db_path: str | Path | None = None) -> str:
-    """Initialize all REVA SQLite tables, indexes, and idempotent column migrations."""
+    """Initialize all REBOT SQLite tables, indexes, and idempotent column migrations."""
     resolved = get_db_path(db_path)
     with db_session(resolved) as conn:
         conn.executescript(SCHEMA_SQL)

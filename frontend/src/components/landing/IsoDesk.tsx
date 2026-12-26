@@ -237,7 +237,7 @@ function Pencil() {
   );
 }
 
-/** The check-in note: REVA asks if the sprint's goal got done. */
+/** The check-in note: REBOT asks if the sprint's goal got done. */
 function CheckInNote({ facts }: { facts: DeskFacts }) {
   const question = checkInQuestion(facts);
   const x = 9.9;
@@ -258,7 +258,7 @@ function CheckInNote({ facts }: { facts: DeskFacts }) {
   );
 }
 
-function Reva({ src, x, y, height }: { src: string; x: number; y: number; height: number }) {
+function Rebot({ src, x, y, height }: { src: string; x: number; y: number; height: number }) {
   const [sx, sy] = project(x, y, 0);
   const width = height * (492 / 797);
   return (
@@ -271,7 +271,7 @@ function Reva({ src, x, y, height }: { src: string; x: number; y: number; height
 
 /** The object that holds each link's tab stop; the other parts of it are mouse-only. */
 const TAB_STOP: Record<DeskLinkId, string> = {
-  reva: "reva",
+  rebot: "rebot",
   study: "notebook",
   focus: "tomato",
   streak: "calendar",
@@ -341,12 +341,12 @@ export function IsoDesk({ scene, variant = "desktop", className }: { scene: Scen
   // Painter's order: farther things (smaller x + y at their centre) first.
   type Layer =
     | { kind: "solid"; solid: Solid; depth: number }
-    | { kind: "reva"; depth: number }
+    | { kind: "rebot"; depth: number }
     | { kind: "tomato"; depth: number };
   const layers: Layer[] = [
     ...SOLIDS.filter((solid) => shows(solid.id)).map((solid): Layer => ({ kind: "solid", solid, depth: solid.x + solid.w / 2 + solid.y + solid.d / 2 })),
     ...(shows("drawer") ? [{ kind: "solid" as const, solid: drawerSolid, depth: 100 }] : []),
-    ...(def.reva ? [{ kind: "reva" as const, depth: def.reva.x + def.reva.y }] : []),
+    ...(def.rebot ? [{ kind: "rebot" as const, depth: def.rebot.x + def.rebot.y }] : []),
     ...(shows("tomato") ? [{ kind: "tomato" as const, depth: TOMATO_SPOT.x + TOMATO_SPOT.y }] : []),
   ].sort((a, b) => a.depth - b.depth);
 
@@ -401,9 +401,9 @@ export function IsoDesk({ scene, variant = "desktop", className }: { scene: Scen
       )}
       {shows("star") && <Star />}
       {layers.map((layer) =>
-        layer.kind === "reva" ? (
-          <DeskLink key="reva" object="reva">
-            <Reva {...def.reva!} />
+        layer.kind === "rebot" ? (
+          <DeskLink key="rebot" object="rebot">
+            <Rebot {...def.rebot!} />
           </DeskLink>
         ) : layer.kind === "tomato" ? (
           <DeskLink key="tomato" object="tomato">

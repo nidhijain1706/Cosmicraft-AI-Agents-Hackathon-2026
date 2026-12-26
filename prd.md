@@ -1,8 +1,8 @@
-# Product Requirements Document (PRD): REVA
+# Product Requirements Document (PRD): REBOT
 
 | Field | Details |
 | :--- | :--- |
-| **Product Name** | **REVA** — AI Desk Buddy, **REVA Studio**, & **REVA Brain** |
+| **Product Name** | **REBOT** — AI Desk Buddy, **REBOT Studio**, & **REBOT Brain** |
 | **Document Status** | Draft (Pending Team Review & Approval) |
 | **Version** | `v1.0` |
 | **Last Updated** | 2026-12-16 |
@@ -31,10 +31,10 @@
 
 ## 1. Executive Summary
 
-**REVA** is an expressive AI desk-buddy web application built to help students **study effectively**, **stay focused**, and **enjoy energizing breaks** alongside a simulated SVG robot companion. Unlike stateless chatbots, REVA combines two core systems:
+**REBOT** is an expressive AI desk-buddy web application built to help students **study effectively**, **stay focused**, and **enjoy energizing breaks** alongside a simulated SVG robot companion. Unlike stateless chatbots, REBOT combines two core systems:
 
-- **REVA Brain:** A persistent memory, evolving personality/mood, and proactive engagement layer that remembers a student's name, subjects, favorites, and past games across sessions (e.g., *"You beat me at Simon Says yesterday—want a rematch?"*).
-- **REVA Studio:** A multi-agent behavior generation and verification workspace where **Author**, **Tester**, **Memory**, **Personality**, and **Orchestrator** agents collaborate to turn plain-English prompts, mood inputs, or *"Surprise Me"* triggers into validated, hardware-portable **Behavior JSON** scripts executed in real time by an expressive SVG robot simulator.
+- **REBOT Brain:** A persistent memory, evolving personality/mood, and proactive engagement layer that remembers a student's name, subjects, favorites, and past games across sessions (e.g., *"You beat me at Simon Says yesterday—want a rematch?"*).
+- **REBOT Studio:** A multi-agent behavior generation and verification workspace where **Author**, **Tester**, **Memory**, **Personality**, and **Orchestrator** agents collaborate to turn plain-English prompts, mood inputs, or *"Surprise Me"* triggers into validated, hardware-portable **Behavior JSON** scripts executed in real time by an expressive SVG robot simulator.
 
 ---
 
@@ -46,7 +46,7 @@
 3. **Hardware Prototyping Barrier:** Designing and safely testing expressive companion robot behaviors usually requires physical hardware, slowing iteration and risking unsafe/jarring motions or strobe-like LEDs.
 
 ### 2.2 Product Opportunity
-By pairing an expressive browser-based **SVG Robot Simulator** with a **persistent memory + personality brain** and an **automated Author ↔ Tester agent loop**, REVA delivers an engaging student companion immediately on the web while producing clean, declarative **Behavior JSON** that can later run directly on physical desk-robot hardware.
+By pairing an expressive browser-based **SVG Robot Simulator** with a **persistent memory + personality brain** and an **automated Author ↔ Tester agent loop**, REBOT delivers an engaging student companion immediately on the web while producing clean, declarative **Behavior JSON** that can later run directly on physical desk-robot hardware.
 
 ---
 
@@ -55,7 +55,7 @@ By pairing an expressive browser-based **SVG Robot Simulator** with a **persiste
 ### 3.1 Product Goals
 - **G1 — Expressive Emotional Presence:** Synchronize every conversational turn, focus state, and mini-game with smooth, human-like SVG facial reactions, tilts, colors, and subtle Web Audio sounds.
 - **G2 — Persistent Long-Term Bonding:** Retain user facts, preferences, study context, and game history across sessions and use them proactively.
-- **G3 — Safe Autonomous Behavior Generation:** Ensure 100% of behaviors rendered on REVA pass deterministic safety, schema, motion, and anti-flicker validation via the Tester Agent.
+- **G3 — Safe Autonomous Behavior Generation:** Ensure 100% of behaviors rendered on REBOT pass deterministic safety, schema, motion, and anti-flicker validation via the Tester Agent.
 - **G4 — Student Utility + Delight:** Provide tangible study help, a distraction-free Focus Mode, and built-in boredom-relief mini-games.
 
 ### 3.2 Success Metrics (Hackathon & MVP Targets)
@@ -75,7 +75,7 @@ By pairing an expressive browser-based **SVG Robot Simulator** with a **persiste
 | Persona | Profile | Jobs-to-be-Done |
 | :--- | :--- | :--- |
 | **Student (Primary User)** | High school / college student studying at a desk | Get concise homework help, stay locked into focus sprints, and play quick, playful breaks with a buddy that remembers them. |
-| **Behavior Creator (Studio User)** | Tinkerer, educator, or developer using REVA Studio | Describe behaviors in plain English, watch agents author and test them safely, and export hardware-portable Behavior JSON. |
+| **Behavior Creator (Studio User)** | Tinkerer, educator, or developer using REBOT Studio | Describe behaviors in plain English, watch agents author and test them safely, and export hardware-portable Behavior JSON. |
 | **Hackathon Evaluator / Judge** | Technical judge reviewing architecture & live demo | Verify multi-agent orchestration (Author ↔ Tester feedback loop), persistent memory dashboard, and expressive simulator UX. |
 
 ---
@@ -89,7 +89,7 @@ By pairing an expressive browser-based **SVG Robot Simulator** with a **persiste
 - 5-component multi-agent backend: **Memory**, **Personality**, **Author**, **Tester**, and **Orchestrator** (bounded retry loop, `MAX_RETRIES = 3`).
 - Student Desk-Buddy workflows: **Study Helper**, **Focus Mode** (Pomodoro/custom sprint timer), and **Entertainment** (*Simon Says* mini-game + *"Surprise Me"* button).
 - Input & trigger modalities: **Typed Chat** (P0), **Mood Slider / Sentiment** (P1), **Proactive Memory Greeting** (P1), **Web Speech API Voice I/O** (P2).
-- **Memory Dashboard** (inspect, edit, delete, reset stored memories + view REVA mood/personality state) and **REVA Studio Trace Panel** (live Author ↔ Tester audit log).
+- **Memory Dashboard** (inspect, edit, delete, reset stored memories + view REBOT mood/personality state) and **REBOT Studio Trace Panel** (live Author ↔ Tester audit log).
 
 ### 5.2 Out of Scope (Explicit Non-Goals for MVP)
 - Physical microcontroller firmware deployment, USB/BLE serial streaming, or hardware assembly.
@@ -106,37 +106,37 @@ By pairing an expressive browser-based **SVG Robot Simulator** with a **persiste
 ### 6.1 User Stories
 | ID | Role | User Story | Priority |
 | :--- | :--- | :--- | :--- |
-| **US-01** | Student | As a student, I want REVA to remember my name, study subjects, and past game scores across sessions so it feels like a genuine companion. | **P0** |
+| **US-01** | Student | As a student, I want REBOT to remember my name, study subjects, and past game scores across sessions so it feels like a genuine companion. | **P0** |
 | **US-02** | Student | As a student, I want an expressive SVG robot next to chat that blinks, tilts, changes colors, and chimes in sync with replies so studying feels engaging. | **P0** |
-| **US-03** | Student | As a student, I want to start a focus sprint where REVA adopts a calm focused posture and celebrates when I finish. | **P1** |
-| **US-04** | Student | As a bored student, I want REVA to proactively invite me to a game rematch or run a *"Surprise Me"* behavior when I need a break. | **P1** |
+| **US-03** | Student | As a student, I want to start a focus sprint where REBOT adopts a calm focused posture and celebrates when I finish. | **P1** |
+| **US-04** | Student | As a bored student, I want REBOT to proactively invite me to a game rematch or run a *"Surprise Me"* behavior when I need a break. | **P1** |
 | **US-05** | Studio User | As a Studio user, I want to request a behavior in plain English and watch the Tester Agent catch and fix unsafe animations automatically. | **P0** |
-| **US-06** | Student | As a user, I want a Memory Dashboard to inspect, edit, or delete what REVA remembers about me. | **P0** |
-| **US-07** | Student | As a student, I want optional voice input/output via browser speech so I can talk to REVA hands-free at my desk. | **P2** |
+| **US-06** | Student | As a user, I want a Memory Dashboard to inspect, edit, or delete what REBOT remembers about me. | **P0** |
+| **US-07** | Student | As a student, I want optional voice input/output via browser speech so I can talk to REBOT hands-free at my desk. | **P2** |
 
 ### 6.2 Key User Journeys
 
 #### Journey 1: First Session Onboarding & Memory Capture
-1. Student opens REVA (`Memory Dashboard` is initially empty; SVG REVA plays a gentle `curious` idle loop).
-2. REVA greets the user and asks their name and current study goal.
+1. Student opens REBOT (`Memory Dashboard` is initially empty; SVG REBOT plays a gentle `curious` idle loop).
+2. REBOT greets the user and asks their name and current study goal.
 3. Student types: *"Hi, I'm Aarav. I'm studying Linear Algebra tonight and feeling a bit tired."*
 4. **Memory Agent** extracts and persists `{ name: "Aarav", subject: "Linear Algebra" }`.
 5. **Personality Agent** detects `tired` mood and selects an encouraging, gentle tone.
 6. **Author Agent** outputs a supportive reply + warm encouraging `BehaviorJSON`; **Tester Agent** validates and passes it.
-7. SVG REVA tilts kindly with `happy` eyes and soft teal glow while the Memory Dashboard updates live.
+7. SVG REBOT tilts kindly with `happy` eyes and soft teal glow while the Memory Dashboard updates live.
 
 #### Journey 2: Returning Session & Proactive Brain
 1. Aarav returns the next day. Backend loads persisted memories (`name: "Aarav"`, `last_game: "Simon Says — Aarav won 3-2"`).
-2. **Proactive Trigger** runs on session initialization: REVA animates (`excited` eyes, upward tilt, playful `chirp`) and opens with: *"Welcome back, Aarav! You beat me at Simon Says yesterday—want a rematch before we tackle Linear Algebra?"*
+2. **Proactive Trigger** runs on session initialization: REBOT animates (`excited` eyes, upward tilt, playful `chirp`) and opens with: *"Welcome back, Aarav! You beat me at Simon Says yesterday—want a rematch before we tackle Linear Algebra?"*
 
-#### Journey 3: Author ↔ Tester Self-Correction in REVA Studio
-1. User enters Studio prompt: *"Make REVA throw an intense flashing disco strobe!"*
+#### Journey 3: Author ↔ Tester Self-Correction in REBOT Studio
+1. User enters Studio prompt: *"Make REBOT throw an intense flashing disco strobe!"*
 2. **Author Agent** drafts keyframes with `duration_ms: 80` and rapid high-contrast color flips.
 3. **Tester Agent** runs deterministic headless checks and returns `FAIL`:
    - `RuleViolation(ANTI_FLICKER): Keyframe duration 80ms is below safe minimum 250ms.`
 4. **Orchestrator** sends the exact violation back to **Author Agent** (Retry `1/3`).
 5. **Author Agent** revises keyframes to `400ms–600ms` smooth transitions with safe tilts (`±18°`).
-6. **Tester Agent** returns `PASS`; SVG REVA plays the safe party animation while the **Studio Trace Panel** displays the full retry sequence.
+6. **Tester Agent** returns `PASS`; SVG REBOT plays the safe party animation while the **Studio Trace Panel** displays the full retry sequence.
 
 ---
 
@@ -218,7 +218,7 @@ User Input / Trigger (Chat | Mood | Surprise Me | Focus Timer | Proactive Start)
 ### 8.1 Simulated SVG Robot & Client Playback
 | ID | Requirement | Specification |
 | :--- | :--- | :--- |
-| **FR-01** | **Split-Pane Layout** | Render Simulated REVA on the left pane and Chat / Studio / Memory tabs on the right pane on desktop; stack vertically on mobile/narrow screens. |
+| **FR-01** | **Split-Pane Layout** | Render Simulated REBOT on the left pane and Chat / Studio / Memory tabs on the right pane on desktop; stack vertically on mobile/narrow screens. |
 | **FR-02** | **Expressive SVG Robot** | Render vector face/head/body with articulated eyes (10 presets), automatic natural blinking, subtle pupil tracking, smooth rotation (`tilt_deg`), dynamic glow/accent color, and idle breathing. |
 | **FR-03** | **Deterministic Keyframe Engine** | Execute `keyframes[]` sequentially according to `duration_ms` with smooth CSS/SVG interpolation and return cleanly to idle posture when complete. |
 | **FR-04** | **Web Audio Sound Synth** | Synthesize non-intrusive preset tones (`chime`, `chirp`, `boop`, `fanfare`, `sigh`, `alert`) via browser Web Audio API with an always-accessible Mute/Unmute toggle. |
@@ -227,7 +227,7 @@ User Input / Trigger (Chat | Mood | Surprise Me | Focus Timer | Proactive Start)
 | ID | Requirement | Specification |
 | :--- | :--- | :--- |
 | **FR-05** | **Memory Agent** | Retrieve top relevant memories before generation; extract and upsert structured facts (`name`, `subject`, `preference`, `game_result`, `study_streak`) after each interaction. |
-| **FR-06** | **Personality Agent** | Maintain REVA's consistent character traits (warm, curious, encouraging study buddy) and evolve REVA's internal mood/energy state based on user mood and time of day. |
+| **FR-06** | **Personality Agent** | Maintain REBOT's consistent character traits (warm, curious, encouraging study buddy) and evolve REBOT's internal mood/energy state based on user mood and time of day. |
 | **FR-07** | **Author Agent** | Generate conversational `dialogue` and a conforming `BehaviorJSON` from user chat, study queries, Studio prompts, or *"Surprise Me"* requests. |
 | **FR-08** | **Tester Agent (Headless Validator)** | Run deterministic checks on every draft `BehaviorJSON`: **(a)** valid Pydantic schema/enums, **(b)** keyframe duration `250ms–5000ms` & total `400ms–15000ms` (`1–12` keyframes), **(c)** anti-flicker (`>=250ms` between color/eye changes), **(d)** tilt bounds `[-25°, +25°]` & step delta `<=30°`, **(e)** max `3` sound triggers per behavior. |
 | **FR-09** | **Orchestrator Retry Loop** | Route `Tester` failure reasons back to `Author` up to `MAX_RETRIES = 3`; emit a pre-validated safe fallback behavior if all retries fail. |
@@ -236,18 +236,18 @@ User Input / Trigger (Chat | Mood | Surprise Me | Focus Timer | Proactive Start)
 | ID | Requirement | Specification |
 | :--- | :--- | :--- |
 | **FR-10** | **Typed Chat & Study Helper** | Support multi-turn chat for concept explanations, quick quiz check-ins, and study encouragement with synchronized SVG reactions. |
-| **FR-11** | **Focus Mode Timer** | Provide start/pause/reset focus timer (presets: 25m Pomodoro, 5m break, plus 15s/1m quick-demo mode). REVA holds `focused` eyes during work blocks and triggers a celebration behavior on completion. |
-| **FR-12** | **Entertainment & Simon Says** | Provide an interactive *Simon Says* mini-game driven by REVA's SVG eyes, colors, and sounds; record win/loss outcomes to Memory. |
+| **FR-11** | **Focus Mode Timer** | Provide start/pause/reset focus timer (presets: 25m Pomodoro, 5m break, plus 15s/1m quick-demo mode). REBOT holds `focused` eyes during work blocks and triggers a celebration behavior on completion. |
+| **FR-12** | **Entertainment & Simon Says** | Provide an interactive *Simon Says* mini-game driven by REBOT's SVG eyes, colors, and sounds; record win/loss outcomes to Memory. |
 | **FR-13** | **Mood Input & Sentiment** | Allow explicit mood selection (slider or mood pills: *Focused*, *Bored*, *Tired*, *Happy*, *Stressed*) plus automatic sentiment tagging from chat text. |
 | **FR-14** | **"Surprise Me" Trigger** | Single-click action prompting the agent team to invent a creative micro-activity, fun fact, riddle, or playful animation tailored to user memory. |
 | **FR-15** | **Proactive Session Greeting** | On app load for returning users, query Memory Agent to generate a personalized proactive opener referencing past games or study goals. |
-| **FR-16** | **Voice I/O (Web Speech API)** | Optional mic button (`SpeechRecognition`) to dictate messages and optional TTS toggle (`SpeechSynthesis`) synchronized with REVA speaking state. |
+| **FR-16** | **Voice I/O (Web Speech API)** | Optional mic button (`SpeechRecognition`) to dictate messages and optional TTS toggle (`SpeechSynthesis`) synchronized with REBOT speaking state. |
 
 ### 8.4 Dashboards & Studio Observability
 | ID | Requirement | Specification |
 | :--- | :--- | :--- |
-| **FR-17** | **Memory Dashboard** | Display stored facts, preferences, study topics, game history, and REVA's current personality/mood meters; support deleting, editing, or clearing memories. |
-| **FR-18** | **REVA Studio Trace & JSON Inspector** | Display per-turn agent execution trace (Memory Read → Personality → Author Draft → Tester Pass/Fail + Retry feedback) and allow viewing/copying raw `BehaviorJSON`. |
+| **FR-17** | **Memory Dashboard** | Display stored facts, preferences, study topics, game history, and REBOT's current personality/mood meters; support deleting, editing, or clearing memories. |
+| **FR-18** | **REBOT Studio Trace & JSON Inspector** | Display per-turn agent execution trace (Memory Read → Personality → Author Draft → Tester Pass/Fail + Retry feedback) and allow viewing/copying raw `BehaviorJSON`. |
 
 ---
 
@@ -280,10 +280,10 @@ Aligned with the existing structure in `Cosmicraft-AI-Agents-Hackathon-2026`:
 ## 11. Acceptance Criteria & Edge Cases
 
 ### 11.1 Acceptance Criteria (Definition of Done)
-- [ ] **AC-1:** Sending any chat message produces a contextual reply and animates SVG REVA with a `Tester`-approved `BehaviorJSON`.
+- [ ] **AC-1:** Sending any chat message produces a contextual reply and animates SVG REBOT with a `Tester`-approved `BehaviorJSON`.
 - [ ] **AC-2:** Submitting a prompt designed to violate safety rules (e.g., rapid strobe / extreme tilt) triggers a visible `Tester` failure, at least one `Author` retry in the Studio Trace Panel, and a compliant final animation.
 - [ ] **AC-3:** User name, study subject, and *Simon Says* score persist in SQLite across browser refresh and server restart, appear in the Memory Dashboard, and drive a proactive greeting on next visit.
-- [ ] **AC-4:** Focus Mode transitions REVA into `focused` state and triggers a completion reaction when the timer ends.
+- [ ] **AC-4:** Focus Mode transitions REBOT into `focused` state and triggers a completion reaction when the timer ends.
 - [ ] **AC-5:** Users can delete individual memories or reset all memories and immediately verify empty-state behavior.
 
 ### 11.2 Edge Cases & Fallback Matrix
@@ -293,7 +293,7 @@ Aligned with the existing structure in `Cosmicraft-AI-Agents-Hackathon-2026`:
 | **Web Speech API unsupported or mic denied** | Disable/hide mic button gracefully with an informative tooltip; never block typed chat or core flows. |
 | **Web Audio API blocked by browser autoplay policy** | Unlock `AudioContext` on first user interaction; if blocked or muted, run visual SVG keyframes silently with zero uncaught errors. |
 | **LLM timeout, rate limit, or missing API key** | Return HTTP 200 graceful fallback payload with a friendly offline message + safe idle `BehaviorJSON` (no raw 500 crash in UI). |
-| **Empty memory state (new user / reset)** | Memory Dashboard shows helpful empty-state prompt; REVA runs first-time onboarding greeting. |
+| **Empty memory state (new user / reset)** | Memory Dashboard shows helpful empty-state prompt; REBOT runs first-time onboarding greeting. |
 | **Rapid consecutive user messages** | Interrupt or cleanly transition active SVG playback to the newest validated behavior without overlapping audio artifacts. |
 
 ---
@@ -302,14 +302,14 @@ Aligned with the existing structure in `Cosmicraft-AI-Agents-Hackathon-2026`:
 
 | Priority | MoSCoW | Capability | Justification |
 | :--- | :--- | :--- | :--- |
-| **P0** | **Must Have** | Expressive SVG REVA renderer + deterministic Keyframe Player | Core visual differentiator over plain text chatbots. |
+| **P0** | **Must Have** | Expressive SVG REBOT renderer + deterministic Keyframe Player | Core visual differentiator over plain text chatbots. |
 | **P0** | **Must Have** | Hardware-portable `BehaviorJSON` schema + deterministic Tester Agent | Core architectural pillar and safety guarantee. |
 | **P0** | **Must Have** | Multi-Agent Orchestrator (`Memory` + `Personality` + `Author` ↔ `Tester`) | Core AI agent engineering deliverable. |
-| **P0** | **Must Have** | Split-pane Typed Chat + SQLite Memory + Memory Dashboard | Delivers persistent "REVA Brain" end-to-end. |
+| **P0** | **Must Have** | Split-pane Typed Chat + SQLite Memory + Memory Dashboard | Delivers persistent "REBOT Brain" end-to-end. |
 | **P1** | **Should Have** | Proactive Session Greeting & *"Surprise Me"* button | High-impact live demo moments showing memory + creativity. |
 | **P1** | **Should Have** | Web Audio API sound effects (with Mute) + Mood Selector / Sentiment | Elevates companion warmth and multi-modal expressiveness. |
 | **P1** | **Should Have** | Focus Timer Mode + *Simon Says* mini-game | Proves student productivity + boredom-relief value. |
-| **P1** | **Should Have** | Live REVA Studio Agent Trace Panel + JSON Inspector | Makes multi-agent retries and verification visible to judges. |
+| **P1** | **Should Have** | Live REBOT Studio Agent Trace Panel + JSON Inspector | Makes multi-agent retries and verification visible to judges. |
 | **P2** | **Could Have** | Browser Web Speech API (Voice STT input & TTS output) | Nice hands-free polish; safe to defer if browser support varies. |
 | **P2** | **Could Have** | Saved Custom Behavior Library / JSON Export file download | Helpful creator workflow enhancement if ahead of schedule. |
 | **Out** | **Won't Have** | Physical robot hardware flashing, OAuth, 3D WebGL, server-side STT | Deferred post-hackathon to protect MVP reliability. |
@@ -331,5 +331,5 @@ Aligned with the existing structure in `Cosmicraft-AI-Agents-Hackathon-2026`:
 
 ### 13.3 Open Questions for Team Sign-Off
 1. Which primary LLM provider/model from `.env.example` should be the default for `Author` vs. `Memory` extraction?
-2. Should *REVA Studio* (prompt + trace inspector) live as a toggleable mode/tab inside the main split UI or as a dedicated `/studio` route?
+2. Should *REBOT Studio* (prompt + trace inspector) live as a toggleable mode/tab inside the main split UI or as a dedicated `/studio` route?
 3. What short demo durations should Focus Mode include alongside `25m` (e.g., `15s` / `1m` for live hackathon pitching)?

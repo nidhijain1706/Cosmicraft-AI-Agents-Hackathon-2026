@@ -1,18 +1,18 @@
 /**
- * The Wardrobe's Themes tab and Paint Studio, and which REVA shows what:
- * previews only on the Wardrobe's REVA, bought items on every REVA.
+ * The Wardrobe's Themes tab and Paint Studio, and which REBOT shows what:
+ * previews only on the Wardrobe's REBOT, bought items on every REBOT.
  */
 
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import { StorePanel } from "@/components/StorePanel";
 import * as api from "@/lib/api";
 import { render } from "@/test/render";
-import { SessionReva } from "@/test/SessionReva";
+import { SessionRebot } from "@/test/SessionRebot";
 import { storeState, THEMED_CATALOG } from "@/test/store";
-import type { ProactiveResponse, StoreItem, StorePaintResponse, StoreStateResponse } from "@/types/reva";
+import type { ProactiveResponse, StoreItem, StorePaintResponse, StoreStateResponse } from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -26,7 +26,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     buyStoreItem: vi.fn(),
     equipStoreItem: vi.fn(),
     unequipStoreSlot: vi.fn(),
-    paintReva: vi.fn(),
+    paintRebot: vi.fn(),
   };
 });
 
@@ -36,9 +36,9 @@ afterEach(() => {
 
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const click = (el: Element | null) => act(async () => (el as HTMLElement).click());
-/** `SessionReva` stands for every REVA outside the Wardrobe. */
-const otherReva = () => document.querySelector<HTMLElement>("[data-testid=reva-robot]")!;
-const wardrobeReva = () => document.querySelector<HTMLElement>("[data-testid=wardrobe-reva]")!;
+/** `SessionRebot` stands for every REBOT outside the Wardrobe. */
+const otherRebot = () => document.querySelector<HTMLElement>("[data-testid=rebot-robot]")!;
+const wardrobeRebot = () => document.querySelector<HTMLElement>("[data-testid=wardrobe-rebot]")!;
 const cards = () =>
   [...document.querySelectorAll<HTMLElement>("[data-testid^=store-item-]")].map((el) =>
     el.dataset.testid!.replace("store-item-", ""),
@@ -50,10 +50,10 @@ async function renderStore(state: StoreStateResponse) {
   vi.mocked(api.getStoreCatalog).mockResolvedValue(THEMED_CATALOG);
   vi.mocked(api.getStoreState).mockResolvedValue(state);
   render(
-    <RevaSessionProvider>
-      <SessionReva />
+    <RebotSessionProvider>
+      <SessionRebot />
       <StorePanel />
-    </RevaSessionProvider>,
+    </RebotSessionProvider>,
   );
   await act(async () => {});
 }
@@ -80,9 +80,9 @@ describe("Themes", () => {
     );
 
     await click(byTestId("store-theme-try"));
-    expect(wardrobeReva().dataset.wearing).toBe("body:cricket_whites hand:cricket_bat head:cricket");
-    // Every other REVA keeps wearing only what is bought.
-    expect(otherReva().dataset.wearing).toBe("head:cricket");
+    expect(wardrobeRebot().dataset.wearing).toBe("body:cricket_whites hand:cricket_bat head:cricket");
+    // Every other REBOT keeps wearing only what is bought.
+    expect(otherRebot().dataset.wearing).toBe("head:cricket");
     expect(byTestId("store-preview-banner")!.textContent).toContain("Cricket Whites and Cricket Bat");
 
     // Another theme shows its own pieces.
@@ -102,7 +102,7 @@ describe("Themes", () => {
     await click(byTestId("store-filter-themes"));
     expect(byTestId("store-theme-summary")!.textContent).toBe("3 pieces · you own the whole set");
     expect(byTestId("store-theme-try")).toBeNull();
-    expect(otherReva().dataset.wearing).toBe("body:cricket_whites hand:cricket_bat head:cricket");
+    expect(otherRebot().dataset.wearing).toBe("body:cricket_whites hand:cricket_bat head:cricket");
   });
 });
 
@@ -120,8 +120,8 @@ describe("Paint Studio", () => {
     await click(byTestId("paint-swatch-teal"));
     expect(byTestId("paint-swatch-teal")!.getAttribute("aria-pressed")).toBe("true");
     expect(byTestId("paint-current")!.textContent).toBe("#14B8A6");
-    expect(wardrobeReva().dataset.paint).toBe("#14B8A6");
-    expect(otherReva().dataset.paint).toBeUndefined();
+    expect(wardrobeRebot().dataset.paint).toBe("#14B8A6");
+    expect(otherRebot().dataset.paint).toBeUndefined();
 
     // Any colour from the picker.
     const picker = byTestId("paint-custom") as HTMLInputElement;
@@ -131,8 +131,8 @@ describe("Paint Studio", () => {
       picker.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(byTestId("paint-current")!.textContent).toBe("#AB12CD");
-    expect(wardrobeReva().dataset.paint).toBe("#AB12CD");
-    expect(api.paintReva).not.toHaveBeenCalled();
+    expect(wardrobeRebot().dataset.paint).toBe("#AB12CD");
+    expect(api.paintRebot).not.toHaveBeenCalled();
     expect(api.buyStoreItem).not.toHaveBeenCalled();
   });
 
@@ -149,17 +149,17 @@ describe("Paint Studio", () => {
       replaced_item_id: null,
       reaction: null,
     });
-    vi.mocked(api.paintReva).mockResolvedValueOnce(painted("#DC2626", owned));
+    vi.mocked(api.paintRebot).mockResolvedValueOnce(painted("#DC2626", owned));
 
     await click(byTestId("paint-unlock"));
     expect(byTestId("store-confirm")!.textContent).toContain("Buy Paint Studio for 120 coins?");
     await click(byTestId("store-confirm-buy"));
 
     expect(vi.mocked(api.buyStoreItem).mock.calls[0][0].item_id).toBe("color_custom");
-    expect(api.paintReva).toHaveBeenCalledWith({ session_id: "student_default", color_hex: "#DC2626" });
-    // Bought and worn: every REVA is painted now.
-    expect(otherReva().dataset.paint).toBe("#DC2626");
-    expect(otherReva().dataset.wearing).toBe("color:custom");
+    expect(api.paintRebot).toHaveBeenCalledWith({ session_id: "student_default", color_hex: "#DC2626" });
+    // Bought and worn: every REBOT is painted now.
+    expect(otherRebot().dataset.paint).toBe("#DC2626");
+    expect(otherRebot().dataset.wearing).toBe("color:custom");
     expect(byTestId("store-notice")!.textContent).toContain("Bought Paint Studio!");
   });
 
@@ -175,17 +175,17 @@ describe("Paint Studio", () => {
     expect(byTestId("paint-current")!.textContent).toBe("#2350FF");
     expect(byTestId("paint-apply")).toBeNull();
     expect(byTestId("paint-studio")!.textContent).toContain("REBOT is wearing this colour");
-    expect(otherReva().dataset.paint).toBe("#2350FF");
+    expect(otherRebot().dataset.paint).toBe("#2350FF");
 
     await click(byTestId("paint-swatch-lime"));
     // Still only a preview elsewhere.
-    expect(otherReva().dataset.paint).toBe("#2350FF");
-    vi.mocked(api.paintReva).mockResolvedValueOnce(painted("#84CC16", state));
+    expect(otherRebot().dataset.paint).toBe("#2350FF");
+    vi.mocked(api.paintRebot).mockResolvedValueOnce(painted("#84CC16", state));
     await click(byTestId("paint-apply"));
 
-    expect(api.paintReva).toHaveBeenCalledWith({ session_id: "student_default", color_hex: "#84CC16" });
-    expect(otherReva().dataset.paint).toBe("#84CC16");
-    expect(wardrobeReva().dataset.paint).toBe("#84CC16");
+    expect(api.paintRebot).toHaveBeenCalledWith({ session_id: "student_default", color_hex: "#84CC16" });
+    expect(otherRebot().dataset.paint).toBe("#84CC16");
+    expect(wardrobeRebot().dataset.paint).toBe("#84CC16");
     expect(byTestId("store-preview-banner")).toBeNull();
     expect(byTestId("store-notice")!.textContent).toContain("REBOT is painted in your colour");
   });

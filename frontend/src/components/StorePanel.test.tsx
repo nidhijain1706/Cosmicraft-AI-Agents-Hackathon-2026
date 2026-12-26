@@ -1,8 +1,8 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SessionReva } from "@/test/SessionReva";
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { SessionRebot } from "@/test/SessionRebot";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import { describeStoreError, isActingOn, studyMinutesFor, StorePanel } from "@/components/StorePanel";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
@@ -14,7 +14,7 @@ import type {
   ReactionPayload,
   StoreBuyResponse,
   StoreStateResponse,
-} from "@/types/reva";
+} from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -39,10 +39,10 @@ afterEach(() => {
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const card = (itemId: string) => byTestId(`store-item-${itemId}`)!;
 const click = (el: Element | null) => act(async () => (el as HTMLElement).click());
-/** The REVA outside the Wardrobe (the sidebar): only what is bought and worn. */
-const robot = () => document.querySelector("[data-testid=reva-robot]") as SVGSVGElement;
-/** The Wardrobe's big REVA: worn items plus whatever is being tried on. */
-const wardrobeReva = () => document.querySelector("[data-testid=wardrobe-reva]") as SVGSVGElement;
+/** The REBOT outside the Wardrobe (the sidebar): only what is bought and worn. */
+const robot = () => document.querySelector("[data-testid=rebot-robot]") as SVGSVGElement;
+/** The Wardrobe's big REBOT: worn items plus whatever is being tried on. */
+const wardrobeRebot = () => document.querySelector("[data-testid=wardrobe-rebot]") as SVGSVGElement;
 const visibleCards = () =>
   [...document.querySelectorAll<HTMLElement>("[data-testid^=store-item-]")].map((el) =>
     el.dataset.testid!.replace("store-item-", ""),
@@ -53,10 +53,10 @@ async function renderStore(state: StoreStateResponse = storeState({ coins: 100 }
   vi.mocked(api.getStoreCatalog).mockResolvedValue(CATALOG);
   vi.mocked(api.getStoreState).mockResolvedValue(state);
   const view = render(
-    <RevaSessionProvider>
-      <SessionReva />
+    <RebotSessionProvider>
+      <SessionRebot />
       <StorePanel />
-    </RevaSessionProvider>,
+    </RebotSessionProvider>,
   );
   await act(async () => {});
   return view;
@@ -126,7 +126,7 @@ describe("StorePanel", () => {
 
   it("lays rows out by the list's width, so names aren't squeezed beside the preview", async () => {
     // A window-width rule (sm:) put the buttons beside the name whenever the window
-    // was 640px+, even though the list beside REVA is ~450-550px on a Windows laptop
+    // was 640px+, even though the list beside REBOT is ~450-550px on a Windows laptop
     // at 125-150% scaling: names shrank to one letter. happy-dom can't measure
     // container queries, so this pins the rules; the browser check is in the PR.
     await renderStore(storeState({ coins: 5 }));
@@ -147,7 +147,7 @@ describe("StorePanel", () => {
     const classes = stage.className.split(/\s+/);
     expect(classes).toEqual(expect.arrayContaining(["border-[3px]", "border-tb-mint", "bg-white"]));
     expect(classes).not.toContain("bg-tb-mint");
-    expect(stage.querySelector("[data-testid=wardrobe-reva]")).not.toBeNull();
+    expect(stage.querySelector("[data-testid=wardrobe-rebot]")).not.toBeNull();
   });
 
   it("filters by category", async () => {
@@ -177,11 +177,11 @@ describe("StorePanel", () => {
     await click(byTestId("store-preview-face_focus_glasses"));
     await click(byTestId("store-preview-world_aura_observatory"));
 
-    expect(wardrobeReva().dataset.wearing).toBe("world:aura_observatory face:focus_glasses head:star_helmet");
-    // A preview is only on the Wardrobe's REVA, never on the others.
+    expect(wardrobeRebot().dataset.wearing).toBe("world:aura_observatory face:focus_glasses head:star_helmet");
+    // A preview is only on the Wardrobe's REBOT, never on the others.
     expect(robot().dataset.wearing).toBeUndefined();
-    // The stage is just REVA: what's tried on is named in the banner, not under the robot.
-    expect(wardrobeReva().parentElement!.textContent).toBe("");
+    // The stage is just REBOT: what's tried on is named in the banner, not under the robot.
+    expect(wardrobeRebot().parentElement!.textContent).toBe("");
     expect(byTestId("store-preview-helm_star")!.getAttribute("aria-pressed")).toBe("true");
     const banner = byTestId("store-preview-banner")!;
     expect(banner.textContent).toContain("Star Helmet, Cyber Focus Glasses and Aura Observatory");
@@ -191,7 +191,7 @@ describe("StorePanel", () => {
 
     await click(byTestId("store-preview-cancel"));
     expect(byTestId("store-preview-banner")).toBeNull();
-    expect(wardrobeReva().dataset.wearing).toBeUndefined();
+    expect(wardrobeRebot().dataset.wearing).toBeUndefined();
     expect(robot().dataset.wearing).toBeUndefined();
     expect(api.buyStoreItem).not.toHaveBeenCalled();
     expect(byTestId("store-coins")!.textContent).toContain("0 coins");
@@ -238,7 +238,7 @@ describe("StorePanel", () => {
     expect(byTestId("store-reaction")!.textContent).toContain("Ooh, these glasses are so smart!");
     expect(byTestId("store-notice")!.textContent).toContain("Bought Cyber Focus Glasses!");
     expect(robot().dataset.wearing).toBe("face:focus_glasses");
-    // REVA plays the reaction behavior.
+    // REBOT plays the reaction behavior.
     expect(robot().dataset.eyes).toBe("wink");
   });
 
@@ -310,9 +310,9 @@ describe("StorePanel", () => {
     // What was bought is still celebrated.
     expect(byTestId("store-reaction")!.textContent).toContain("Ooh, I love it! Thank you!");
     expect(card("face_focus_glasses").dataset.state).toBe("worn");
-    // The one not bought is still being previewed, on the Wardrobe's REVA only.
+    // The one not bought is still being previewed, on the Wardrobe's REBOT only.
     expect(byTestId("store-preview-banner")).not.toBeNull();
-    expect(wardrobeReva().dataset.wearing).toBe("color:nebula_violet face:focus_glasses");
+    expect(wardrobeRebot().dataset.wearing).toBe("color:nebula_violet face:focus_glasses");
     expect(robot().dataset.wearing).toBe("face:focus_glasses");
   });
 
@@ -418,9 +418,9 @@ describe("StorePanel", () => {
     vi.mocked(api.getStoreCatalog).mockRejectedValue(new ApiError("Network error", 0));
     vi.mocked(api.getStoreState).mockRejectedValue(new ApiError("Network error", 0));
     render(
-      <RevaSessionProvider>
+      <RebotSessionProvider>
         <StorePanel />
-      </RevaSessionProvider>,
+      </RebotSessionProvider>,
     );
     await act(async () => {});
     expect(byTestId("store-offline")).not.toBeNull();

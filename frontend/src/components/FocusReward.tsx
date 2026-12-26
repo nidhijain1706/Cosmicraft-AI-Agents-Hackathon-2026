@@ -8,7 +8,7 @@
  */
 
 import { Confetti } from "@/components/Confetti";
-import type { FocusRewardSummary, StoreItem } from "@/types/reva";
+import type { FocusRewardSummary, StoreItem } from "@/types/rebot";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -26,7 +26,7 @@ export function storeGoalNudge(catalog: readonly StoreItem[], ownedItems: readon
   return `You can afford the ${notOwned[notOwned.length - 1].name} in the Store!`;
 }
 
-/** Worth a celebration: REVA plays the backend's reaction for these. */
+/** Worth a celebration: REBOT plays the backend's reaction for these. */
 export function isStreakEvent(reward: FocusRewardSummary): boolean {
   return Boolean(reward.milestone_reached) || reward.daily_goal_just_completed || reward.comeback_bonus > 0;
 }
@@ -85,7 +85,7 @@ export function FocusRewardCard({ reward, storeNudge }: { reward: FocusRewardSum
         </p>
       )}
       {dialogue && (
-        <p className="text-[15px] text-tb-ink/75" data-testid="focus-reward-reva">
+        <p className="text-[15px] text-tb-ink/75" data-testid="focus-reward-rebot">
           REBOT: “{dialogue}”
         </p>
       )}

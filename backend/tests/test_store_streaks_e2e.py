@@ -1,4 +1,4 @@
-"""End-to-end tests for Issue #43 (PR-24): Store & Streak integration with RevaService."""
+"""End-to-end tests for Issue #43 (PR-24): Store & Streak integration with RebotService."""
 
 from __future__ import annotations
 
@@ -23,10 +23,10 @@ from app.main import app  # noqa: E402
 from app.repositories.memory_repo import MemoryRepository  # noqa: E402
 from app.repositories.store_repo import StoreRepository, credit_coins_on_conn  # noqa: E402
 from app.repositories.streaks_repo import StreaksRepository  # noqa: E402
-from app.routers.chat import get_reva_service  # noqa: E402
+from app.routers.chat import get_rebot_service  # noqa: E402
 from app.schemas.chat import SAFE_FALLBACK_BEHAVIOR, BehaviorJSON  # noqa: E402
-from app.services.reva_service import (  # noqa: E402
-    RevaService,
+from app.services.rebot_service import (  # noqa: E402
+    RebotService,
     _InMemoryFallbackRepository,
 )
 
@@ -34,11 +34,11 @@ from app.services.reva_service import (  # noqa: E402
 @pytest.fixture()
 def e2e_db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Isolate SQLite DB, enable mock LLM, and allow pinned local dates for streak tests."""
-    db_file = tmp_path / "reva_store_streaks_e2e.db"
+    db_file = tmp_path / "rebot_store_streaks_e2e.db"
     monkeypatch.setenv("SQLITE_DB_PATH", str(db_file))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    monkeypatch.delenv("REVA_ALLOW_DEMO_FAST_COINS", raising=False)
-    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "off")
+    monkeypatch.delenv("REBOT_ALLOW_DEMO_FAST_COINS", raising=False)
+    monkeypatch.setenv("REBOT_MAX_LOCAL_DATE_SKEW_DAYS", "off")
     for env_key in ("GOOGLE_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
         monkeypatch.delenv(env_key, raising=False)
     return db_file
@@ -458,7 +458,7 @@ def test_offline_no_key_and_orchestrator_error_fallback_safely(
         def run_streak_reaction(self, *_args: Any, **_kwargs: Any) -> Any:
             raise RuntimeError("boom")
 
-    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+    app.dependency_overrides[get_rebot_service] = lambda: RebotService(
         memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=False),
         orchestrator=BoomOrchestrator(),
     )
@@ -523,7 +523,7 @@ def test_focus_cancel_and_duplicate_complete_omit_reward_summary(
 
 
 class SpyContextOrchestrator:
-    """Captures store_context and streak_context forwarded by RevaService."""
+    """Captures store_context and streak_context forwarded by RebotService."""
 
     def __init__(self) -> None:
         self.turn_kwargs: list[dict[str, Any]] = []
@@ -579,7 +579,7 @@ class SpyContextOrchestrator:
         return _sample_ok_result("proactive ok")
 
 
-def test_reva_service_forwards_economy_context_and_isolates_in_memory_repo(
+def test_rebot_service_forwards_economy_context_and_isolates_in_memory_repo(
     e2e_db_path: Path,
 ) -> None:
     sid = "spy_economy_user"
@@ -600,7 +600,7 @@ def test_reva_service_forwards_economy_context_and_isolates_in_memory_repo(
         )
 
     spy = SpyContextOrchestrator()
-    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+    app.dependency_overrides[get_rebot_service] = lambda: RebotService(
         memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=False),
         orchestrator=spy,
     )
@@ -644,7 +644,7 @@ def test_reva_service_forwards_economy_context_and_isolates_in_memory_repo(
 
     # In-memory fallback repo must NOT attach to SQLite on disk.
     in_mem_spy = SpyContextOrchestrator()
-    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+    app.dependency_overrides[get_rebot_service] = lambda: RebotService(
         memory_repo=_InMemoryFallbackRepository(),
         orchestrator=in_mem_spy,
     )
@@ -680,13 +680,13 @@ def test_reaction_timeout_and_broken_streak_context(e2e_db_path: Path) -> None:
             await asyncio.sleep(2.0)
             return _sample_ok_result("too late")
 
-    service = RevaService(
+    service = RebotService(
         memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=True),
         orchestrator=SlowReactionOrchestrator(),
         llm_timeout_sec=30.0,
         reaction_timeout_sec=0.05,
     )
-    app.dependency_overrides[get_reva_service] = lambda: service
+    app.dependency_overrides[get_rebot_service] = lambda: service
     try:
         with TestClient(app) as slow_client:
             react_res = slow_client.post(
@@ -728,7 +728,7 @@ def test_reaction_timeout_and_broken_streak_context(e2e_db_path: Path) -> None:
         )
 
     spy = SpyContextOrchestrator()
-    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+    app.dependency_overrides[get_rebot_service] = lambda: RebotService(
         memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=False),
         orchestrator=spy,
     )
@@ -740,7 +740,7 @@ def test_reaction_timeout_and_broken_streak_context(e2e_db_path: Path) -> None:
     finally:
         app.dependency_overrides.clear()
 
-    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+    app.dependency_overrides[get_rebot_service] = lambda: RebotService(
         memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=False),
         orchestrator=None,
     )
@@ -761,10 +761,10 @@ def test_env_example_and_docker_compose_stay_in_sync() -> None:
     ]
     assert "path: ../.env" in compose
     for var_name in (
-        "REVA_DAILY_GOAL_MINUTES",
-        "REVA_COINS_PER_25M",
-        "REVA_ALLOW_DEMO_FAST_COINS",
-        "REVA_MAX_LOCAL_DATE_SKEW_DAYS",
+        "REBOT_DAILY_GOAL_MINUTES",
+        "REBOT_COINS_PER_25M",
+        "REBOT_ALLOW_DEMO_FAST_COINS",
+        "REBOT_MAX_LOCAL_DATE_SKEW_DAYS",
     ):
         assert f"{var_name}=" in env_example
         assert var_name in compose
@@ -804,7 +804,7 @@ def test_reactions_pass_time_budget_to_agent_pipeline(e2e_db_path: Path) -> None
             seen.append(deadline_sec)
             return _sample_ok_result("streak ok")
 
-    service = RevaService(
+    service = RebotService(
         memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=True),
         orchestrator=DeadlineSpyOrchestrator(),
         llm_timeout_sec=30.0,
@@ -854,12 +854,12 @@ def test_agent_reaction_pipeline_stops_retrying_after_deadline() -> None:
 def test_comeback_bonus_wording_follows_config(
     e2e_db_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Changing COMEBACK_BONUS_COINS changes REVA's comeback wording (no hard-coded +15)."""
+    """Changing COMEBACK_BONUS_COINS changes REBOT's comeback wording (no hard-coded +15)."""
     from agents.src.llm_client import _format_ambient_reward_hint
 
-    import app.services.reva_service as reva_service_module
+    import app.services.rebot_service as rebot_service_module
 
-    monkeypatch.setattr(reva_service_module, "COMEBACK_BONUS_COINS", 25)
+    monkeypatch.setattr(rebot_service_module, "COMEBACK_BONUS_COINS", 25)
     sid = "configured_bonus_user"
     three_days_ago = (datetime.now(UTC).date() - timedelta(days=3)).isoformat()
     with TestClient(app) as seed_client:
@@ -867,7 +867,7 @@ def test_comeback_bonus_wording_follows_config(
             seed_client, e2e_db_path, session_id=sid, minutes=60, local_date=three_days_ago
         )
 
-    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+    app.dependency_overrides[get_rebot_service] = lambda: RebotService(
         memory_repo=MemoryRepository(db_path=e2e_db_path, initialize=False),
         orchestrator=None,
     )

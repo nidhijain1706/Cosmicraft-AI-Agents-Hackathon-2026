@@ -1,4 +1,4 @@
-"""Personality Agent maintaining REVA's mood, [0, 100] trait meters, and directives."""
+"""Personality Agent maintaining REBOT's mood, [0, 100] trait meters, and directives."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ PROMPTS_DIR = Path(__file__).resolve().parents[1] / "prompts"
 
 
 def load_personality_prompt() -> str:
-    """Load REVA's canonical personality system prompt."""
+    """Load REBOT's canonical personality system prompt."""
     return (PROMPTS_DIR / "personality_system.md").read_text(encoding="utf-8")
 
 
@@ -43,18 +43,18 @@ def update_personality(
     user_msg: str = "",
     time_of_day: str | None = None,
 ) -> PersonalityState:
-    """Update REVA's PersonalityState and generate tone directives for the Author Agent."""
+    """Update REBOT's PersonalityState and generate tone directives for the Author Agent."""
     base = current_state or PersonalityState()
     detected_mood = _infer_mood(user_mood, user_msg)
 
     energy = base.energy
     playfulness = base.playfulness
     warmth = base.warmth
-    reva_mood = base.mood
+    rebot_mood = base.mood
     directives: list[str] = []
 
     if detected_mood in {"tired", "sleepy", "sad"}:
-        reva_mood = "encouraging"
+        rebot_mood = "encouraging"
         energy = _clamp_meter(energy - 12)
         playfulness = _clamp_meter(playfulness - 8)
         warmth = _clamp_meter(warmth + 8)
@@ -63,34 +63,34 @@ def update_personality(
         )
         directives.append("Prefer soothing cool colors and soft sounds (chime or none).")
     elif detected_mood == "stressed":
-        reva_mood = "calm"
+        rebot_mood = "calm"
         energy = _clamp_meter(energy - 10)
         playfulness = _clamp_meter(playfulness - 15)
         warmth = _clamp_meter(warmth + 10)
         directives.append("Stay calm, patient, and non-judgmental; avoid loud fanfare.")
         directives.append("Break explanations into clear, bite-sized steps.")
     elif detected_mood == "bored":
-        reva_mood = "playful"
+        rebot_mood = "playful"
         energy = _clamp_meter(energy + 12)
         playfulness = _clamp_meter(playfulness + 18)
         warmth = _clamp_meter(warmth + 2)
         directives.append("Be lively and spark curiosity with a quick mini-activity or riddle.")
         directives.append("Use expressive eyes (wink, excited) and light chirp/boop cues.")
     elif detected_mood == "focused":
-        reva_mood = "focused"
+        rebot_mood = "focused"
         energy = _clamp_meter(min(energy, 60))
         playfulness = _clamp_meter(min(playfulness, 45))
         warmth = _clamp_meter(max(warmth, 75))
         directives.append("Keep replies brief and non-distracting to protect study flow.")
         directives.append("Use steady focused/neutral eyes and minimal sound.")
     elif detected_mood in {"happy", "excited"}:
-        reva_mood = "excited"
+        rebot_mood = "excited"
         energy = _clamp_meter(energy + 15)
         playfulness = _clamp_meter(playfulness + 10)
         warmth = _clamp_meter(warmth + 5)
         directives.append("Match the student's enthusiasm and celebrate progress warmly.")
     else:
-        reva_mood = "curious"
+        rebot_mood = "curious"
         directives.append("Stay warm, curious, and collaborative like a supportive study buddy.")
 
     tod = (time_of_day or "").strip().lower()
@@ -104,7 +104,7 @@ def update_personality(
 
     return PersonalityState(
         session_id=base.session_id,
-        mood=reva_mood,
+        mood=rebot_mood,
         energy=energy,
         playfulness=playfulness,
         warmth=warmth,

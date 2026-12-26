@@ -1,4 +1,4 @@
-"""The landing page's desk: what REVA knows about the student, in one read (GET /v1/desk)."""
+"""The landing page's desk: what REBOT knows about the student, in one read (GET /v1/desk)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class DeskResponse(BaseModel):
     """What the landing page's desk shows: the student's own facts instead of an example.
 
-    Every remembered fact is `None` until REVA learns it; the counts start at 0.
+    Every remembered fact is `None` until REBOT learns it; the counts start at 0.
     """
 
     model_config = ConfigDict(extra="forbid")

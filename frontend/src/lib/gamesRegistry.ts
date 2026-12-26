@@ -3,7 +3,7 @@
  *
  * Adding a game = adding an entry here. The Games page draws one card per
  * entry (icon, name, one line, best score, Play) and opens `component` with
- * the shared `GameComponentProps` (focus/game lock, pause, REVA's bubble and
+ * the shared `GameComponentProps` (focus/game lock, pause, REBOT's bubble and
  * moves). `id` is the backend `game_type` slug (`^[a-z0-9_]{1,40}$`), so the
  * card's best can come from `GET /v1/games/high-scores`; `storageKey` holds
  * the best on this device for when the backend can't be reached.
@@ -37,7 +37,7 @@ export interface GameDefinition {
   formatBest: (best: GameBest) => string;
 }
 
-export const GAME_BEST_KEY_PREFIX = "reva:game-best:";
+export const GAME_BEST_KEY_PREFIX = "rebot:game-best:";
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;

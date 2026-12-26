@@ -58,7 +58,7 @@ ALL_SIGNALS = (
 
 def _mock_client(responder: Any | None = None) -> LLMClient:
     return LLMClient(
-        config=LLMConfig(provider="mock", model="mock-reva-v1", api_key="mock-key"),
+        config=LLMConfig(provider="mock", model="mock-rebot-v1", api_key="mock-key"),
         mock_responder=responder,
     )
 
@@ -174,7 +174,7 @@ CHECKIN_ACTION_REPLIES = {
 def test_focus_checkin_replies_to_the_button_instead_of_asking_again(
     signal: str, action: str
 ) -> None:
-    """After a button, REVA acknowledges it; she used to repeat the signal's question."""
+    """After a button, REBOT acknowledges it; she used to repeat the signal's question."""
     question = run_focus_checkin_reaction(
         {"signal": signal, "checkins_today": 1}, llm_client=_mock_client()
     ).behavior.dialogue
@@ -427,7 +427,7 @@ def test_quiz_generate_bounds_and_resilience() -> None:
         }
 
     live_style_client = LLMClient(
-        config=LLMConfig(provider="mock", model="mock-reva-v1", api_key="mock-key"),
+        config=LLMConfig(provider="mock", model="mock-rebot-v1", api_key="mock-key"),
         mock_responder=partial_bad_responder,
     )
     repaired = run_quiz_questions_generate("Custom Physics", count=4, llm_client=live_style_client)
