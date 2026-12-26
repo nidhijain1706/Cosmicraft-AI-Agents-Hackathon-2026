@@ -9,7 +9,11 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 
+import { FULL_FOV, fullFrameCamera } from "@/components/reva3d/framing";
 import { createReva, type RevaRig, type RigWearables } from "@/three/reva";
+
+/** Full framing: room for the tallest hat whatever she wears, so she never changes size. */
+const FULL = fullFrameCamera(FULL_FOV);
 
 export interface RevaSceneProps {
   eyes: string;
@@ -33,6 +37,8 @@ export interface RevaSceneProps {
   framing?: "full" | "bust";
   /** Ink ellipse under REVA. */
   shadow?: boolean;
+  /** Called once, when the first frame is drawn (the flat stand-in can go then). */
+  onFirstFrame?: () => void;
 }
 
 function Rig(props: RevaSceneProps) {
@@ -89,9 +95,15 @@ function Rig(props: RevaSceneProps) {
     invalidate();
   }, [rig, invalidate, props.yawDeg]);
 
+  const drawn = useRef(false);
   useFrame((_, dt) => {
     elapsed.current += Math.min(dt, 0.1);
     rig.update(Math.min(dt, 0.1), elapsed.current, props.still);
+    if (!drawn.current) {
+      drawn.current = true;
+      // This frame is drawn right after the callbacks; tell React once it's on screen.
+      requestAnimationFrame(() => props.onFirstFrame?.());
+    }
   });
 
   return (
@@ -116,12 +128,12 @@ export default function RevaScene(props: RevaSceneProps) {
       dpr={[1, 2]}
       gl={{ antialias: true, alpha: true, powerPreference: "low-power" }}
       camera={{
-        fov: bust ? 24 : 26,
-        position: bust ? [0, 3.1, 8] : [0, 2.8, 10.5],
+        fov: bust ? 24 : FULL_FOV,
+        position: bust ? [0, 3.1, 8] : FULL.position,
         near: 0.1,
         far: 100,
       }}
-      onCreated={({ camera }) => camera.lookAt(0, bust ? 2.2 : 1.65, 0)}
+      onCreated={({ camera }) => (bust ? camera.lookAt(0, 2.2, 0) : camera.lookAt(...FULL.target))}
       // The canvas is drawn at its box's size in pixels. Without this, that pixel width
       // also props the box (and the page columns around it) open, so after the window
       // narrows the box can't shrink back and REVA, centred in the canvas, sits off

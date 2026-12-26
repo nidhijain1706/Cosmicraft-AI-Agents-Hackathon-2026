@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 
 import { MuteToggle } from "@/components/MuteToggle";
-import { RevaRobot } from "@/components/RevaRobot";
+import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
 import { useBehaviorPlayer } from "@/lib/keyframePlayer";
 import {
   EXPRESSION_TOUR_BEHAVIOR,
@@ -77,12 +77,14 @@ export function RobotLab() {
 
       <section aria-labelledby="playback-title" className="mb-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="relative h-96 overflow-hidden rounded-3xl border-2 border-tb-ink bg-tb-sunflower-tint">
-          <RevaRobot
+          {/* Today's REBOT: 3D where the browser can draw it, the flat robot where it can't. */}
+          <RevaAvatar
             eyes={pose.eyes}
             tiltDeg={pose.tiltDeg}
             color={pose.color}
             transitionMs={pose.transitionMs}
             speaking={player.speaking}
+            framing="full"
             className="absolute inset-x-0 bottom-0 h-[calc(100%-1rem)] w-full"
           />
         </div>
@@ -145,7 +147,7 @@ export function RobotLab() {
               data-testid={`preset-${preset}`}
             >
               <div className="relative aspect-square bg-tb-cobalt-tint">
-                <RevaRobot eyes={preset} className="absolute inset-0 h-full w-full" />
+                <RevaAvatar eyes={preset} framing="full" shadow={false} className="absolute inset-0 h-full w-full" />
               </div>
               <div className="border-t-2 border-tb-ink px-3 py-2 text-center">
                 <p className="text-sm font-semibold uppercase tracking-wide">{preset}</p>

@@ -8,6 +8,7 @@
 
 import * as THREE from "three";
 
+import { fullFrameCamera, THUMBNAIL_FOV } from "@/components/reva3d/framing";
 import { createReva, type RevaRig, type RigWearables } from "@/three/reva";
 
 const SIZE = 160;
@@ -39,9 +40,10 @@ function setUp(): boolean {
   scene.add(sun);
   // The live avatar's full framing, a little wider, so hats, helmets and
   // world items beside REVA all stay in the picture.
-  camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
-  camera.position.set(0, 2.9, 10.5);
-  camera.lookAt(0, 1.8, 0);
+  const frame = fullFrameCamera(THUMBNAIL_FOV);
+  camera = new THREE.PerspectiveCamera(THUMBNAIL_FOV, 1, 0.1, 100);
+  camera.position.set(...frame.position);
+  camera.lookAt(...frame.target);
   rig = createReva();
   scene.add(rig.root);
   return true;

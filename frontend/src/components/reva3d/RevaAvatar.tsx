@@ -16,6 +16,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { RevaRobot, paintOf, wearingSummary, type RevaRobotProps } from "@/components/RevaRobot";
+import { FULL_FRAME_INSET } from "@/components/reva3d/framing";
 import { canUseWebGL } from "@/components/reva3d/webgl";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 import { IDLE_POSE } from "@/lib/keyframePlayer";
@@ -81,6 +82,8 @@ export interface RevaAvatarProps extends RevaRobotProps {
 }
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
+/** A still of the 3D REBOT (the landing page's), cropped to her: shown while the 3D one loads. */
+const STAND_IN_SRC = "/landing/reva-happy.webp";
 
 export function RevaAvatar({
   eyes = IDLE_POSE.eyes,
@@ -106,6 +109,9 @@ export function RevaAvatar({
 }: RevaAvatarProps) {
   const [mounted, setMounted] = useState(false);
   const [webgl, setWebgl] = useState(false);
+  /** The 3D canvas has drawn: the flat stand-in fades out, then goes. */
+  const [drawn, setDrawn] = useState(false);
+  const [standInGone, setStandInGone] = useState(false);
   const reducedMotion = usePrefersReducedMotion();
   const box = useRef<HTMLDivElement>(null);
 
@@ -147,12 +153,32 @@ export function RevaAvatar({
     );
   }
 
+  // Until the 3D canvas has drawn (three.js still loading, the first frame not out yet), a
+  // still of the 3D REBOT (the landing page's) stands exactly where she will, so the page never
+  // shows an empty space. It needs a positioned box; absolute ones already are.
+  const positioned = /\b(absolute|fixed|relative|sticky)\b/.test(className ?? "");
+  const standIn = framing === "full" && !standInGone && (
+    <div
+      aria-hidden="true"
+      data-testid={`${testId}-standin`}
+      className={`pointer-events-none absolute inset-x-0 flex justify-center transition-opacity duration-300 motion-reduce:transition-none ${
+        drawn ? "opacity-0" : "opacity-100"
+      }`}
+      style={{ top: `${FULL_FRAME_INSET.top * 100}%`, bottom: `${FULL_FRAME_INSET.bottom * 100}%` }}
+      onTransitionEnd={() => setStandInGone(true)}
+    >
+      {/* The still is cropped from her base to the top of her headphones, like REVA_HEIGHT. */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a fixed local still, shown for a moment */}
+      <img src={STAND_IN_SRC} alt="" draggable={false} className="h-full w-auto max-w-none" />
+    </div>
+  );
+
   return (
     <div
       ref={box}
       role="img"
       aria-label={label ?? `REBOT looks ${preset}`}
-      className={className}
+      className={positioned ? className : `relative ${className ?? ""}`}
       data-testid={testId}
       data-renderer={renderer}
       data-eyes={preset}
@@ -163,7 +189,9 @@ export function RevaAvatar({
       data-speaking={speaking ? "true" : "false"}
       data-dancing={dancing ? "true" : "false"}
       data-yaw={yawDeg}
+      data-drawn={drawn ? "true" : "false"}
     >
+      {standIn}
       {renderer === "3d" && (
         <RevaScene
           eyes={preset}
@@ -182,6 +210,10 @@ export function RevaAvatar({
           still={reducedMotion || !onScreen}
           framing={framing}
           shadow={shadow}
+          onFirstFrame={() => {
+            setDrawn(true);
+            if (reducedMotion) setStandInGone(true);
+          }}
         />
       )}
     </div>
