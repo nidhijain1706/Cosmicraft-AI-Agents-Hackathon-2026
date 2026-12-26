@@ -63,10 +63,13 @@ export function StartStudyingLink({ className = "" }: { className?: string }) {
   );
 }
 
+/** The page's side margins (nav, every scene's copy, the footer): 5vw (40 to 112px), 20px on phones. */
+const SIDE_MARGIN = "px-5 md:px-[clamp(40px,5vw,112px)]";
+
 function Nav() {
   return (
     <header className="absolute inset-x-0 top-0 z-20">
-      <nav aria-label="Main" className="mx-auto flex max-w-[1440px] items-center justify-between px-5 pt-6 sm:px-14 sm:pt-8">
+      <nav aria-label="Main" className={`flex items-center justify-between pt-6 sm:pt-8 ${SIDE_MARGIN}`}>
         <Link href="/" className={`flex items-center gap-2.5 rounded ${FOCUS_RING}`}>
           <Logo />
           <span className="font-display text-[24px] font-medium tracking-[-0.035em]">REBOT</span>
@@ -109,11 +112,9 @@ function Scene({
       id={id}
       aria-labelledby={`scene-${id}-title`}
       data-scene={id}
-      className={`relative flex flex-col overflow-hidden md:h-dvh md:min-h-[640px] ${
-        // The last scene may be as tall as the window, so it can scroll to the
-        // top in tall windows; the 3D camera frames each scene from there.
-        id === "wardrobe" ? "md:max-h-none" : "md:max-h-[1000px]"
-      } ${className}`}
+      // Each scene is exactly one window tall, so the 3D camera (which frames the window)
+      // and the scene line up, and the next heading never peeks in from below.
+      className={`relative flex flex-col overflow-hidden md:h-dvh md:min-h-[640px] md:landscape:justify-center ${className}`}
     >
       <div
         data-scene-still
@@ -128,19 +129,21 @@ function Scene({
       <div
         data-scene-copy
         // Clicks between the words fall through to the desk behind.
-        className={`pointer-events-none relative z-10 mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-5 *:pointer-events-auto sm:px-14 ${
-          copyAtBottom ? "md:mt-auto md:pb-[clamp(64px,10vh,120px)]" : "md:pt-[clamp(96px,14vh,170px)]"
+        // Landscape windows: centred in the height, below the nav bar. Portrait (tablets): at the
+        // top, with the desk below it. (Or at the bottom, for close-ups high up.)
+        className={`pointer-events-none relative z-10 flex w-full flex-col gap-6 *:pointer-events-auto ${SIDE_MARGIN} ${
+          copyAtBottom ? "md:mt-auto md:pb-[clamp(64px,10vh,120px)]" : "md:pt-[clamp(96px,14vh,170px)] md:landscape:pt-[clamp(72px,9vh,110px)]"
         }`}
       >
         <Heading
           id={`scene-${id}-title`}
           className={`max-w-[11ch] font-display font-normal leading-[0.98] tracking-[-0.035em] text-balance ${
-            headingLevel === "h1" ? "text-[clamp(52px,6.4vw,92px)]" : "text-[clamp(44px,5vw,72px)]"
+            headingLevel === "h1" ? "text-[clamp(52px,6.4vw,104px)]" : "text-[clamp(44px,5vw,84px)]"
           }`}
         >
           {title}
         </Heading>
-        <div className="max-w-[440px] text-[clamp(17px,1.35vw,19px)] leading-[1.55] text-desk-pencil">{children}</div>
+        <div className="max-w-[clamp(400px,30vw,520px)] text-[clamp(17px,1.35vw,21px)] leading-[1.55] text-desk-pencil">{children}</div>
         {actions}
       </div>
       <div data-scene-still className="pointer-events-none relative mt-8 aspect-[39/44] w-full md:hidden">
@@ -192,7 +195,7 @@ export function Landing() {
       </main>
 
       <footer className="relative z-10 bg-desk-ink text-white">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-14 gap-y-4 px-5 py-10 sm:px-14">
+        <div className={`flex flex-wrap items-center gap-x-14 gap-y-4 py-10 ${SIDE_MARGIN}`}>
           <span className="font-display text-[24px] font-medium tracking-[-0.035em]">REBOT</span>
           <p className="flex-1 text-[16px] text-white/85">
             Built by a 4-person student team for the Cosmicraft Labs AI Agents Hackathon, 26 to 27 Dec 2026.

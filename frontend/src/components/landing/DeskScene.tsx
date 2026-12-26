@@ -52,13 +52,11 @@ import {
   DESK_LABELS,
   DESK_LINKS,
   DESK_TONES as T,
-  NARROW_SHIFT,
-  NARROW_SHRINK,
   SCENES,
   SOLIDS,
   TOMATO_SPOT,
+  deskFit,
   drawer,
-  narrowness,
   type DeskLinkId,
   type SceneCamera,
   type Solid,
@@ -392,23 +390,17 @@ function applyState(
 ) {
   // Camera.
   const cam = cameraAt(p);
-  // Scale with the window's width: the copy sits on the left at a fixed
-  // width, so the desk keeps to the right of it. A window taller than 16:10
-  // just shows more desk above and below (covering the height instead
-  // zoomed REVA into the copy).
-  // The copy doesn't shrink as fast as the window, so in narrower windows (tablets,
-  // small laptops) the desk also shrinks a little more and slides down and right,
-  // out from under the text.
-  const narrow = narrowness(size.width);
-  const k = (size.width / 1440) * (1 - NARROW_SHRINK * narrow);
-  const zoom = (cam.scale * k) / ISO;
-  const frameX = cam.frame[0] + NARROW_SHIFT[0] * narrow;
-  const frameY = cam.frame[1] + NARROW_SHIFT[1] * narrow;
+  // Fit the scene's 1440 x 900 design into the window both ways, centred (`deskFit`, shared
+  // with the flat pictures): a wide, short window no longer crops the desk, and a big one no
+  // longer zooms REVA into the copy. Narrow windows shrink it a bit more and slide it out
+  // from under the text.
+  const fit = deskFit(cam, size.width, size.height);
+  const zoom = (cam.scale * fit.scale) / ISO;
   const target = v3(...cam.at);
   const center = target
     .clone()
-    .addScaledVector(RIGHT, -((frameX - 0.5) * size.width) / zoom)
-    .addScaledVector(UP, ((frameY - 0.5) * size.height) / zoom);
+    .addScaledVector(RIGHT, -(fit.at[0] - size.width / 2) / zoom)
+    .addScaledVector(UP, (fit.at[1] - size.height / 2) / zoom);
   camera.zoom = zoom;
   camera.position.copy(center).addScaledVector(DIR, 60);
   camera.up.set(0, 1, 0);
