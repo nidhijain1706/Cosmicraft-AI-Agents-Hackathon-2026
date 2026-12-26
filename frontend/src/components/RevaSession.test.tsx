@@ -336,8 +336,19 @@ describe("streaming chat", () => {
 
     await stream.send(DONE);
     expect(lastReva().dataset.status).toBe("done");
-    // Progress chips are for the turn in flight only.
-    expect(byTestId("agent-steps")).toBeNull();
+    // Afterwards the steps fold into a closed "How REBOT answered" row under the reply.
+    const details = lastReva().querySelector<HTMLDetailsElement>('[data-testid="agent-steps-details"]')!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")!.textContent).toBe("How REBOT answered");
+    const list = details.querySelector('[data-testid="agent-steps"]')!;
+    expect(list.getAttribute("aria-hidden")).toBeNull();
+    expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "memory ✓: done",
+      "author ✓: done",
+      "tester ✗: failed",
+      "author #2 ✓: done",
+    ]);
+    expect(document.querySelectorAll('[data-testid="agent-steps"]')).toHaveLength(1);
     expect(sendButton().textContent).toBe("Send");
   });
 

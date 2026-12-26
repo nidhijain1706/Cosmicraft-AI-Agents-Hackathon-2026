@@ -137,10 +137,11 @@ export interface FocusTimerProps {
   onPlaySimon?: () => void;
   /**
    * Fill in the topic and pick the 25-minute preset, e.g. from Today's
-   * "Start a 25-minute sprint". Applied once per `nonce`, and only while no
-   * timer is running, so it never interrupts a sprint.
+   * "Start a 25-minute sprint"; with `start`, also start that sprint. Applied
+   * once per `nonce`, and only while no timer is running, so it never
+   * interrupts a sprint or a break (nor starts while a game blocks Start).
    */
-  initialTopic?: { text: string; nonce: number } | null;
+  initialTopic?: { text: string; nonce: number; start?: boolean } | null;
 }
 
 const SERVER_AUDIO_SNAPSHOT = { muted: false, status: "locked" } as const;
@@ -177,6 +178,8 @@ export function FocusTimer({
   const [remainingMs, setRemainingMs] = useState<number>(FOCUS_PRESETS[0].focus_minutes * 60_000);
   const [topic, setTopic] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
+  /** A "Start a 25-minute sprint" button asked for a sprint: start it after this render. */
+  const [autoStart, setAutoStart] = useState(false);
   const [mode, setMode] = useState<Mode>("focus");
   const [checkin, setCheckin] = useState<Checkin | null>(null);
   const [ambientOn, setAmbientOn] = useState(false);
@@ -197,14 +200,23 @@ export function FocusTimer({
   // would otherwise overwrite the topic once the sprint ends.
   if (initialTopic && initialTopic.nonce !== appliedPrefill && timerActive) {
     setAppliedPrefill(initialTopic.nonce);
+    if (initialTopic.start) {
+      setNotice({
+        tone: "info",
+        text: mode === "focus" ? "Your sprint is still going. Finish or reset it first." : "You're on a break. Reset it first to start a new sprint.",
+      });
+    }
   } else if (initialTopic && initialTopic.nonce !== appliedPrefill) {
     setAppliedPrefill(initialTopic.nonce);
     setTopic(initialTopic.text.slice(0, FOCUS_TOPIC_MAX_LENGTH));
-    if (mode === "focus") {
+    const startNow = Boolean(initialTopic.start) && !blockedReason;
+    if (mode === "focus" || startNow) {
       const standard = presets.find((p) => p.id === DEFAULT_FOCUS_PRESET_ID) ?? presets[0];
       setPresetId(standard.id);
       setRemainingMs(standard.focus_minutes * 60_000);
     }
+    // Started after this render, once the topic and the 25-minute option are in state.
+    if (startNow) setAutoStart(true);
   }
 
   // The server's options replace the built-in ones (same ids), unless a timer is already set up.
@@ -373,6 +385,14 @@ export function FocusTimer({
     setReward(null);
     if (phase === "done") setPhase("idle");
   }
+
+  const startRequested = useEffectEvent(() => start());
+  useEffect(() => {
+    if (!autoStart) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-shot request from a button
+    setAutoStart(false);
+    startRequested();
+  }, [autoStart]);
 
   function start() {
     if (timerActive || blockedReason) return;

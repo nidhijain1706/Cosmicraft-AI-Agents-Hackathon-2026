@@ -107,7 +107,7 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** Where focus goes once the page we asked for is showing. */
   const pendingFocus = useRef<{ view: AppViewId; find?: () => HTMLElement | null; scroll?: boolean } | null>(null);
-  const [focusPrefill, setFocusPrefill] = useState<{ text: string; nonce: number } | null>(null);
+  const [focusPrefill, setFocusPrefill] = useState<{ text: string; nonce: number; start?: boolean } | null>(null);
   const [gameLaunch, setGameLaunch] = useState<GameLaunch | null>(null);
   const clientToday = useClientToday();
   const now = today ?? clientToday;
@@ -198,8 +198,11 @@ export function AppWorkspace({ active, onNavigate, today }: AppWorkspaceProps) {
 
   const todayActions: TodayActions = {
     startSprint(topic) {
-      setFocusPrefill((prev) => ({ text: topic, nonce: (prev?.nonce ?? 0) + 1 }));
-      goAndFocus("focus", () => document.querySelector<HTMLButtonElement>('[data-testid="focus-start"]'));
+      // Starts the 25-minute sprint on Focus, unless a sprint, break or game is already going.
+      setFocusPrefill((prev) => ({ text: topic, nonce: (prev?.nonce ?? 0) + 1, start: true }));
+      goAndFocus("focus", () =>
+        document.querySelector<HTMLButtonElement>('[data-testid="focus-pause"], [data-testid="focus-start"]'),
+      );
     },
     askAbout(topic) {
       setStudyMode(true);
@@ -318,7 +321,7 @@ function ViewContent({
   memories: MemoryMap;
   today: Date | null;
   actions: TodayActions;
-  focusPrefill: { text: string; nonce: number } | null;
+  focusPrefill: { text: string; nonce: number; start?: boolean } | null;
   games: GamesWiring;
 }) {
   switch (id) {

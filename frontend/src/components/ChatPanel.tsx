@@ -48,11 +48,21 @@ function StepMark({ status }: { status: AgentStepStatus }) {
   );
 }
 
-function StepList({ steps }: { steps: AgentTraceStep[] }) {
+/** A step's status in words, for screen readers in the finished reply's "How REBOT answered". */
+const STEP_WORDS: Record<AgentStepStatus, string> = {
+  running: "running",
+  passed: "passed",
+  completed: "done",
+  failed: "failed",
+  fallback: "used the safe fallback",
+};
+
+function StepList({ steps, live = true }: { steps: AgentTraceStep[]; live?: boolean }) {
   if (steps.length === 0) return null;
-  // Visual progress only: screen readers get the reply itself, not every step.
+  // While the reply streams, this is visual progress only: screen readers get the reply itself.
+  // Afterwards the student opened "How REBOT answered" on purpose, so it is read out too.
   return (
-    <ul aria-hidden="true" className="mt-3 flex flex-wrap gap-2" data-testid="agent-steps">
+    <ul aria-hidden={live || undefined} className="mt-3 flex flex-wrap gap-2" data-testid="agent-steps">
       {steps.map((step, index) => (
         <li
           key={`${step.step_index}-${step.agent}-${step.attempt}`}
@@ -67,6 +77,7 @@ function StepList({ steps }: { steps: AgentTraceStep[] }) {
           {step.agent}
           {step.attempt > 1 ? ` #${step.attempt}` : ""}
           <StepMark status={step.status} />
+          {!live && <span className="sr-only">{`: ${STEP_WORDS[step.status] ?? step.status}`}</span>}
         </li>
       ))}
     </ul>
@@ -223,6 +234,19 @@ function MessageBubble({ message }: { message: ChatMessage }) {
           </p>
         )}
         {message.status === "pending" && <StepList steps={message.steps ?? []} />}
+        {message.status !== "pending" && (message.steps?.length ?? 0) > 0 && (
+          <details className="group mt-2 text-[14px]" data-testid="agent-steps-details">
+            <summary
+              className={`inline-flex cursor-pointer list-none items-center gap-1.5 rounded-full py-1 text-tb-muted hover:text-tb-ink [&::-webkit-details-marker]:hidden ${FOCUS_RING}`}
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true" className="size-3 transition-transform group-open:rotate-90 motion-reduce:transition-none">
+                <path d="M4 2.5 7.5 6 4 9.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              How REBOT answered
+            </summary>
+            <StepList steps={message.steps ?? []} live={false} />
+          </details>
+        )}
       </div>
     </div>
   );
