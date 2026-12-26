@@ -38,7 +38,7 @@ def _make_behavior(
         version="1.0",
         trigger=TriggerSpec(type=TriggerType.USER_CHAT, condition="unit_test"),
         mood_tag="curious",
-        dialogue="Testing REVA behavior!",
+        dialogue="Testing REBOT behavior!",
         keyframes=keyframes,
     )
 

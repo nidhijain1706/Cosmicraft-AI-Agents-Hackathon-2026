@@ -1,4 +1,4 @@
-"""Unit and E2E tests for REVA orchestration endpoints."""
+"""Unit and E2E tests for REBOT orchestration endpoints."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.routers.chat import get_reva_service
+from app.routers.chat import get_rebot_service
 from app.schemas.chat import SAFE_FALLBACK_BEHAVIOR, BehaviorJSON, MemoryCategory
-from app.services.reva_service import RevaService, _InMemoryFallbackRepository
+from app.services.rebot_service import RebotService, _InMemoryFallbackRepository
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -203,7 +203,7 @@ class FakeHappyOrchestrator:
     ) -> dict[str, Any]:
         self.calls.append(("run_proactive_greeting", (memories, personality_state, time_of_day)))
         if not memories:
-            dialogue = "Hi! I'm REVA—what are we studying today?"
+            dialogue = "Hi! I'm REBOT—what are we studying today?"
             return {
                 "behavior": {
                     "behavior_id": "beh_onboard_01",
@@ -366,8 +366,8 @@ def isolated_repo() -> _InMemoryFallbackRepository:
 def happy_client(isolated_repo: _InMemoryFallbackRepository) -> TestClient:
     """Provide a TestClient wired to FakeHappyOrchestrator and an isolated repo."""
     orchestrator = FakeHappyOrchestrator()
-    service = RevaService(memory_repo=isolated_repo, orchestrator=orchestrator)
-    app.dependency_overrides[get_reva_service] = lambda: service
+    service = RebotService(memory_repo=isolated_repo, orchestrator=orchestrator)
+    app.dependency_overrides[get_rebot_service] = lambda: service
     try:
         with TestClient(app) as client:
             yield client
@@ -500,11 +500,11 @@ def test_missing_api_key_returns_200_safe_fallback_across_all_endpoints(
     monkeypatch.setenv("LLM_PROVIDER", "google")
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
 
-    service = RevaService(memory_repo=isolated_repo)
+    service = RebotService(memory_repo=isolated_repo)
     # Even if an orchestrator exists, missing key triggers graceful 200 fallback.
     service._orchestrator = FakeHappyOrchestrator()
     service._orchestrator_injected = False
-    app.dependency_overrides[get_reva_service] = lambda: service
+    app.dependency_overrides[get_rebot_service] = lambda: service
 
     try:
         with TestClient(app) as client:
@@ -559,12 +559,12 @@ def test_orchestrator_exceptions_and_timeouts_return_safe_fallback(
     isolated_repo: _InMemoryFallbackRepository,
 ) -> None:
     """Rate limits, network errors, and timeouts return 200 fallback across all endpoints."""
-    service = RevaService(
+    service = RebotService(
         memory_repo=isolated_repo,
         orchestrator=FailingOrchestrator(),
         llm_timeout_sec=0.01,
     )
-    app.dependency_overrides[get_reva_service] = lambda: service
+    app.dependency_overrides[get_rebot_service] = lambda: service
 
     try:
         with TestClient(app) as client:
@@ -679,8 +679,8 @@ def test_unsafe_behavior_from_orchestrator_is_rejected_with_safe_fallback(
     isolated_repo: _InMemoryFallbackRepository,
 ) -> None:
     """Unsafe frames falsely marked 'passed' must fail Tester and emit SAFE_FALLBACK_BEHAVIOR."""
-    service = RevaService(memory_repo=isolated_repo, orchestrator=UnsafeBehaviorOrchestrator())
-    app.dependency_overrides[get_reva_service] = lambda: service
+    service = RebotService(memory_repo=isolated_repo, orchestrator=UnsafeBehaviorOrchestrator())
+    app.dependency_overrides[get_rebot_service] = lambda: service
 
     try:
         with TestClient(app) as client:
@@ -778,8 +778,8 @@ class BrokenWriteRepository(StrictCategoryRepository):
 def test_invalid_memory_category_and_write_errors_never_return_500() -> None:
     """Invalid MemoryCategory values coerce to 'preference' and DB write failures never 500."""
     strict_repo = StrictCategoryRepository()
-    service = RevaService(memory_repo=strict_repo, orchestrator=InvalidCategoryOrchestrator())
-    app.dependency_overrides[get_reva_service] = lambda: service
+    service = RebotService(memory_repo=strict_repo, orchestrator=InvalidCategoryOrchestrator())
+    app.dependency_overrides[get_rebot_service] = lambda: service
 
     try:
         with TestClient(app) as client:
@@ -795,11 +795,11 @@ def test_invalid_memory_category_and_write_errors_never_return_500() -> None:
     finally:
         app.dependency_overrides.clear()
 
-    broken_service = RevaService(
+    broken_service = RebotService(
         memory_repo=BrokenWriteRepository(),
         orchestrator=InvalidCategoryOrchestrator(),
     )
-    app.dependency_overrides[get_reva_service] = lambda: broken_service
+    app.dependency_overrides[get_rebot_service] = lambda: broken_service
     try:
         with TestClient(app) as client:
             res = client.post(
@@ -827,14 +827,14 @@ def test_sse_unexpected_stream_error_is_sanitized(
     isolated_repo: _InMemoryFallbackRepository,
 ) -> None:
     """Unexpected SSE generator failures emit a generic error without leaking internals."""
-    service = RevaService(memory_repo=isolated_repo, orchestrator=FakeHappyOrchestrator())
+    service = RebotService(memory_repo=isolated_repo, orchestrator=FakeHappyOrchestrator())
 
     async def _boom(_request: Any) -> AsyncIterator[tuple[str, dict[str, Any]]]:
         raise RuntimeError("secret-db-connection-string")
         yield ("done", {})  # pragma: no cover
 
     monkeypatch.setattr(service, "stream_chat", _boom)
-    app.dependency_overrides[get_reva_service] = lambda: service
+    app.dependency_overrides[get_rebot_service] = lambda: service
 
     try:
         with TestClient(app) as client:
@@ -921,14 +921,14 @@ def test_proactive_clamps_traits_and_skips_malformed_referenced_memories(
     ]
 
     for energy_input, referenced_input, expected_energy, expected_keys in cases:
-        service = RevaService(
+        service = RebotService(
             memory_repo=isolated_repo,
             orchestrator=MalformedProactiveOrchestrator(
                 energy=energy_input,
                 referenced_memories=referenced_input,
             ),
         )
-        app.dependency_overrides[get_reva_service] = lambda svc=service: svc
+        app.dependency_overrides[get_rebot_service] = lambda svc=service: svc
         try:
             with TestClient(app) as client:
                 res = client.get("/v1/proactive", params={"session_id": "malformed_user"})
@@ -947,10 +947,10 @@ def test_orchestration_requests_do_not_call_init_db_per_request(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """Default get_reva_service skips per-request init_db; schema is initialized by lifespan."""
+    """Default get_rebot_service skips per-request init_db; schema is initialized by lifespan."""
     import app.repositories.memory_repo as memory_repo_module
 
-    monkeypatch.setenv("SQLITE_DB_PATH", str(tmp_path / "test_reva.db"))
+    monkeypatch.setenv("SQLITE_DB_PATH", str(tmp_path / "test_rebot.db"))
     monkeypatch.setenv("LLM_PROVIDER", "google")
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
 

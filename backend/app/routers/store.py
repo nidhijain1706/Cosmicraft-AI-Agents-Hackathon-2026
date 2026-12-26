@@ -16,7 +16,7 @@ from app.repositories.store_repo import (
     StoreItemNotOwnedError,
     StoreRepository,
 )
-from app.routers.chat import RevaServiceDep
+from app.routers.chat import RebotServiceDep
 from app.schemas.chat import ReactionPayload
 from app.schemas.memory import NonBlankStr
 from app.schemas.store import (
@@ -63,7 +63,7 @@ def get_store_state(
 async def buy_store_item(
     payload: StoreBuyRequest,
     repo: StoreRepoDep,
-    service: RevaServiceDep,
+    service: RebotServiceDep,
 ) -> StoreBuyResponse | JSONResponse:
     """Purchase a Store item atomically, add to wardrobe, and equip its slot."""
     try:
@@ -102,7 +102,7 @@ async def buy_store_item(
 async def equip_store_item(
     payload: StoreEquipRequest,
     repo: StoreRepoDep,
-    service: RevaServiceDep,
+    service: RebotServiceDep,
 ) -> StoreEquipResponse:
     """Equip an owned item at zero coin cost."""
     try:
@@ -134,8 +134,8 @@ def unequip_store_slot(
 
 
 @router.post("/paint", response_model=StorePaintResponse)
-def paint_reva(payload: StorePaintRequest, repo: StoreRepoDep) -> StorePaintResponse:
-    """Paint REVA any colour with the owned Paint Studio, and wear it."""
+def paint_rebot(payload: StorePaintRequest, repo: StoreRepoDep) -> StorePaintResponse:
+    """Paint REBOT any colour with the owned Paint Studio, and wear it."""
     try:
         return repo.paint(session_id=payload.session_id, color_hex=payload.color_hex)
     except StoreItemNotOwnedError as exc:
@@ -146,9 +146,9 @@ def paint_reva(payload: StorePaintRequest, repo: StoreRepoDep) -> StorePaintResp
 async def react_store_item(
     payload: StoreReactRequest,
     repo: StoreRepoDep,
-    service: RevaServiceDep,
+    service: RebotServiceDep,
 ) -> ReactionPayload:
-    """Generate an on-demand REVA reaction/nudge for a Store item without mutating state."""
+    """Generate an on-demand REBOT reaction/nudge for a Store item without mutating state."""
     item = get_catalog_item(payload.item_id)
     if item is None:
         raise HTTPException(

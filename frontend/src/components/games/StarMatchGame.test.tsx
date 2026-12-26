@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StarMatchGame } from "@/components/games/StarMatchGame";
 import type { GameComponentProps } from "@/components/games/types";
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { STAR_MATCH_MISMATCH_MS } from "@/lib/starMatch";
 import { soundSynth } from "@/lib/soundSynth";
 import { installMemoryStorage } from "@/test/memoryStorage";
 import { render } from "@/test/render";
-import type { GameResultResponse, ProactiveResponse } from "@/types/reva";
+import type { GameResultResponse, ProactiveResponse } from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -28,7 +28,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 const recordGameResult = vi.mocked(api.recordGameResult);
-const KEY = "reva:game-best:star_match";
+const KEY = "rebot:game-best:star_match";
 
 function seeded(seed = 7) {
   let s = seed;
@@ -87,9 +87,9 @@ async function renderGame(overrides: Partial<GameComponentProps> = {}) {
     ...overrides,
   };
   const view = render(
-    <RevaSessionProvider>
+    <RebotSessionProvider>
       <StarMatchGame {...props} />
-    </RevaSessionProvider>,
+    </RebotSessionProvider>,
   );
   await act(async () => {});
   return {
@@ -97,9 +97,9 @@ async function renderGame(overrides: Partial<GameComponentProps> = {}) {
     rerenderWith: (more: Partial<GameComponentProps>) => {
       props = { ...props, ...more };
       view.rerender(
-        <RevaSessionProvider>
+        <RebotSessionProvider>
           <StarMatchGame {...props} />
-        </RevaSessionProvider>,
+        </RebotSessionProvider>,
       );
     },
   };

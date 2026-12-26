@@ -79,7 +79,7 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-2 pl-6 text-desk-pencil">
           <li>
             <strong className="font-medium text-desk-ink">With the REBOT Screen Watch extension</strong> (optional,
-            for Chrome and other Chromium browsers, in <code>extensions/reva-screen-watch</code>), REBOT learns only
+            for Chrome and other Chromium browsers, in <code>extensions/rebot-screen-watch</code>), REBOT learns only
             the name of the site in your active tab, like <code>youtube.com</code>. The extension cuts the name out
             of the address itself and never reads or sends the rest of the address, the page&rsquo;s title or its
             contents. It has no access to any page and takes no screenshots.

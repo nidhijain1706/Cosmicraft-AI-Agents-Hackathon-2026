@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Lets a panel open another app page, e.g. Focus Mode's "Ask REVA for help"
+ * Lets a panel open another app page, e.g. Focus Mode's "Ask REBOT for help"
  * opening Study. The ids are the old workspace tab ids (see `appViews`), so
  * panels didn't change when the tabs became routes.
  */

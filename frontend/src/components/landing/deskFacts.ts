@@ -1,14 +1,14 @@
 /**
  * What the landing page's desk prints: the student's own facts from
  * `GET /v1/desk` (name, subject, exam, weak spot, likes, Simon score, streak,
- * coins), never a made-up example. Until they load, or when REVA doesn't know
- * something yet, the desk shows a neutral line instead ("Tell REVA").
+ * coins), never a made-up example. Until they load, or when REBOT doesn't know
+ * something yet, the desk shows a neutral line instead ("Tell REBOT").
  *
  * Shared by the SVG stills (`IsoDesk`) and the 3D desk (`deskTextures`), so
  * both always print the same thing.
  */
 
-import type { DeskResponse } from "@/types/reva";
+import type { DeskResponse } from "@/types/rebot";
 
 export interface DeskFacts {
   name: string;

@@ -19,7 +19,7 @@ router = APIRouter(prefix="/v1/desk", tags=["desk"])
 
 #: Longest fact the desk prints; the notebook has room for a few words.
 DESK_FACT_MAX_CHARS = 40
-#: REVA's own notes, never shown as something the student said.
+#: REBOT's own notes, never shown as something the student said.
 PRIVATE_KEYS = frozenset({"focus_tuning_hint"})
 
 

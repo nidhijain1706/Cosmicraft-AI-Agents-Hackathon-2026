@@ -1,5 +1,5 @@
 /**
- * The Desk Diorama world: one isometric study desk whose objects are REVA's
+ * The Desk Diorama world: one isometric study desk whose objects are REBOT's
  * features (notebook = Memory, tomato timer = Focus, Simon pads = break games,
  * calendar = streak, monitor = Study, drawer chest = Wardrobe).
  *
@@ -111,13 +111,13 @@ export const DESK_LABELS: DeskLabel[] = [
 ];
 
 /**
- * Each desk object opens the part of the app it stands for: REVA opens Today,
+ * Each desk object opens the part of the app it stands for: REBOT opens Today,
  * the notebook and monitor Study, the tomato timer Focus, the calendar the
  * Daily Streak (on the Focus page), the Simon pads Games and the drawer chest
  * the Wardrobe.
  */
 export const DESK_LINKS = {
-  reva: { href: "/app", label: "Open Today" },
+  rebot: { href: "/app", label: "Open Today" },
   study: { href: "/app/study", label: "Open Study" },
   focus: { href: "/app/focus", label: "Open Focus" },
   streak: { href: "/app/focus#streak", label: "See your daily streak" },
@@ -127,9 +127,9 @@ export const DESK_LINKS = {
 
 export type DeskLinkId = keyof typeof DESK_LINKS;
 
-/** Which link a desk object (a solid's id, or "reva", "tomato", ...) opens, if any. */
+/** Which link a desk object (a solid's id, or "rebot", "tomato", ...) opens, if any. */
 export function deskLinkFor(objectId: string): DeskLinkId | null {
-  if (objectId === "reva") return "reva";
+  if (objectId === "rebot") return "rebot";
   if (objectId === "notebook" || objectId === "pencil" || objectId.startsWith("monitor")) return "study";
   if (objectId === "tomato" || objectId === "note") return "focus";
   if (objectId === "calendar") return "streak";
@@ -141,8 +141,8 @@ export function deskLinkFor(objectId: string): DeskLinkId | null {
 /** Where the tomato timer sits. */
 export const TOMATO_SPOT = { x: 4.9, y: 5.6 } as const;
 
-/** Where REVA stands, and the still each scene shows. */
-export const REVA_SPOT = { x: 9.5, y: 5.1 } as const;
+/** Where REBOT stands, and the still each scene shows. */
+export const REBOT_SPOT = { x: 9.5, y: 5.1 } as const;
 
 export type SceneId = "hero" | "memory" | "focus" | "wardrobe";
 
@@ -160,8 +160,8 @@ export interface SceneDef {
   camera: SceneCamera;
   /** Phone camera, for a portrait still below the copy. */
   mobile: SceneCamera;
-  /** REVA in this scene: which still, and where she stands. */
-  reva: { src: string; x: number; y: number; height: number } | null;
+  /** REBOT in this scene: which still, and where she stands. */
+  rebot: { src: string; x: number; y: number; height: number } | null;
   /** Things this scene leaves out (they fade out during the camera move). */
   hide: readonly string[];
   /** Where the copy sits: above the desk, or under it for close-ups high on the screen. */
@@ -181,7 +181,7 @@ export const SCENES: readonly SceneDef[] = [
     id: "hero",
     camera: { at: [8, 5, 0], scale: 42, frame: [0.72, 0.62] },
     mobile: { at: [9, 4.4, 1], scale: 21, frame: [0.5, 0.5] },
-    reva: { src: "/landing/reva-happy.webp", x: REVA_SPOT.x, y: REVA_SPOT.y, height: 6.2 },
+    rebot: { src: "/landing/rebot-happy.webp", x: REBOT_SPOT.x, y: REBOT_SPOT.y, height: 6.2 },
     hide: ["note"],
     copy: "top",
   },
@@ -191,7 +191,7 @@ export const SCENES: readonly SceneDef[] = [
     mobile: { at: [8.2, 2.6, 0.3], scale: 32, frame: [0.49, 0.5] },
     // Beside the notebook (to the right of its right edge on screen, x - y > 10.2), not in
     // front of its "Weak topic" line.
-    reva: { src: "/landing/reva-happy.webp", x: 12.4, y: 2.1, height: 6.2 },
+    rebot: { src: "/landing/rebot-happy.webp", x: 12.4, y: 2.1, height: 6.2 },
     hide: ["calendar", ...PADS, "chest", "drawer", ...MONITOR, "note", "tomato", "coins", "star"],
     copy: "top",
   },
@@ -199,7 +199,7 @@ export const SCENES: readonly SceneDef[] = [
     id: "focus",
     camera: { at: [6, 7.2, 0.5], scale: 64, frame: [0.67, 0.56] },
     mobile: { at: [6.3, 7.4, 0.5], scale: 30, frame: [0.5, 0.5] },
-    reva: null,
+    rebot: null,
     hide: ["chest", "drawer", ...MONITOR, "coins", "star", "pencil", "block"],
     copy: "top",
   },
@@ -207,7 +207,7 @@ export const SCENES: readonly SceneDef[] = [
     id: "wardrobe",
     camera: { at: [12.4, 6, 1.6], scale: 76, frame: [0.68, 0.56] },
     mobile: { at: [12.6, 6.2, 1.6], scale: 31, frame: [0.5, 0.5] },
-    reva: { src: "/landing/reva-dressed.webp", x: 10.3, y: 6.4, height: 6.2 },
+    rebot: { src: "/landing/rebot-dressed.webp", x: 10.3, y: 6.4, height: 6.2 },
     hide: ["notebook", "pencil", "calendar", ...PADS, ...MONITOR, "note", "tomato", "coins", "star"],
     copy: "top",
   },

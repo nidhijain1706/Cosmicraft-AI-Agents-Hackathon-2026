@@ -1,7 +1,7 @@
 import { Activity, act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import { AppWorkspace } from "@/components/app/AppWorkspace";
 import { APP_VIEWS, type AppViewId } from "@/components/app/appViews";
 import * as api from "@/lib/api";
@@ -12,7 +12,7 @@ import { installMemoryStorage } from "@/test/memoryStorage";
 import { render } from "@/test/render";
 import { CATALOG, storeState } from "@/test/store";
 import { streakStatus } from "@/test/streaks";
-import type { ChatStreamEvent, MemoryFact, MemoryListResponse, ProactiveResponse } from "@/types/reva";
+import type { ChatStreamEvent, MemoryFact, MemoryListResponse, ProactiveResponse } from "@/types/rebot";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -54,7 +54,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     // failure lands after the test file has torn down its window, and React's late
     // update fails the run ("window is not defined"). It never answers here instead.
     getBreakConfig: vi.fn(() => new Promise(() => {})),
-    // Focus Cam: the backend is down here, so REVA uses her offline lines.
+    // Focus Cam: the backend is down here, so REBOT uses her offline lines.
     getAwarenessSettings: vi.fn(() => Promise.reject(new Error("offline"))),
     updateAwarenessSettings: vi.fn(() => Promise.reject(new Error("offline"))),
     requestAwarenessCheckin: vi.fn(() => Promise.reject(new Error("offline"))),
@@ -106,9 +106,9 @@ const MONDAY = new Date(2026, 11, 21, 9, 0);
 function Harness({ initial = "today" as AppViewId }) {
   const [active, setActive] = useState<AppViewId>(initial);
   return (
-    <RevaSessionProvider>
+    <RebotSessionProvider>
       <AppWorkspace active={active} onNavigate={setActive} today={MONDAY} />
-    </RevaSessionProvider>
+    </RebotSessionProvider>
   );
 }
 
@@ -263,7 +263,7 @@ describe("AppWorkspace", () => {
 
     await act(async () => navLink("Study").click());
     expect(byTestId("store-preview-banner")).toBeNull();
-    expect(document.querySelector("[data-testid=wardrobe-reva]")!.getAttribute("data-wearing")).toBeNull();
+    expect(document.querySelector("[data-testid=wardrobe-rebot]")!.getAttribute("data-wearing")).toBeNull();
     // Switching between other pages does not reload the Store.
     await act(async () => navLink("Memory").click());
     expect(api.getStoreState).toHaveBeenCalledTimes(2);
@@ -371,11 +371,11 @@ describe("Today", () => {
     await act(async () => {});
     // Focus is only the timer and the streak now.
     expect(viewOf("focus-panel").querySelector('[data-testid="simon-says"]')).toBeNull();
-    // The Games page starts on its cards, Simon Says first, with REVA beside them.
+    // The Games page starts on its cards, Simon Says first, with REBOT beside them.
     const games = viewOf("games-panel");
     expect(games.querySelector('[data-testid="games-grid"] li')?.getAttribute("data-testid")).toBe("games-card-simon_says");
     expect(games.querySelector('[data-testid="simon-says"]')).toBeNull();
-    expect(games.querySelector('[data-testid="games-reva"]')).not.toBeNull();
+    expect(games.querySelector('[data-testid="games-rebot"]')).not.toBeNull();
 
     // Today's card opens Simon itself, ready to start, with a way back to studying.
     await act(async () => byTestId("today-next-simon")!.click());
@@ -518,13 +518,13 @@ describe("Today", () => {
     await act(async () => {});
     expect(spoken()).toEqual([]); // Voice is off on a fresh load.
 
-    // Study: Voice on. Then the landing page, and back through "Meet REVA".
+    // Study: Voice on. Then the landing page, and back through "Meet REBOT".
     await act(async () => navLink("Study").click());
     act(() => byTestId("buddy-voice")!.click());
     await act(async () => navLink("Today").click());
     expect(spoken()).toEqual([]); // Moving around inside the app says nothing.
     await act(async () => byTestId("toggle-app")!.click()); // off to the landing page
-    await act(async () => byTestId("toggle-app")!.click()); // back through "Meet REVA"
+    await act(async () => byTestId("toggle-app")!.click()); // back through "Meet REBOT"
     await act(async () => {});
 
     expect(api.getProactiveGreeting).toHaveBeenCalledTimes(2); // Loaded again on the way back...
@@ -537,10 +537,10 @@ describe("Today", () => {
     withMemories();
     render(<Harness />);
     await act(async () => {});
-    const reva = byTestId("today-reva-open-study")!;
-    expect(reva.tagName).toBe("BUTTON");
-    expect(reva.getAttribute("aria-label")).toBe("Study with REBOT");
-    await act(async () => reva.click());
+    const rebot = byTestId("today-rebot-open-study")!;
+    expect(rebot.tagName).toBe("BUTTON");
+    expect(rebot.getAttribute("aria-label")).toBe("Study with REBOT");
+    await act(async () => rebot.click());
     expect(navLink("Study").getAttribute("aria-current")).toBe("page");
   });
 
@@ -562,11 +562,11 @@ describe("Today", () => {
     await act(async () => byTestId("today-next-store")!.click());
     expect(navLink("Wardrobe").getAttribute("aria-current")).toBe("page");
     expect(byTestId("store-preview-banner")).not.toBeNull();
-    expect(document.querySelector("[data-testid=wardrobe-reva]")!.getAttribute("data-wearing")).toBe(
+    expect(document.querySelector("[data-testid=wardrobe-rebot]")!.getAttribute("data-wearing")).toBe(
       "face:focus_glasses",
     );
-    // Only the Wardrobe's REVA tries things on: the others wear what is bought.
-    for (const id of ["today-reva", "games-reva"]) {
+    // Only the Wardrobe's REBOT tries things on: the others wear what is bought.
+    for (const id of ["today-rebot", "games-rebot"]) {
       expect(document.querySelector(`[data-testid=${id}]`)!.getAttribute("data-wearing")).toBeNull();
     }
   });
@@ -674,12 +674,12 @@ describe("Focus Cam check-ins across pages", () => {
     const question = "Everything okay? Take your time, I'll be here.";
     expect(shown("checkin-toast")).toBe(true);
     expect(byTestId("checkin-toast-text")?.textContent).toBe(question);
-    // The same question waits beside REVA on Focus and under her message in the Study chat.
+    // The same question waits beside REBOT on Focus and under her message in the Study chat.
     expect(byTestId("checkin-focus-text")?.textContent).toBe(question);
     expect(byTestId("checkin-replies")).not.toBeNull();
 
     await act(async () => navLink("Focus").click());
-    expect(byTestId("checkin-toast")).toBeNull(); // Focus shows it beside REVA instead
+    expect(byTestId("checkin-toast")).toBeNull(); // Focus shows it beside REBOT instead
     expect(shown("checkin-focus")).toBe(true);
     await act(async () => navLink("Wardrobe").click());
 
@@ -797,7 +797,7 @@ describe("collapsible sidebar", () => {
     const first = render(<Harness />);
     await act(async () => {});
     await act(async () => toggle().click());
-    expect(store.get("reva:nav-collapsed")).toBe("1");
+    expect(store.get("rebot:nav-collapsed")).toBe("1");
     first.unmount();
 
     render(<Harness />);

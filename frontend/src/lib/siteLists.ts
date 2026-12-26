@@ -8,7 +8,7 @@
  * types here is what `PUT /v1/focus/awareness/settings` accepts.
  */
 
-/** Study sites: REVA never asks about them (defaults from the backend). */
+/** Study sites: REBOT never asks about them (defaults from the backend). */
 export const DEFAULT_ALLOWLIST: readonly string[] = [
   "docs.google.com",
   "en.wikipedia.org",
@@ -38,9 +38,9 @@ export interface SiteLists {
 }
 
 /**
- * - `study`: on the allowlist (or REVA itself): never asked about.
+ * - `study`: on the allowlist (or REBOT itself): never asked about.
  * - `distraction`: on the blocklist.
- * - `ambiguous`: on neither (e.g. youtube.com): counts the same, and REVA
+ * - `ambiguous`: on neither (e.g. youtube.com): counts the same, and REBOT
  *   asks kindly instead of assuming.
  */
 export type SiteCategory = "study" | "distraction" | "ambiguous";
@@ -117,8 +117,8 @@ function matchLength(host: string, list: readonly string[]): number {
 /**
  * Sort a site into study / distraction / ambiguous. Subdomains count as
  * their site; when both lists match, the more specific entry wins, and a
- * tie counts as study (REVA would rather not interrupt). `ownHost` is the
- * site REVA runs on, which is always study.
+ * tie counts as study (REBOT would rather not interrupt). `ownHost` is the
+ * site REBOT runs on, which is always study.
  */
 export function categorizeHost(host: string, lists: SiteLists, ownHost?: string | null): SiteCategory {
   const name = host.toLowerCase().replace(/\.$/, "");
@@ -140,7 +140,7 @@ export function withStudySite(lists: SiteLists, host: string): SiteLists {
 // (settings, not browsing history: only what the student put on the lists).
 // ---------------------------------------------------------------------------
 
-export const SITE_LISTS_STORAGE_KEY = "reva:screen-site-lists";
+export const SITE_LISTS_STORAGE_KEY = "rebot:screen-site-lists";
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
 function defaultStorage(): StorageLike | null {

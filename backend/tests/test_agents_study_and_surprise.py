@@ -34,7 +34,7 @@ from agents.src.tester_agent import TesterAgent  # noqa: E402
 
 
 def _mock_client() -> LLMClient:
-    return LLMClient(config=LLMConfig(provider="mock", model="mock-reva-v1", api_key="mock-key"))
+    return LLMClient(config=LLMConfig(provider="mock", model="mock-rebot-v1", api_key="mock-key"))
 
 
 def test_study_tutor_prompt_exists_and_author_injects_in_socratic_mode(
@@ -374,7 +374,7 @@ def test_agents_package_remains_pure_python_without_http_imports() -> None:
 def test_mock_replies_to_the_study_card_hype_and_quiz_buttons(
     message: str, study_mode: str | None, eyes: str, needle: str
 ) -> None:
-    """Offline (mock) REVA answers Hype me and Quiz me in kind, and the Tester passes it."""
+    """Offline (mock) REBOT answers Hype me and Quiz me in kind, and the Tester passes it."""
     request: dict[str, Any] = {
         "session_id": "study_card_buttons",
         "message": message,

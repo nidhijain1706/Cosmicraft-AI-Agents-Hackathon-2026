@@ -17,12 +17,12 @@ from app.main import app
 @pytest.fixture()
 def temp_db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Configure an isolated temporary SQLite database per test."""
-    db_file = tmp_path / "reva_streaks_test.db"
+    db_file = tmp_path / "rebot_streaks_test.db"
     monkeypatch.setenv("SQLITE_DB_PATH", str(db_file))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    monkeypatch.delenv("REVA_ALLOW_DEMO_FAST_COINS", raising=False)
+    monkeypatch.delenv("REBOT_ALLOW_DEMO_FAST_COINS", raising=False)
     # Most tests here pin fixed calendar dates; the default skew guard is tested separately.
-    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "off")
+    monkeypatch.setenv("REBOT_MAX_LOCAL_DATE_SKEW_DAYS", "off")
     return db_file
 
 
@@ -95,8 +95,8 @@ def test_anti_cheat_rejects_instant_complete_and_supports_demo_env(
     assert comp1["reward_summary"]["coins_earned"] == 0
     assert comp1["reward_summary"]["total_coins"] == 0
 
-    # Enabling REVA_ALLOW_DEMO_FAST_COINS allows short demo sprints to credit demo rewards.
-    monkeypatch.setenv("REVA_ALLOW_DEMO_FAST_COINS", "true")
+    # Enabling REBOT_ALLOW_DEMO_FAST_COINS allows short demo sprints to credit demo rewards.
+    monkeypatch.setenv("REBOT_ALLOW_DEMO_FAST_COINS", "true")
     start_demo = api_client.post(
         "/v1/focus/start",
         json={"session_id": "demo_user", "duration_sec": 15, "topic": "Quick Demo"},
@@ -410,8 +410,8 @@ def test_optional_local_date_skew_guard_rejects_far_dates(
     api_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """When REVA_MAX_LOCAL_DATE_SKEW_DAYS=1 is set, far-future/past dates fail with 422."""
-    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "1")
+    """When REBOT_MAX_LOCAL_DATE_SKEW_DAYS=1 is set, far-future/past dates fail with 422."""
+    monkeypatch.setenv("REBOT_MAX_LOCAL_DATE_SKEW_DAYS", "1")
     far_date = "2030-01-01"
 
     assert (
@@ -462,7 +462,7 @@ def test_default_skew_guard_blocks_future_date_that_would_freeze_streak(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """By default a far-future local_date is rejected, so real days keep growing the streak."""
-    monkeypatch.delenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", raising=False)
+    monkeypatch.delenv("REBOT_MAX_LOCAL_DATE_SKEW_DAYS", raising=False)
     sid = "skew_default"
     today = datetime.now(UTC).date()
     far_future = (today + timedelta(days=1000)).isoformat()
@@ -504,9 +504,9 @@ def test_streak_status_reports_the_sprint_reward_from_the_server_setting(
     api_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The Study card shows "+N coins" from this field, so it follows REVA_COINS_PER_25M."""
+    """The Study card shows "+N coins" from this field, so it follows REBOT_COINS_PER_25M."""
     params = {"session_id": "coins_per_sprint", "local_date": "2026-12-01"}
     assert api_client.get("/v1/streaks", params=params).json()["coins_per_25_minutes"] == 20
 
-    monkeypatch.setenv("REVA_COINS_PER_25M", "35")
+    monkeypatch.setenv("REBOT_COINS_PER_25M", "35")
     assert api_client.get("/v1/streaks", params=params).json()["coins_per_25_minutes"] == 35

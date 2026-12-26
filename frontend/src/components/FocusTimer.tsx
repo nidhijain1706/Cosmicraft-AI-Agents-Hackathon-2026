@@ -6,24 +6,24 @@
  * - Pomodoro options, each a focus sprint plus the break after it: 25/5,
  *   45/5, 50/10 and 90/15 minutes (`GET /v1/focus/presets`, with the same
  *   options built in for when the server is away).
- * - Start, pause and reset. While a sprint runs, REVA rests with `focused`
- *   eyes (chat replies still play, then REVA goes back to focusing).
- * - The sprint is logged with `POST /v1/focus/start`. At zero REVA plays a
+ * - Start, pause and reset. While a sprint runs, REBOT rests with `focused`
+ *   eyes (chat replies still play, then REBOT goes back to focusing).
+ * - The sprint is logged with `POST /v1/focus/start`. At zero REBOT plays a
  *   celebration and the sprint is completed with `POST /v1/focus/complete`
  *   (with the student's local day), which updates the `completed_focus_sprints`
  *   memory and returns what it earned: coins, today's minutes toward the
  *   60-minute goal, and any streak milestone or comeback bonus. Those show in
  *   a reward card, the wallet and streak reload at once, and a goal, milestone
- *   or comeback gets REVA's own reaction and confetti. Reset cancels it.
- * - Sprint goal check-in: if the sprint had a topic, REVA asks "Did you finish
+ *   or comeback gets REBOT's own reaction and confetti. Reset cancels it.
+ * - Sprint goal check-in: if the sprint had a topic, REBOT asks "Did you finish
  *   it?" and saves the answer with `POST /v1/focus/checkin` (a
  *   `last_completed_goal` or `weak_topic` memory). If still working on it, the
- *   student can ask REVA for help in Chat with Study Mode on.
+ *   student can ask REBOT for help in Chat with Study Mode on.
  * - Focus -> Break -> Focus: after a sprint, one click starts the option's break
  *   (not logged as a sprint, and Simon Says stays playable), and when it ends
  *   one click starts the next sprint.
  * - Optional ambient brown noise: on means it plays, sprint or not, until it is
- *   turned off (or REVA is muted).
+ *   turned off (or REBOT is muted).
  * - The countdown is computed from a deadline, not by counting ticks, so it
  *   stays accurate when the browser throttles timers in a background tab.
  * - If the backend is down the timer still runs; the sprint just isn't saved.
@@ -33,13 +33,13 @@ import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, useSyn
 
 import { useOpenWorkspaceTab } from "@/components/layout/workspaceNav";
 import { celebrationHeadline, FocusRewardCard, isStreakEvent, storeGoalNudge } from "@/components/FocusReward";
-import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
+import { useRebotSession, useRebotStore, useRebotStreaks } from "@/components/RebotSession";
 import { checkinFocus, completeFocus, getFocusPresets, startFocus } from "@/lib/api";
 import type { RobotPose } from "@/lib/keyframePlayer";
 import { FOCUS_COMPLETE_BEHAVIOR } from "@/lib/sampleBehaviors";
 import { soundSynth } from "@/lib/soundSynth";
 import { localDay } from "@/lib/useStreaks";
-import type { FocusPreset, FocusRewardSummary } from "@/types/reva";
+import type { FocusPreset, FocusRewardSummary } from "@/types/rebot";
 
 /** The Pomodoro options, shortest first. The server's list replaces these when it loads. */
 export const FOCUS_PRESETS: readonly FocusPreset[] = [
@@ -56,7 +56,7 @@ export const FOCUS_TOPIC_MAX_LENGTH = 120;
 /** How often the display refreshes while running. */
 export const FOCUS_TICK_MS = 250;
 
-/** REVA's pose while a sprint runs. */
+/** REBOT's pose while a sprint runs. */
 export const FOCUSED_POSE: RobotPose = Object.freeze({
   eyes: "focused",
   tiltDeg: 0,
@@ -93,7 +93,7 @@ interface Checkin {
   error?: string;
 }
 
-/** What "Ask REVA for help" sends to Chat. */
+/** What "Ask REBOT for help" sends to Chat. */
 export function helpRequestFor(topic: string): string {
   return `I'm stuck on ${topic}. Can you help me understand it step by step?`;
 }
@@ -163,9 +163,9 @@ export function FocusTimer({
     notifyMemoryChanged,
     sendMessage,
     setStudyMode,
-  } = useRevaSession();
-  const { catalog, ownedItems, refreshStoreState } = useRevaStore();
-  const { applyReward } = useRevaStreaks();
+  } = useRebotSession();
+  const { catalog, ownedItems, refreshStoreState } = useRebotStore();
+  const { applyReward } = useRebotStreaks();
   const openTab = useOpenWorkspaceTab();
   const topicId = useId();
   const blockedId = useId();
@@ -498,7 +498,7 @@ export function FocusTimer({
     }
   }
 
-  /** Open Chat in Study Mode and ask REVA for help with the sprint's topic. */
+  /** Open Chat in Study Mode and ask REBOT for help with the sprint's topic. */
   function askForHelp(topicText: string) {
     // Only one chat turn runs at a time; say so here rather than switching to
     // Chat and silently dropping the question.

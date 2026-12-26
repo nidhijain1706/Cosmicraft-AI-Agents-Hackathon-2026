@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as samples from "@/lib/sampleBehaviors";
-import { BEHAVIOR_LIMITS, EYE_PRESETS, SOUND_PRESETS, type BehaviorJSON } from "@/types/reva";
+import { BEHAVIOR_LIMITS, EYE_PRESETS, SOUND_PRESETS, type BehaviorJSON } from "@/types/rebot";
 
 /**
  * The Tester Agent's rules (docs/API_CONTRACTS.md section 1.2), applied to one behavior.

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The Focus page: the Focus Mode timer (PRD FR-11) with REVA beside it, then
+ * The Focus page: the Focus Mode timer (PRD FR-11) with REBOT beside it, then
  * the streak card (the daily 60-minute goal and the streak widget).
  *
  * Simon Says lives on the Games page. The two share the robot, so a sprint
@@ -9,7 +9,7 @@
  * Simon Says" shortcut opens Games.
  *
  * Below the timer are the opt-in Focus Cam (#61) and Screen Watch (#62)
- * cards. When REVA checks in, her question and its buttons show beside her
+ * cards. When REBOT checks in, her question and its buttons show beside her
  * here (and in the Study chat).
  *
  * The streak card is `#streak`: the landing desk's calendar links to
@@ -23,8 +23,8 @@ import { FocusCameraControl } from "@/components/FocusCameraControl";
 import { FocusTimer } from "@/components/FocusTimer";
 import { ScreenWatchControl } from "@/components/ScreenWatchControl";
 import { FOCUS_BLOCKED_BY_GAME, useActivityLock } from "@/components/activityLock";
-import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
-import { useRevaRobot, useRevaStore } from "@/components/RevaSession";
+import { RebotAvatar } from "@/components/rebot3d/RebotAvatar";
+import { useRebotRobot, useRebotStore } from "@/components/RebotSession";
 import { StreakPill, StreakWidget } from "@/components/StreakWidget";
 import { useFocusAwareness } from "@/lib/useFocusAwareness";
 
@@ -108,11 +108,11 @@ export function FocusPanel({ initialTopic = null, onPlaySimon = focusSimonStart 
   );
 }
 
-/** REVA on a Sunflower disc beside the clock, wearing what she owns. */
+/** REBOT on a Sunflower disc beside the clock, wearing what she owns. */
 function FocusCompanion({ active }: { active: boolean }) {
-  const { pose, speaking } = useRevaRobot();
-  const { wornWearables } = useRevaStore();
-  // On narrow screens only the check-in shows here (REVA's picture needs the room).
+  const { pose, speaking } = useRebotRobot();
+  const { wornWearables } = useRebotStore();
+  // On narrow screens only the check-in shows here (REBOT's picture needs the room).
   const asking = useFocusAwareness()?.checkIn != null;
   return (
     <aside
@@ -122,7 +122,7 @@ function FocusCompanion({ active }: { active: boolean }) {
       <FocusCheckInCard />
       <div className="relative aspect-square w-full max-xl:hidden">
         <div aria-hidden="true" className="absolute inset-[6%] rounded-full bg-tb-sunflower" />
-        <RevaAvatar
+        <RebotAvatar
           eyes={pose.eyes}
           tiltDeg={pose.tiltDeg}
           color={pose.color}
@@ -132,7 +132,7 @@ function FocusCompanion({ active }: { active: boolean }) {
           framing="full"
           shadow={false}
           label="REBOT keeps you company"
-          testId="focus-reva"
+          testId="focus-rebot"
           className="absolute inset-0"
         />
       </div>

@@ -2,7 +2,7 @@
 
 /**
  * The Study card's Break window: pick 2, 5, 10 or 15 minutes, watch the
- * countdown, and when time is up the break tune plays on a loop while REVA
+ * countdown, and when time is up the break tune plays on a loop while REBOT
  * does the horse-riding dance.
  *
  * The lengths and the tune come from GET /v1/breaks/config, with the same
@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { getBreakConfig } from "@/lib/api";
-import type { BreakConfigResponse } from "@/types/reva";
+import type { BreakConfigResponse } from "@/types/rebot";
 
 export const DEFAULT_BREAK_CONFIG: BreakConfigResponse = {
   durations_minutes: [2, 5, 10, 15],
@@ -21,7 +21,7 @@ export const DEFAULT_BREAK_CONFIG: BreakConfigResponse = {
 };
 
 type Phase = { kind: "pick" } | { kind: "running"; endsAt: number; minutes: number } | { kind: "done" };
-/** The tune, once time is up. It loops, so REVA dances unless it is paused or stopped. */
+/** The tune, once time is up. It loops, so REBOT dances unless it is paused or stopped. */
 type Music = "loading" | "playing" | "blocked" | "paused" | "stopped" | "failed";
 
 const FOCUS_RING =
@@ -41,7 +41,7 @@ export function BreakWindow({
 }: {
   /** Ends the break (stops the timer and the music) and closes the window. */
   onClose: () => void;
-  /** REVA should dance while this is true. */
+  /** REBOT should dance while this is true. */
   onDancingChange: (dancing: boolean) => void;
   /**
    * Start this many minutes at once instead of asking (a Focus Cam check-in's

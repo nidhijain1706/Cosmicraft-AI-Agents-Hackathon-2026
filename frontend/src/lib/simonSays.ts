@@ -2,12 +2,12 @@
  * Simon Says rules (PRD FR-12), kept free of React and timers so they are easy
  * to test. `SimonSaysGame` drives the timing, the robot and the sounds.
  *
- * Each round REVA adds one pad to the sequence and shows the whole sequence;
+ * Each round REBOT adds one pad to the sequence and shows the whole sequence;
  * the student repeats it. A wrong pad ends the game; repeating
  * `SIMON_WIN_ROUNDS` sequences wins it.
  */
 
-import type { EyePreset } from "@/types/reva";
+import type { EyePreset } from "@/types/rebot";
 
 export interface SimonPad {
   id: string;
@@ -15,7 +15,7 @@ export interface SimonPad {
   label: string;
   /** Color name for screen readers and the legend. */
   colorName: string;
-  /** REVA's expression while this pad is lit. */
+  /** REBOT's expression while this pad is lit. */
   eyes: EyePreset;
   /** Aura color while lit, `#RRGGBB`. */
   color: string;
@@ -35,12 +35,12 @@ export type SimonPadId = (typeof SIMON_PADS)[number]["id"];
 /** Rounds to repeat correctly to win (the contract example logs a 5-round win). */
 export const SIMON_WIN_ROUNDS = 5;
 /**
- * How long each pad stays lit, and the dark gap between pads, while REVA shows
+ * How long each pad stays lit, and the dark gap between pads, while REBOT shows
  * the sequence. Both are at least the 250 ms anti-flicker minimum (PRD 9).
  */
 export const SIMON_FLASH_MS = 550;
 export const SIMON_GAP_MS = 300;
-/** Pause before REVA starts showing a sequence. */
+/** Pause before REBOT starts showing a sequence. */
 export const SIMON_LEAD_IN_MS = 700;
 
 export type SimonPhase = "idle" | "showing" | "input" | "won" | "lost";

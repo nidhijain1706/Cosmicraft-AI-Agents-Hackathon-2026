@@ -2,15 +2,15 @@
 
 /**
  * The Games page: a card for every game in the registry (`gamesRegistry`),
- * and the open game with a big live REVA beside it.
+ * and the open game with a big live REBOT beside it.
  *
  * Each card shows the game's icon, name, one line and best score (the
  * server's `GET /v1/games/high-scores`, merged with the best kept on this
  * device so it shows offline too) and a Play button. A game opens on this
- * page with "Back to games"; when REVA suggested it (a focus break, the Today
+ * page with "Back to games"; when REBOT suggested it (a focus break, the Today
  * card) there's also "Back to studying".
  *
- * REVA shows the session's robot (games play reactions on it), coaches in a
+ * REBOT shows the session's robot (games play reactions on it), coaches in a
  * speech bubble, and nods, hops and waves as the game asks. A focus sprint
  * and a game can't run at the same time (`activityLock`). While the page is
  * hidden, the open game is told to pause its timers.
@@ -19,13 +19,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { GAME_BLOCKED_BY_FOCUS, useActivityLock } from "@/components/activityLock";
-import type { RevaGameMove } from "@/components/games/types";
-import { RevaAvatar } from "@/components/reva3d/RevaAvatar";
-import { useRevaRobot, useRevaSession, useRevaStore } from "@/components/RevaSession";
+import type { RebotGameMove } from "@/components/games/types";
+import { RebotAvatar } from "@/components/rebot3d/RebotAvatar";
+import { useRebotRobot, useRebotSession, useRebotStore } from "@/components/RebotSession";
 import { getGameHighScores } from "@/lib/api";
 import { bestFromServer, mergeBest, readLocalBest, type GameBest } from "@/lib/gameResults";
 import { GAMES_REGISTRY, findGame } from "@/lib/gamesRegistry";
-import type { GameHighScore } from "@/types/reva";
+import type { GameHighScore } from "@/types/rebot";
 
 export { gameBubble } from "@/components/games/SimonSaysEntry";
 
@@ -58,9 +58,9 @@ const BUTTON = "rounded-full px-5 py-2.5 text-[16.5px] font-medium transition-co
 
 export function GamesPanel({ shown = true, subject = null, launch = null, onReturn }: GamesPanelProps = {}) {
   const { focusActive, setGameActive } = useActivityLock();
-  const { pose, speaking } = useRevaRobot();
-  const { wornWearables } = useRevaStore();
-  const { sessionId, memoryVersion } = useRevaSession();
+  const { pose, speaking } = useRebotRobot();
+  const { wornWearables } = useRebotStore();
+  const { sessionId, memoryVersion } = useRebotSession();
 
   const [openId, setOpenId] = useState<string | null>(null);
   const [returnTo, setReturnTo] = useState<GameReturnTo | null>(null);
@@ -119,7 +119,7 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
     cardsRef.current?.querySelector<HTMLButtonElement>(`[data-testid="games-play-${id}"]`)?.focus();
   }, [openId]);
 
-  const onMove = useCallback((move: RevaGameMove) => setMoves((m) => ({ ...m, [move]: m[move] + 1 })), []);
+  const onMove = useCallback((move: RebotGameMove) => setMoves((m) => ({ ...m, [move]: m[move] + 1 })), []);
 
   function openGame(id: string) {
     setGameBubbleText("");
@@ -153,7 +153,7 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
         open ? "items-start" : "items-start xl:min-h-[calc(100dvh-13rem)] xl:items-stretch"
       }`}
     >
-      {/* On phones REVA comes first, so it's on screen while you play. */}
+      {/* On phones REBOT comes first, so it's on screen while you play. */}
       <div className="flex flex-col gap-4 max-xl:order-2 xl:min-h-0">
         {open && Game ? (
           <>
@@ -256,7 +256,7 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
       >
         <div className="relative aspect-square w-full max-w-[240px] xl:max-w-none">
           <div aria-hidden="true" className="absolute inset-[6%] rounded-full bg-tb-tomato" />
-          <RevaAvatar
+          <RebotAvatar
             eyes={pose.eyes}
             tiltDeg={pose.tiltDeg}
             color={pose.color}
@@ -269,11 +269,11 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
             framing="full"
             shadow={false}
             label={open ? `REBOT plays ${open.name} with you` : "REBOT, ready to play"}
-            testId="games-reva"
+            testId="games-rebot"
             className="absolute inset-0"
           />
         </div>
-        {/* Each game's own status line is the live region; this bubble is REVA's voice, so it isn't announced twice. */}
+        {/* Each game's own status line is the live region; this bubble is REBOT's voice, so it isn't announced twice. */}
         <p
           key={bubble}
           data-testid="games-bubble"

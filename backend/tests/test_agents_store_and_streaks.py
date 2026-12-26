@@ -34,7 +34,7 @@ from agents.src.tester_agent import TesterAgent  # noqa: E402
 
 def _mock_client(responder: Any | None = None) -> LLMClient:
     return LLMClient(
-        config=LLMConfig(provider="mock", model="mock-reva-v1", api_key="mock-key"),
+        config=LLMConfig(provider="mock", model="mock-rebot-v1", api_key="mock-key"),
         mock_responder=responder,
     )
 

@@ -13,7 +13,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { canUseWebGL } from "@/components/reva3d/webgl";
+import { canUseWebGL } from "@/components/rebot3d/webgl";
 
 import { useDeskFacts } from "./DeskData";
 

@@ -6,12 +6,12 @@
 
 | File | Purpose |
 | :--- | :--- |
-| `docker-compose.yml` | Runs REVA: `frontend` (:3000), `backend` (:8000) and the `reva_data` volume for SQLite |
+| `docker-compose.yml` | Runs REBOT: `frontend` (:3000), `backend` (:8000) and the `rebot_data` volume for SQLite |
 | `backend.Dockerfile` | FastAPI backend + `agents/` on Python 3.11 (non-root user) |
 | `frontend.Dockerfile` | Next.js production build on Node 20 (non-root user) |
 | `*.Dockerfile.dockerignore` | Per-image build context filters (the context is the repo root) |
 
-## Run REVA with Docker
+## Run REBOT with Docker
 
 Needs Docker with Compose v2.24 or newer. Run from the repo root:
 
@@ -36,16 +36,16 @@ starts once the backend is healthy.
 
 ## Persistence
 
-SQLite lives at `/app/backend/data/reva.db` on the named volume `reva_data` (shown by
-`docker volume ls` as `reva_reva_data`). It survives `restart`, `down`/`up` and rebuilds; only
+SQLite lives at `/app/backend/data/rebot.db` on the named volume `rebot_data` (shown by
+`docker volume ls` as `rebot_rebot_data`). It survives `restart`, `down`/`up` and rebuilds; only
 `down -v` deletes it. The container's database is separate from a local
-`backend/data/reva.db`, so Docker runs never touch your local dev data.
+`backend/data/rebot.db`, so Docker runs never touch your local dev data.
 
 ## Configuration
 
 The backend reads `../.env` if it exists (it's optional):
 
-- **LLM:** without `.env`, or with `LLM_PROVIDER=mock`, REVA runs the offline mock LLM: the full
+- **LLM:** without `.env`, or with `LLM_PROVIDER=mock`, REBOT runs the offline mock LLM: the full
   agent pipeline with deterministic replies and no API key. For real replies set
   `LLM_PROVIDER` to `google`, `openai` or `anthropic` and the matching `*_API_KEY`. A real
   provider with an empty key gets a canned fallback reply. Note that `.env.example` sets
@@ -68,7 +68,7 @@ If you change ports or hosts, also set `CORS_ORIGINS` in `.env` to the frontend'
 
 - **`port is already allocated`:** something else uses 3000 or 8000 (for example
   `npm run dev` or `uvicorn`). Stop it, then run `up` again.
-- **REVA always answers "my cloud brain is taking a breather":** a real `LLM_PROVIDER` is set
+- **REBOT always answers "my cloud brain is taking a breather":** a real `LLM_PROVIDER` is set
   without its API key. Add the key or set `LLM_PROVIDER=mock`, then
   `docker compose -f infra/docker-compose.yml up -d` to apply `.env` changes.
 - **The UI says it can't reach the backend:** check that `docker compose ps` shows the backend

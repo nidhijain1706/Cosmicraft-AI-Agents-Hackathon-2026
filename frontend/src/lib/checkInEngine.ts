@@ -3,7 +3,7 @@
  *
  * Sources (Focus Cam today, Screen Awareness later) send tiny text signals:
  * `{ source, signal, active, timestamp, hostname? }`. Never images. The
- * engine decides when REVA should ask, and the app does the asking (see
+ * engine decides when REBOT should ask, and the app does the asking (see
  * `useFocusAwareness`).
  *
  * - **Notice / Wait:** each kind of check-in has a sliding window (1 minute
@@ -15,19 +15,19 @@
  * - **Ask:** one check-in at a time; if several hold at once, the most
  *   important wins (drowsy > phone > site > head turned > away).
  * - **Act:** at least 5 minutes from one check-in to the next, counted from
- *   when REVA asked (so if nobody answers and the signal goes on, she asks
+ *   when REBOT asked (so if nobody answers and the signal goes on, she asks
  *   again 5 minutes after the last time). The student's answer can make her
  *   quieter for that kind: 25 minutes after "Studying" or "I'm fine", twice
  *   the cooldown after "That's not right", and "Not now" backs off 5 minutes
  *   and tries once more later.
  *
  * Screen Awareness (#62) feeds the same engine: `site` (a blocklisted or
- * unknown site, with its hostname) and `tab_left` (the REVA tab is hidden,
+ * unknown site, with its hostname) and `tab_left` (the REBOT tab is hidden,
  * when no extension is connected). "Studying" on a site quiets that site
  * only; a `tab_left` check-in, like `away`, waits for the student to come
  * back and then welcomes them.
  *
- * Head down with the screen still (no distracting site, REVA's tab in view)
+ * Head down with the screen still (no distracting site, REBOT's tab in view)
  * and no phone in sight looks like reading or writing on paper, so
  * closed-looking eyes don't count then, for the first 2 minutes: kept up
  * longer, it is more likely a nap over the desk. A face lost while its eyes
@@ -44,11 +44,11 @@ import {
   type CheckInEngineConfig,
   type CheckInFamily,
 } from "@/lib/awarenessConfig";
-import type { AwarenessAction } from "@/types/reva";
+import type { AwarenessAction } from "@/types/rebot";
 
 /** What Focus Cam reports. `yawn` is on while one yawn lasts. */
 export type CameraSignal = "eyes_closed" | "yawn" | "phone" | "head_turned" | "away" | "head_down";
-/** What Screen Awareness reports (#62): a distracting site, or the student left the REVA tab. */
+/** What Screen Awareness reports (#62): a distracting site, or the student left the REBOT tab. */
 export type ScreenSignal = "site" | "tab_left";
 export type EngineSignal = CameraSignal | ScreenSignal;
 
@@ -93,7 +93,7 @@ export type EngineEvent =
   | { kind: "check_in"; checkIn: CheckIn }
   /** The student is back after an away / head-turned / tab-left check-in. */
   | { kind: "welcome_back"; family: CheckInFamily; checkIn: CheckIn }
-  /** Nobody answered in time; REVA quietly lets it go. */
+  /** Nobody answered in time; REBOT quietly lets it go. */
   | { kind: "expired"; checkIn: CheckIn };
 
 /** Which source noticed a check-in: sites and leaving the tab are Screen Watch, the rest Focus Cam. */
@@ -286,7 +286,7 @@ export class CheckInEngine {
   }
 
   /**
-   * Paper study: head down, screen still (no distracting site, REVA's tab in
+   * Paper study: head down, screen still (no distracting site, REBOT's tab in
    * view), no phone. Eyes that look closed then are most likely reading, so
    * they don't count towards "drowsy".
    */
@@ -371,7 +371,7 @@ export class CheckInEngine {
 
   /**
    * Drop the open check-in without counting it as asked: no cooldown, no quiet time.
-   * For a question REVA never got to show. Returns whether it was open.
+   * For a question REBOT never got to show. Returns whether it was open.
    */
   withdraw(id: number): boolean {
     if (this.open?.id !== id) return false;
@@ -386,7 +386,7 @@ export class CheckInEngine {
     this.clearSignals();
   }
 
-  /** Whether REVA is quiet about this site because the student studies there (for tests and debugging). */
+  /** Whether REBOT is quiet about this site because the student studies there (for tests and debugging). */
   isHostQuiet(host: string, now: number): boolean {
     return now < (this.hostQuietUntil.get(host) ?? 0);
   }
@@ -398,9 +398,9 @@ export class CheckInEngine {
   /**
    * Forget the signals of one source (it stopped), or of both (a pause).
    * Cooldowns stay. A check-in that source raised is withdrawn (it is about
-   * something REVA no longer watches, so it must neither block the other
+   * something REBOT no longer watches, so it must neither block the other
    * source nor start a quiet time when it would have expired), and nobody is
-   * waited on for a welcome back from it: without its signals, REVA can't
+   * waited on for a welcome back from it: without its signals, REBOT can't
    * tell whether they returned.
    */
   clearSignals(source?: AwarenessSignalEvent["source"]): void {
@@ -428,7 +428,7 @@ export class CheckInEngine {
     return this.config.expirySec;
   }
 
-  /** When REVA may next ask about `family` (ms), for tests and debugging. */
+  /** When REBOT may next ask about `family` (ms), for tests and debugging. */
   quietUntilFor(family: CheckInFamily): number {
     return Math.max(this.quietUntil, this.familyQuietUntil[family] ?? 0);
   }
@@ -437,7 +437,7 @@ export class CheckInEngine {
     if (this.open?.id === checkIn.id) this.open = null;
     const { family } = checkIn;
     const { cooldownSec, silenceSec, falseAlarmSilenceSec } = this.config;
-    // The cooldown runs from when REVA asked, so two check-ins are always at least this far
+    // The cooldown runs from when REBOT asked, so two check-ins are always at least this far
     // apart, and an ignored one that expires lets her ask again once the time is up.
     const cooldownEnd = checkIn.openedAt + cooldownSec * 1000;
     this.quietUntil = Math.max(this.quietUntil, cooldownEnd);

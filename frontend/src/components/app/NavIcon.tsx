@@ -24,7 +24,7 @@ const PATHS: Record<AppViewId, React.ReactNode> = {
       <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
     </>
   ),
-  // An open book: studying with REVA.
+  // An open book: studying with REBOT.
   chat: (
     <>
       <path d="M12 6.5C10.3 5 7.8 4.5 4 4.5v14c3.8 0 6.3.5 8 2 1.7-1.5 4.2-2 8-2v-14c-3.8 0-6.3.5-8 2Z" />
@@ -47,9 +47,9 @@ const PATHS: Record<AppViewId, React.ReactNode> = {
       <circle cx="17" cy="13" r=".6" fill="currentColor" />
     </>
   ),
-  // A T-shirt: REVA's outfits.
+  // A T-shirt: REBOT's outfits.
   store: <path d="M9 3.5 4 6l-1.5 4.5 3 1.2V20.5h13v-8.8l3-1.2L20 6l-5-2.5c-.4 1.4-1.6 2.3-3 2.3S9.4 4.9 9 3.5Z" />,
-  // A brain: what REVA remembers about you.
+  // A brain: what REBOT remembers about you.
   memory: (
     <>
       <path d="M12 5.5a3 3 0 0 0-5.5-1.2A3 3 0 0 0 3.8 8.6a3.3 3.3 0 0 0 .6 5.8A3.2 3.2 0 0 0 8 19.4a3 3 0 0 0 4 .6Z" />

@@ -28,7 +28,7 @@ DEFAULT_MODELS = {
     "google": "gemini-2.5-flash",
     "openai": "gpt-4o-mini",
     "anthropic": "claude-haiku-5-5",
-    "mock": "mock-reva-v1",
+    "mock": "mock-rebot-v1",
 }
 MODEL_PREFIXES = {
     "google": ("gemini",),

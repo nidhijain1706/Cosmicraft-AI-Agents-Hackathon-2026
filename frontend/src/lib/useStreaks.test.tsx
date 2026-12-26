@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api";
 import { localDay, useStreaks, type StreaksValue } from "@/lib/useStreaks";
 import { render } from "@/test/render";
 import { rewardSummary, streakStatus } from "@/test/streaks";
-import type { RestDayResponse, StreakStatusResponse } from "@/types/reva";
+import type { RestDayResponse, StreakStatusResponse } from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();

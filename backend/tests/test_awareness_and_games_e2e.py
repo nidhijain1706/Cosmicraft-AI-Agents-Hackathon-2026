@@ -21,10 +21,10 @@ from app.db import db_session  # noqa: E402
 from app.main import app  # noqa: E402
 from app.repositories.memory_repo import MemoryRepository  # noqa: E402
 from app.repositories.store_repo import credit_coins_on_conn  # noqa: E402
-from app.routers.chat import get_reva_service  # noqa: E402
+from app.routers.chat import get_rebot_service  # noqa: E402
 from app.schemas.chat import BehaviorJSON  # noqa: E402
-from app.services.reva_service import (  # noqa: E402
-    RevaService,
+from app.services.rebot_service import (  # noqa: E402
+    RebotService,
     _build_focus_checkin_fallback_dialogue,
 )
 
@@ -41,11 +41,11 @@ SHAMING_PHRASES = (
 @pytest.fixture()
 def e2e_db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Isolate SQLite DB, enable mock LLM, and clear provider API keys."""
-    db_file = tmp_path / "reva_awareness_games_e2e.db"
+    db_file = tmp_path / "rebot_awareness_games_e2e.db"
     monkeypatch.setenv("SQLITE_DB_PATH", str(db_file))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    monkeypatch.delenv("REVA_ALLOW_DEMO_FAST_COINS", raising=False)
-    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "off")
+    monkeypatch.delenv("REBOT_ALLOW_DEMO_FAST_COINS", raising=False)
+    monkeypatch.setenv("REBOT_MAX_LOCAL_DATE_SKEW_DAYS", "off")
     for env_key in ("GOOGLE_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
         monkeypatch.delenv(env_key, raising=False)
     return db_file
@@ -489,7 +489,7 @@ def test_checkin_fallback_when_api_key_missing_or_orchestrator_fails(
         def run_focus_checkin_reaction(self, *_args: Any, **_kwargs: Any) -> Any:
             raise RuntimeError("Simulated provider outage")
 
-    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+    app.dependency_overrides[get_rebot_service] = lambda: RebotService(
         memory_repo=MemoryRepository(initialize=False),
         orchestrator=_FailingOrchestrator(),
     )
@@ -606,7 +606,7 @@ def test_quiz_generate_mock_missing_key_outage_and_validation(
         def run_quiz_questions_generate(self, *_args: Any, **_kwargs: Any) -> Any:
             raise TimeoutError("Simulated LLM timeout")
 
-    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+    app.dependency_overrides[get_rebot_service] = lambda: RebotService(
         memory_repo=MemoryRepository(initialize=False),
         orchestrator=_BrokenQuizOrchestrator(),
     )
@@ -637,7 +637,7 @@ def test_quiz_generate_mock_missing_key_outage_and_validation(
                 ],
             }
 
-    app.dependency_overrides[get_reva_service] = lambda: RevaService(
+    app.dependency_overrides[get_rebot_service] = lambda: RebotService(
         memory_repo=MemoryRepository(initialize=False),
         orchestrator=_MalformedQuizOrchestrator(),
     )
@@ -939,7 +939,7 @@ def test_checkin_button_reply_acknowledges_the_answer(client: TestClient) -> Non
 
 
 def test_allowlist_offer_line_matches_its_buttons(client: TestClient) -> None:
-    """When the buttons offer the allowlist, REVA's line asks about it too."""
+    """When the buttons offer the allowlist, REBOT's line asks about it too."""
     response = client.post(
         "/v1/focus/awareness/checkin",
         json={

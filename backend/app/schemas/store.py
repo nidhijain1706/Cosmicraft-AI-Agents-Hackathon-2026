@@ -1,4 +1,4 @@
-"""Pydantic v2 schemas for REVA Store, wardrobe, and dress-up APIs."""
+"""Pydantic v2 schemas for REBOT Store, wardrobe, and dress-up APIs."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ class StoreStateResponse(BaseModel):
     coins: int
     owned_items: list[str] = Field(default_factory=list)
     equipped_items: dict[WearableSlot, str | None]
-    # The Paint Studio colour REVA wears when `color_custom` is equipped.
+    # The Paint Studio colour REBOT wears when `color_custom` is equipped.
     custom_color_hex: str | None = None
 
 

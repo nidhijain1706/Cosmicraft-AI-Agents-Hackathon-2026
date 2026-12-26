@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api";
 import { normalizeEquipped, resolveDisplayedWearables, useStore, type StoreValue } from "@/lib/useStore";
 import { render } from "@/test/render";
 import { CATALOG, itemFixture, storeState } from "@/test/store";
-import type { StoreBuyResponse, StoreStateResponse } from "@/types/reva";
+import type { StoreBuyResponse, StoreStateResponse } from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();

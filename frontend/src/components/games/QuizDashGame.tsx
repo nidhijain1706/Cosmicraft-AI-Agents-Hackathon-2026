@@ -17,7 +17,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import type { GameComponentProps } from "@/components/games/types";
-import { useRevaSession } from "@/components/RevaSession";
+import { useRebotSession } from "@/components/RebotSession";
 import { generateQuizQuestions } from "@/lib/api";
 import { coinLine, useGameResultSaver, type SaveGameOutcome } from "@/lib/gameResults";
 import {
@@ -34,7 +34,7 @@ import {
 } from "@/lib/quizBank";
 import { QUIZ_CORRECT_BEHAVIOR, QUIZ_DONE_BEHAVIOR, QUIZ_WRONG_BEHAVIOR } from "@/lib/sampleBehaviors";
 import { soundSynth } from "@/lib/soundSynth";
-import type { QuizQuestion } from "@/types/reva";
+import type { QuizQuestion } from "@/types/rebot";
 
 export const QUIZ_DASH_GAME_TYPE = "quiz_dash";
 /** Give up on generated questions after this long and use the bank. */
@@ -59,7 +59,7 @@ interface Answer {
   correct: boolean;
 }
 
-/** REVA's closing line for a round. */
+/** REBOT's closing line for a round. */
 export function quizDoneMessage(correct: number, total: number): string {
   if (total > 0 && correct === total) return "A perfect round! You're a quiz star.";
   if (correct * 2 >= total) return `Great job! ${correct} of ${total} right.`;
@@ -77,7 +77,7 @@ export function QuizDashGame({
   storageKey,
   random = Math.random,
 }: GameComponentProps) {
-  const { sessionId, playBehavior } = useRevaSession();
+  const { sessionId, playBehavior } = useRebotSession();
   const saveGame = useGameResultSaver();
   const titleId = useId();
   const blockedId = useId();

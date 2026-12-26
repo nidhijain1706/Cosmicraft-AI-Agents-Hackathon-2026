@@ -1,4 +1,4 @@
-"""Pydantic v2 schemas for REVA Memory Dashboard and persistence APIs."""
+"""Pydantic v2 schemas for REBOT Memory Dashboard and persistence APIs."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ class MemoryFact(BaseModel):
 
 
 class PersonalityState(BaseModel):
-    """REVA's persisted mood and trait meters (0-100) per session."""
+    """REBOT's persisted mood and trait meters (0-100) per session."""
 
     session_id: str
     mood: str = Field(default="curious", min_length=1)

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bestFromServer, bestOf, coinLine, mergeBest, readLocalBest, saveLocalBest } from "@/lib/gameResults";
 import { GAMES_REGISTRY, GAME_BEST_KEY_PREFIX, findGame } from "@/lib/gamesRegistry";
 import { installMemoryStorage } from "@/test/memoryStorage";
-import type { GameResultResponse } from "@/types/reva";
+import type { GameResultResponse } from "@/types/rebot";
 
 let uninstall: () => void;
 beforeEach(() => {

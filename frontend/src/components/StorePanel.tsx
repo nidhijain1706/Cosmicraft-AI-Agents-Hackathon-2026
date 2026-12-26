@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Store tab: spend study coins on things for REVA to wear (docs/API_CONTRACTS.md §7).
+ * Store tab: spend study coins on things for REBOT to wear (docs/API_CONTRACTS.md §7).
  *
  * - The coin balance is always shown at the top.
  * - Filters: All, Themes (sets like Cricket or Space, tried on in one go)
@@ -14,22 +14,22 @@
  * - Preview is a free try-on on the robot. Several slots can be previewed at
  *   once; the banner offers Buy (the whole combo) or Cancel preview. Leaving
  *   the Wardrobe page cancels it too (see `AppWorkspace`).
- * - Buying asks first ("Buy <name> for <price> coins?"), then REVA
+ * - Buying asks first ("Buy <name> for <price> coins?"), then REBOT
  *   celebrates with the backend's reaction, or a local one if it sent none.
  *
- * Wallet state and the preview live in `useStore` (through `useRevaStore`),
+ * Wallet state and the preview live in `useStore` (through `useRebotStore`),
  * so the robot pane draws the same thing this tab shows.
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { TurnableReva } from "@/components/reva3d/TurnableReva";
-import { RevaThumbnail } from "@/components/reva3d/RevaThumbnail";
-import { useRevaRobot, useRevaSession, useRevaStore } from "@/components/RevaSession";
+import { TurnableRebot } from "@/components/rebot3d/TurnableRebot";
+import { RebotThumbnail } from "@/components/rebot3d/RebotThumbnail";
+import { useRebotRobot, useRebotSession, useRebotStore } from "@/components/RebotSession";
 import { ApiError } from "@/lib/api";
 import { STORE_PURCHASE_BEHAVIOR } from "@/lib/sampleBehaviors";
 import { PAINT_STUDIO_DEFAULT, type StorePendingAction, type StoreValue } from "@/lib/useStore";
-import type { ReactionPayload, StoreCategory, StoreItem, StoreTheme, WearableSlot } from "@/types/reva";
+import type { ReactionPayload, StoreCategory, StoreItem, StoreTheme, WearableSlot } from "@/types/rebot";
 
 export type StoreFilter = StoreCategory | "all" | "themes";
 
@@ -158,11 +158,11 @@ function CoinIcon({ className = "size-[18px]" }: { className?: string }) {
 
 export function StorePanel() {
   const titleId = useId();
-  const store = useRevaStore();
-  const { playBehavior } = useRevaSession();
-  const { pose, speaking } = useRevaRobot();
+  const store = useRebotStore();
+  const { playBehavior } = useRebotSession();
+  const { pose, speaking } = useRebotRobot();
   const { status, catalog, coins, previewItems, previewing, pending, itemById, displayedWearables } = store;
-  /** Bumped on every try-on so the big REVA squashes. */
+  /** Bumped on every try-on so the big REBOT squashes. */
   const [squash, setSquash] = useState(0);
 
   const [filter, setFilter] = useState<StoreFilter>("all");
@@ -340,14 +340,14 @@ export function StorePanel() {
       </h2>
 
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        {/* The stage: REVA big in a Mint-bordered card, wearing what's on or being tried on.
+        {/* The stage: REBOT big in a Mint-bordered card, wearing what's on or being tried on.
             What that is shows in the preview banner and on the item cards. */}
         <div
           data-testid="wardrobe-stage"
           className="relative flex h-[340px] sm:h-[clamp(420px,calc(100vh-220px),720px)] flex-col overflow-hidden rounded-[28px] border-[3px] border-tb-mint bg-white xl:sticky xl:top-0"
         >
-          {/* Drag (or use the buttons or arrow keys) to turn REVA and see a look from every side. */}
-          <TurnableReva
+          {/* Drag (or use the buttons or arrow keys) to turn REBOT and see a look from every side. */}
+          <TurnableRebot
             eyes={pose.eyes}
             tiltDeg={pose.tiltDeg}
             color={pose.color}
@@ -357,7 +357,7 @@ export function StorePanel() {
             squash={squash}
             framing="full"
             label="REBOT in the wardrobe"
-            testId="wardrobe-reva"
+            testId="wardrobe-rebot"
             turnTestId="wardrobe-turn"
             className="min-h-0 flex-1"
             avatarClassName="px-[12%] pt-[6%]"
@@ -481,7 +481,7 @@ export function StorePanel() {
           )}
 
           {/* Rows lay out by the list's own width (a container query), not the
-              window's: beside REVA's preview the list is often narrow even on a
+              window's: beside REBOT's preview the list is often narrow even on a
               laptop (a Windows laptop at 150% scaling gives it ~500px). */}
           {status === "ready" && items.length > 0 && (
             <ul data-testid="store-list" className="@container flex flex-col">
@@ -628,13 +628,13 @@ function StoreCard({
       }`}
     >
       <div className="flex min-w-0 items-center gap-3">
-        {/* What the item looks like on REVA, without having to preview it.
+        {/* What the item looks like on REBOT, without having to preview it.
             Stills from one shared renderer, so a long list doesn't open a
             WebGL context per row. */}
         <div
           className={`relative size-14 shrink-0 overflow-hidden rounded-[16px] ${previewed ? "bg-white" : "bg-tb-cloud"}`}
         >
-          <RevaThumbnail
+          <RebotThumbnail
             wearables={{ [item.slot]: item }}
             label={`${item.name} on REBOT`}
             testId="store-thumb"
@@ -808,7 +808,7 @@ function ThemePicker({
   );
 }
 
-/** The palette: try any colour for free; paint REVA once the studio is owned. */
+/** The palette: try any colour for free; paint REBOT once the studio is owned. */
 function PaintStudio({
   studio,
   owned,

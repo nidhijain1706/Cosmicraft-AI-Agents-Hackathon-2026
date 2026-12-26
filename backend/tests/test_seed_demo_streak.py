@@ -19,13 +19,13 @@ OFFSET_MIN = 330
 
 @pytest.fixture()
 def demo_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-    monkeypatch.setenv("SQLITE_DB_PATH", str(tmp_path / "reva_seed_test.db"))
+    monkeypatch.setenv("SQLITE_DB_PATH", str(tmp_path / "rebot_seed_test.db"))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    monkeypatch.setenv("REVA_ALLOW_DEMO_FAST_COINS", "true")
-    monkeypatch.delenv("REVA_DAILY_GOAL_MINUTES", raising=False)
-    monkeypatch.delenv("REVA_COINS_PER_25M", raising=False)
+    monkeypatch.setenv("REBOT_ALLOW_DEMO_FAST_COINS", "true")
+    monkeypatch.delenv("REBOT_DAILY_GOAL_MINUTES", raising=False)
+    monkeypatch.delenv("REBOT_COINS_PER_25M", raising=False)
     # TODAY is a fixed date; the default ±2-day guard is covered in test_streaks_api.py.
-    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "off")
+    monkeypatch.setenv("REBOT_MAX_LOCAL_DATE_SKEW_DAYS", "off")
     with TestClient(app) as client:
         yield client
 
@@ -96,17 +96,17 @@ def test_seed_refuses_a_session_that_already_has_progress(demo_client: TestClien
 def test_seed_explains_missing_demo_flag(
     demo_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("REVA_ALLOW_DEMO_FAST_COINS", raising=False)
-    with pytest.raises(SeedError, match="REVA_ALLOW_DEMO_FAST_COINS=true"):
+    monkeypatch.delenv("REBOT_ALLOW_DEMO_FAST_COINS", raising=False)
+    with pytest.raises(SeedError, match="REBOT_ALLOW_DEMO_FAST_COINS=true"):
         seed_demo_streak(_requester(demo_client), today=TODAY, offset_min=OFFSET_MIN)
 
 
 def test_seed_explains_a_rejected_local_date(
     demo_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "0")
+    monkeypatch.setenv("REBOT_MAX_LOCAL_DATE_SKEW_DAYS", "0")
     # Seeding needs dates 1-2 days back, which a zero-day guard rejects with HTTP 422.
-    with pytest.raises(SeedError, match="REVA_MAX_LOCAL_DATE_SKEW_DAYS=off"):
+    with pytest.raises(SeedError, match="REBOT_MAX_LOCAL_DATE_SKEW_DAYS=off"):
         seed_demo_streak(_requester(demo_client))
 
 
@@ -118,7 +118,7 @@ def test_cli_reports_an_unreachable_backend(capsys: pytest.CaptureFixture[str]) 
 def test_seed_with_a_one_minute_goal_logs_nothing_today(
     demo_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("REVA_DAILY_GOAL_MINUTES", "1")
+    monkeypatch.setenv("REBOT_DAILY_GOAL_MINUTES", "1")
     status = seed_demo_streak(_requester(demo_client), today=TODAY, offset_min=OFFSET_MIN)
     assert status["current_streak"] == 2
     assert status["today_minutes"] == 0

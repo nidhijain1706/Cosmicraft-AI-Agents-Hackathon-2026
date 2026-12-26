@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { celebrationHeadline, coinsLine, storeGoalNudge } from "@/components/FocusReward";
 import { FocusTimer } from "@/components/FocusTimer";
-import { SessionReva } from "@/test/SessionReva";
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { SessionRebot } from "@/test/SessionRebot";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import { StreakPill } from "@/components/StreakWidget";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
@@ -17,7 +17,7 @@ import type {
   FocusRewardSummary,
   ProactiveResponse,
   ReactionPayload,
-} from "@/types/reva";
+} from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -38,7 +38,7 @@ const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-test
 const text = (id: string) => byTestId(id)?.textContent ?? null;
 const click = (id: string) => act(async () => byTestId(id)!.click());
 const advance = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
-const robot = () => document.querySelector("[data-testid=reva-robot]") as SVGSVGElement;
+const robot = () => document.querySelector("[data-testid=rebot-robot]") as SVGSVGElement;
 
 function reaction(dialogue: string, eyes: "wink" | "happy" = "wink"): ReactionPayload {
   const behavior: BehaviorJSON = {
@@ -86,11 +86,11 @@ async function renderTimer({ owned = ["face_focus_glasses"], coins = 0 } = {}) {
   vi.mocked(api.getStoreState).mockResolvedValue(storeState({ coins, owned }));
   vi.mocked(api.getStreakStatus).mockResolvedValue(streakStatus({ today_minutes: 0, coins }));
   render(
-    <RevaSessionProvider>
-      <SessionReva />
+    <RebotSessionProvider>
+      <SessionRebot />
       <StreakPill />
       <FocusTimer />
-    </RevaSessionProvider>,
+    </RebotSessionProvider>,
   );
   await act(async () => {});
 }
@@ -171,7 +171,7 @@ describe("Focus coin rewards", () => {
     expect(text("focus-status")).toBe("Sprint complete! +20 coins. Day 7 milestone! +120 bonus coins + 1 Streak Freeze");
     expect(byTestId("focus-reward")!.dataset.celebrating).toBe("true");
     expect(byTestId("confetti")).not.toBeNull();
-    expect(text("focus-reward-reva")).toBe("REBOT: “Day 7! Full week +120 coins & +1 Streak Freeze!”");
+    expect(text("focus-reward-rebot")).toBe("REBOT: “Day 7! Full week +120 coins & +1 Streak Freeze!”");
     expect(robot().dataset.eyes).toBe("wink");
   });
 
@@ -220,7 +220,7 @@ describe("Focus coin rewards", () => {
     await runSprint(completed(rewardSummary({ reaction: reaction("Nice sprint!") })));
     // The sprint's own celebration (excited) is still playing; the reaction's wink is not.
     expect(robot().dataset.eyes).toBe("excited");
-    expect(text("focus-reward-reva")).toBe("REBOT: “Nice sprint!”");
+    expect(text("focus-reward-rebot")).toBe("REBOT: “Nice sprint!”");
   });
 
   it("explains a sprint too short to earn anything", async () => {
@@ -292,9 +292,9 @@ describe("FocusTimer and Focus Cam", () => {
     vi.mocked(api.getStoreState).mockResolvedValue(storeState({ coins: 0, owned: [] }));
     vi.mocked(api.getStreakStatus).mockResolvedValue(streakStatus({ today_minutes: 0, coins: 0 }));
     const ui = (next: typeof props) => (
-      <RevaSessionProvider>
+      <RebotSessionProvider>
         <FocusTimer {...next} />
-      </RevaSessionProvider>
+      </RebotSessionProvider>
     );
     const view = render(ui(props));
     await act(async () => {});
@@ -376,9 +376,9 @@ describe("FocusTimer prefill from Today", () => {
     });
     vi.mocked(api.completeFocus).mockResolvedValue(completed(null));
     const ui = (prefill: { text: string; nonce: number } | null) => (
-      <RevaSessionProvider>
+      <RebotSessionProvider>
         <FocusTimer initialTopic={prefill} />
-      </RevaSessionProvider>
+      </RebotSessionProvider>
     );
     const view = render(ui(null));
     await act(async () => {});

@@ -9,7 +9,7 @@ AUDIO_URL_PATTERN = r"^(/[A-Za-z0-9._~/-]+|https://[^\s\"'<>]+)$"
 
 
 class BreakSong(BaseModel):
-    """The tune REVA dances to when a break is over, played from an audio file."""
+    """The tune REBOT dances to when a break is over, played from an audio file."""
 
     title: str = Field(description="Name of the tune, shown in the Break window.")
     artist: str = Field(default="", description="Performing artist, if any.")

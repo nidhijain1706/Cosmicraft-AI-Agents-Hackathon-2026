@@ -217,7 +217,7 @@ _FOCUS_CHECKIN_SIGNALS = {
     "false_alarm",
     "distress_care",
 }
-# What REVA should do when the student answered a check-in with a button (#61).
+# What REBOT should do when the student answered a check-in with a button (#61).
 # Without this the Author was only told about the signal and asked the same question again.
 _FOCUS_CHECKIN_ACTION_INTENTS: dict[str, tuple[str, str]] = {
     "studying": (

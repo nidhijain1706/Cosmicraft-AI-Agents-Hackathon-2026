@@ -28,7 +28,7 @@ import {
   type EyePreset,
   type Keyframe,
   type SoundPreset,
-} from "@/types/reva";
+} from "@/types/rebot";
 
 /** What the renderer needs to draw one moment of a behavior. */
 export interface RobotPose {
@@ -75,7 +75,7 @@ export interface BehaviorPlayerOptions {
   idlePose?: RobotPose;
 }
 
-/** REVA's resting look: open eyes, level head, signature cyan. */
+/** REBOT's resting look: open eyes, level head, signature cyan. */
 export const IDLE_POSE: RobotPose = Object.freeze({
   eyes: "neutral",
   tiltDeg: 0,

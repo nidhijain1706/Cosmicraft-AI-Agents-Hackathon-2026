@@ -136,7 +136,7 @@ export const NOTEBOOK_LINES: Drawing = {
   ]),
 };
 
-/** The notebook's open pages in the Memory scene: what REVA remembers about the student. */
+/** The notebook's open pages in the Memory scene: what REBOT remembers about the student. */
 export function notebookFacts(facts: DeskFacts): Drawing {
   return {
     w: 5,
@@ -203,7 +203,7 @@ export function deskLabel(text: string, size = 0.42): Drawing {
 
 export const FOCUS_CLOCK: Drawing = { w: 3.6, h: 1.3, runs: [{ text: "18:42", x: 0.05, y: 1.05, size: 0.95, weight: 600 }] };
 
-/** The check-in note in the Focus scene: REVA asks about the student's own topic. */
+/** The check-in note in the Focus scene: REBOT asks about the student's own topic. */
 export function checkInNote(facts: DeskFacts): Drawing {
   const question = checkInQuestion(facts);
   return {

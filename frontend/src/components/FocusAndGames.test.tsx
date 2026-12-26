@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityLockProvider } from "@/components/activityLock";
 import { FocusPanel } from "@/components/FocusPanel";
 import { GamesPanel } from "@/components/GamesPanel";
-import { SessionReva } from "@/test/SessionReva";
-import { RevaSessionProvider, useRevaSession, type RevaSessionValue } from "@/components/RevaSession";
+import { SessionRebot } from "@/test/SessionRebot";
+import { RebotSessionProvider, useRebotSession, type RebotSessionValue } from "@/components/RebotSession";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { EXPRESSION_TOUR_BEHAVIOR } from "@/lib/sampleBehaviors";
@@ -26,7 +26,7 @@ import type {
   FocusStartResponse,
   ProactiveResponse,
   SimonResultResponse,
-} from "@/types/reva";
+} from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -61,7 +61,7 @@ const recordSimonResult = vi.mocked(api.recordSimonResult);
 
 const byTestId = <T extends Element = HTMLElement>(id: string) =>
   document.querySelector<T>(`[data-testid="${id}"]`)!;
-const expression = () => byTestId("reva-robot").getAttribute("data-eyes");
+const expression = () => byTestId("rebot-robot").getAttribute("data-eyes");
 const clock = () => byTestId("focus-clock").textContent;
 const focusStatus = () => byTestId("focus-status").textContent;
 const simonStatus = () => byTestId("simon-status").textContent;
@@ -88,9 +88,9 @@ function simonRecorded(highScore: number): SimonResultResponse {
   return { game_id: "gam_1", session_id: "student_default", recorded: true, high_score: highScore, memory_updates: [] };
 }
 
-const probe: { session?: RevaSessionValue } = {};
+const probe: { session?: RebotSessionValue } = {};
 function SessionProbe() {
-  const value = useRevaSession();
+  const value = useRebotSession();
   useEffect(() => {
     probe.session = value;
   });
@@ -99,19 +99,19 @@ function SessionProbe() {
 
 /**
  * Render the robot and both panels, with Simon Says opened from its card on
- * the Games page. The greeting never arrives, so REVA starts idle.
+ * the Games page. The greeting never arrives, so REBOT starts idle.
  */
 async function renderPanel() {
   getProactiveGreeting.mockReturnValue(new Promise<ProactiveResponse>(() => {}));
   const view = render(
-    <RevaSessionProvider>
+    <RebotSessionProvider>
       <SessionProbe />
-      <SessionReva />
+      <SessionRebot />
       <ActivityLockProvider>
         <FocusPanel />
         <GamesPanel />
       </ActivityLockProvider>
-    </RevaSessionProvider>,
+    </RebotSessionProvider>,
   );
   await act(async () => {});
   await click("games-play-simon_says");
@@ -256,7 +256,7 @@ describe("Focus Mode timer", () => {
     expect(focusStatus()).toBe("Sprint complete! That's 3 focus sprints so far.");
     expect(byTestId("focus-start").textContent).toBe("Start another");
 
-    // After the celebration REVA goes back to its normal idle pose.
+    // After the celebration REBOT goes back to its normal idle pose.
     await advance(3_000);
     expect(expression()).toBe("neutral");
   });
@@ -377,13 +377,13 @@ describe("Focus Mode timer", () => {
     completeFocus.mockResolvedValueOnce(focusCompleted(0, "cancelled"));
     getProactiveGreeting.mockReturnValue(new Promise<ProactiveResponse>(() => {}));
     const view = render(
-      <RevaSessionProvider>
-        <SessionReva />
+      <RebotSessionProvider>
+        <SessionRebot />
         <ActivityLockProvider>
           <FocusPanel />
           <GamesPanel />
         </ActivityLockProvider>
-      </RevaSessionProvider>,
+      </RebotSessionProvider>,
     );
     await act(async () => {});
     await click("focus-preset-45-5");
@@ -391,9 +391,9 @@ describe("Focus Mode timer", () => {
     expect(expression()).toBe("focused");
 
     view.rerender(
-      <RevaSessionProvider>
-        <SessionReva />
-      </RevaSessionProvider>,
+      <RebotSessionProvider>
+        <SessionRebot />
+      </RebotSessionProvider>,
     );
     await act(async () => {});
     expect(expression()).toBe("neutral");
@@ -405,7 +405,7 @@ describe("Focus Mode timer", () => {
 // Simon Says (FR-12)
 // ---------------------------------------------------------------------------
 
-/** Time REVA needs to show a sequence of `length` pads. */
+/** Time REBOT needs to show a sequence of `length` pads. */
 const showTime = (length: number) => SIMON_LEAD_IN_MS + length * (SIMON_FLASH_MS + SIMON_GAP_MS) + 1;
 
 describe("Simon Says", () => {
@@ -515,13 +515,13 @@ describe("Simon Says", () => {
     await click("simon-pad-happy"); // round 1 done; round 2 starts showing
     expect(expression()).toBe("happy");
     expect(byTestId("simon-pad-happy").dataset.lit).toBe("true");
-    // The pressed pad finishes its flash before REVA dims for the next round.
+    // The pressed pad finishes its flash before REBOT dims for the next round.
     await advance(250);
     expect(expression()).toBe("happy");
     await advance(100);
     expect(expression()).toBe("neutral");
 
-    await advance(showTime(2) - 350); // 1 ms after REVA switches to "your turn"
+    await advance(showTime(2) - 350); // 1 ms after REBOT switches to "your turn"
     // Pressing right then doesn't flicker the robot either.
     await click("simon-pad-happy");
     expect(expression()).toBe("thinking");
@@ -624,13 +624,13 @@ describe("Focus and Simon Says share the robot", () => {
 });
 
 // ---------------------------------------------------------------------------
-// REVA on the Games page
+// REBOT on the Games page
 // ---------------------------------------------------------------------------
 
 describe("REBOT on the Games page", () => {
-  const gamesReva = () => byTestId("games-reva");
+  const gamesRebot = () => byTestId("games-rebot");
   const bubble = () => byTestId("games-bubble").textContent;
-  /** How many times REVA has nodded, hopped and waved. */
+  /** How many times REBOT has nodded, hopped and waved. */
   const moves = () => byTestId("games-companion").dataset.moves;
 
   it("shows the game's expressions and cheers you through a win", async () => {
@@ -643,8 +643,8 @@ describe("REBOT on the Games page", () => {
     expect(bubble()).toBe("Watch my face closely…");
     expect(moves()).toBe("1,0,0");
     await advance(SIMON_LEAD_IN_MS);
-    // The Games REVA is the session's robot: it flashes the pad's face too.
-    expect(gamesReva().dataset.eyes).toBe("happy");
+    // The Games REBOT is the session's robot: it flashes the pad's face too.
+    expect(gamesRebot().dataset.eyes).toBe("happy");
 
     const game = byTestId("simon-says");
     const press = () =>
@@ -653,7 +653,7 @@ describe("REBOT on the Games page", () => {
       });
     for (let round = 1; round <= SIMON_WIN_ROUNDS; round++) {
       await advance(showTime(round));
-      expect(gamesReva().dataset.eyes).toBe("thinking");
+      expect(gamesRebot().dataset.eyes).toBe("thinking");
       expect(bubble()).toBe("Your turn! Copy what I showed you.");
       for (let i = 0; i < round; i++) {
         await press();
@@ -665,7 +665,7 @@ describe("REBOT on the Games page", () => {
     expect(bubble()).toBe(`You beat all ${SIMON_WIN_ROUNDS} rounds! You've got a great memory.`);
     // One nod to start, a hop for each round cleared before the last, a wave for the win.
     expect(moves()).toBe(`1,${SIMON_WIN_ROUNDS - 1},1`);
-    expect(gamesReva().dataset.eyes).toBe("excited");
+    expect(gamesRebot().dataset.eyes).toBe("excited");
   });
 
   it("consoles you after a loss and offers a rematch", async () => {
@@ -676,7 +676,7 @@ describe("REBOT on the Games page", () => {
     await advance(showTime(1));
     await click("simon-pad-wink");
     expect(bubble()).toBe("So close! Want to try again?");
-    expect(gamesReva().dataset.eyes).toBe("sad");
+    expect(gamesRebot().dataset.eyes).toBe("sad");
 
     await click("simon-start");
     await advance(showTime(1));
@@ -762,7 +762,7 @@ describe("Sprint goal check-in", () => {
 
   it("'Ask REBOT for help' waits while REBOT is answering another message", async () => {
     checkinFocus.mockResolvedValueOnce(checkedIn(false));
-    // A chat reply that never finishes keeps REVA busy.
+    // A chat reply that never finishes keeps REBOT busy.
     streamChat.mockImplementationOnce(async function* (): AsyncGenerator<ChatStreamEvent> {
       await new Promise(() => {});
     });
@@ -895,7 +895,7 @@ describe("Focus -> Break -> Focus", () => {
     expect(byTestId("focus-mode-label").textContent).toBe("Break");
     expect(byTestId("focus-clock").getAttribute("aria-label")).toBe("Break time left");
     expect(focusStatus()).toContain("Break time: 5 minutes");
-    // A break isn't a focus sprint: nothing is logged, REVA isn't "focused",
+    // A break isn't a focus sprint: nothing is logged, REBOT isn't "focused",
     // presets are locked, and Simon Says stays playable.
     expect(startFocus).toHaveBeenCalledTimes(1);
     expect(expression()).not.toBe("focused");

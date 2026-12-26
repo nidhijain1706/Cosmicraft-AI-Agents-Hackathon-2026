@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
-import type { DeskResponse } from "@/types/reva";
+import type { DeskResponse } from "@/types/rebot";
 
 import {
   DESK_PLACEHOLDERS,
@@ -118,7 +118,7 @@ describe("fitText", () => {
 
 describe("desk links", () => {
   it("opens each part of the app from its object", () => {
-    expect(DESK_LINKS[deskLinkFor("reva")!].href).toBe("/app");
+    expect(DESK_LINKS[deskLinkFor("rebot")!].href).toBe("/app");
     for (const id of ["notebook", "pencil", "monitor", "monitor-neck"]) expect(DESK_LINKS[deskLinkFor(id)!].href, id).toBe("/app/study");
     for (const id of ["tomato", "note"]) expect(DESK_LINKS[deskLinkFor(id)!].href, id).toBe("/app/focus");
     expect(DESK_LINKS[deskLinkFor("calendar")!].href).toBe("/app/focus#streak");
@@ -153,7 +153,7 @@ describe("deskLinkAt (the 3D desk's pointer)", () => {
     const tomato = box("tomato", -3, 0);
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshBasicMaterial());
     leaf.position.set(0, 0, 1.5);
-    tomato.add(leaf); // a part added later (like a wardrobe item on REVA) has no tag of its own
+    tomato.add(leaf); // a part added later (like a wardrobe item on REBOT) has no tag of its own
     leaf.updateMatrixWorld();
     box("calendar", 3, 0);
     expect(deskLinkAt(root, camera, at(-0.6, 0))).toBe("focus");
@@ -170,15 +170,15 @@ describe("deskLinkAt (the 3D desk's pointer)", () => {
 
   it("treats a part tagged as bare desk (REBOT's shadow) as the desk", () => {
     const { root, camera, box } = scene();
-    const reva = box("reva", 0, 0);
+    const rebot = box("rebot", 0, 0);
     const shadow = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 0.1), new THREE.MeshBasicMaterial());
     shadow.position.set(0, 0, 1.5);
     shadow.userData.deskObject = "";
-    reva.add(shadow);
+    rebot.add(shadow);
     shadow.updateMatrixWorld();
     expect(deskLinkAt(root, camera, at(0, 0))).toBeNull();
-    shadow.userData.deskObject = undefined; // untagged parts belong to REVA
-    expect(deskLinkAt(root, camera, at(0, 0))).toBe("reva");
+    shadow.userData.deskObject = undefined; // untagged parts belong to REBOT
+    expect(deskLinkAt(root, camera, at(0, 0))).toBe("rebot");
   });
 
   it("skips hidden and faded-out objects, and edge lines", () => {
@@ -190,7 +190,7 @@ describe("deskLinkAt (the 3D desk's pointer)", () => {
     (fading.material as THREE.MeshBasicMaterial).opacity = 0.2;
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2, 2, 2)), new THREE.LineBasicMaterial());
     edges.position.set(0, 0, 6);
-    edges.userData.deskObject = "reva";
+    edges.userData.deskObject = "rebot";
     root.add(edges);
     edges.updateMatrixWorld();
     expect(deskLinkAt(root, camera, at(0, 0))).toBe("streak");

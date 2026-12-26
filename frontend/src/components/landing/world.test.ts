@@ -80,8 +80,8 @@ describe("the Memory scene", () => {
     // The notebook's rightmost point on screen is its back-right corner.
     const notebookRight = project(notebook.x + notebook.w, notebook.y)[0];
     // REBOT's picture is centred on her spot, 492:797 like the still.
-    const reva = memory.reva!;
-    const revaLeft = project(reva.x, reva.y)[0] - (reva.height * (492 / 797)) / 2;
-    expect(revaLeft).toBeGreaterThan(notebookRight);
+    const rebot = memory.rebot!;
+    const rebotLeft = project(rebot.x, rebot.y)[0] - (rebot.height * (492 / 797)) / 2;
+    expect(rebotLeft).toBeGreaterThan(notebookRight);
   });
 });

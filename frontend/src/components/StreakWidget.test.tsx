@@ -1,15 +1,15 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SessionReva } from "@/test/SessionReva";
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { SessionRebot } from "@/test/SessionRebot";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import { dailyNudge, milestoneLabel, nextMilestoneLabel, StreakPill, StreakWidget } from "@/components/StreakWidget";
 import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { STREAK_MILESTONES } from "@/lib/useStreaks";
 import { render } from "@/test/render";
 import { streakStatus } from "@/test/streaks";
-import type { BehaviorJSON, ProactiveResponse, RestDayResponse, StreakStatusResponse } from "@/types/reva";
+import type { BehaviorJSON, ProactiveResponse, RestDayResponse, StreakStatusResponse } from "@/types/rebot";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -33,18 +33,18 @@ afterEach(() => {
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const text = (id: string) => byTestId(id)?.textContent ?? null;
 const click = (id: string) => act(async () => byTestId(id)!.click());
-const robot = () => document.querySelector("[data-testid=reva-robot]") as SVGSVGElement;
+const robot = () => document.querySelector("[data-testid=rebot-robot]") as SVGSVGElement;
 
 async function renderWidget(status: StreakStatusResponse | Error = streakStatus()) {
   vi.mocked(api.getProactiveGreeting).mockReturnValue(new Promise<ProactiveResponse>(() => {}));
   if (status instanceof Error) vi.mocked(api.getStreakStatus).mockRejectedValue(status);
   else vi.mocked(api.getStreakStatus).mockResolvedValue(status);
   render(
-    <RevaSessionProvider>
-      <SessionReva />
+    <RebotSessionProvider>
+      <SessionRebot />
       <StreakPill />
       <StreakWidget />
-    </RevaSessionProvider>,
+    </RebotSessionProvider>,
   );
   await act(async () => {});
 }

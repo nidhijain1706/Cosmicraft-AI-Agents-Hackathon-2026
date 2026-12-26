@@ -2,12 +2,12 @@
  * Screen Awareness (#62): what the student has on screen, as tiny text
  * signals for the check-in engine. Two modes behind one interface:
  *
- * - **extension**: the optional REVA Screen Watch extension
- *   (extensions/reva-screen-watch/) tells this page the active tab's
- *   hostname, nothing else. Study sites (the allowlist, and REVA itself) are
+ * - **extension**: the optional REBOT Screen Watch extension
+ *   (extensions/rebot-screen-watch/) tells this page the active tab's
+ *   hostname, nothing else. Study sites (the allowlist, and REBOT itself) are
  *   fine; a blocklisted or unknown site turns `site` on with its hostname.
  * - **visibility_fallback**: no extension. The Page Visibility API says only
- *   whether the REVA tab is hidden: `tab_left` is on while it is.
+ *   whether the REBOT tab is hidden: `tab_left` is on while it is.
  *
  * The watcher starts in the fallback and moves to the extension as soon as
  * it answers; if the extension goes away (disabled, its worker restarted), it
@@ -23,20 +23,20 @@ export type ScreenWatchMode = "extension" | "visibility_fallback";
 
 /**
  * The extension's ID. The extension's manifest carries a fixed public key, so
- * every "Load unpacked" copy has this ID; set NEXT_PUBLIC_REVA_EXTENSION_ID
+ * every "Load unpacked" copy has this ID; set NEXT_PUBLIC_REBOT_EXTENSION_ID
  * for a build signed with another key.
  */
-export const DEFAULT_REVA_EXTENSION_ID = "fnfhphkdjjajdbebnlpoacnjfdpogfdc";
+export const DEFAULT_REBOT_EXTENSION_ID = "fnfhphkdjjajdbebnlpoacnjfdpogfdc";
 
-export function revaExtensionId(configured = process.env.NEXT_PUBLIC_REVA_EXTENSION_ID): string | null {
+export function rebotExtensionId(configured = process.env.NEXT_PUBLIC_REBOT_EXTENSION_ID): string | null {
   const value = configured?.trim();
   if (value === "off") return null; // Visibility fallback only.
-  return value && /^[a-p]{32}$/.test(value) ? value : DEFAULT_REVA_EXTENSION_ID;
+  return value && /^[a-p]{32}$/.test(value) ? value : DEFAULT_REBOT_EXTENSION_ID;
 }
 
 /** The message the extension sends: the active tab's hostname, or `null` (not a website, or no browser window in front). */
 export interface ActiveHostMessage {
-  type: "REVA_ACTIVE_HOST";
+  type: "REBOT_ACTIVE_HOST";
   hostname: string | null;
   timestamp: number;
 }
@@ -70,7 +70,7 @@ export interface ScreenWatcherOptions {
   runtime?: ExtensionRuntime | null;
   doc?: VisibilityDocument;
   now?: () => number;
-  /** Keeps the extension's service worker awake while REVA listens. */
+  /** Keeps the extension's service worker awake while REBOT listens. */
   heartbeatMs?: number;
   /** A repeating timer (default: one that keeps time in a hidden tab). Returns a stop function. */
   interval?: (callback: () => void, ms: number) => () => void;
@@ -85,7 +85,7 @@ export interface ScreenWatcher {
   stop(): void;
   /** The lists changed: sort the current site again. */
   recategorize(): void;
-  /** Let the extension show a badge while REVA is asking something. */
+  /** Let the extension show a badge while REBOT is asking something. */
   notifyCheckIn(open: boolean): void;
 }
 
@@ -97,7 +97,7 @@ function pageRuntime(): ExtensionRuntime | null {
 function isActiveHostMessage(message: unknown): message is ActiveHostMessage {
   if (message === null || typeof message !== "object") return false;
   const m = message as Record<string, unknown>;
-  return m.type === "REVA_ACTIVE_HOST" && (m.hostname === null || typeof m.hostname === "string");
+  return m.type === "REBOT_ACTIVE_HOST" && (m.hostname === null || typeof m.hostname === "string");
 }
 
 export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatcher {
@@ -105,7 +105,7 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
     onSignal,
     categorize,
     onModeChange,
-    extensionId = revaExtensionId(),
+    extensionId = rebotExtensionId(),
     heartbeatMs = 20_000,
     retryMs = 30_000,
     interval = backgroundInterval,
@@ -175,7 +175,7 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
     if (!running || !runtime || !extensionId) return;
     let opened: ExtensionPort;
     try {
-      opened = runtime.connect(extensionId, { name: "reva-screen-watch" });
+      opened = runtime.connect(extensionId, { name: "rebot-screen-watch" });
     } catch {
       scheduleRetry();
       return;
@@ -199,7 +199,7 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
     });
     stopHeartbeat = interval(() => {
       try {
-        port?.postMessage({ type: "REVA_PING" });
+        port?.postMessage({ type: "REBOT_PING" });
       } catch {
         // A closed port reports itself through onDisconnect.
       }
@@ -214,7 +214,7 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
   function notifyCheckIn(open: boolean) {
     checkInOpen = open;
     try {
-      port?.postMessage({ type: "REVA_CHECKIN", open });
+      port?.postMessage({ type: "REBOT_CHECKIN", open });
     } catch {
       // Not connected: nothing to show.
     }
@@ -244,7 +244,7 @@ export function createScreenWatcher(options: ScreenWatcherOptions): ScreenWatche
       const closing = port;
       port = null;
       try {
-        closing?.postMessage({ type: "REVA_CHECKIN", open: false });
+        closing?.postMessage({ type: "REBOT_CHECKIN", open: false });
         closing?.disconnect();
       } catch {
         // Already gone.

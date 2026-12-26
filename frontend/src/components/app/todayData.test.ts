@@ -11,7 +11,7 @@ import {
 } from "@/components/app/todayData";
 import { CATALOG_ITEMS } from "@/test/store";
 import { streakStatus } from "@/test/streaks";
-import type { MemoryFact } from "@/types/reva";
+import type { MemoryFact } from "@/types/rebot";
 
 const fact = (key: string, value: string, updated_at = "2026-12-20T10:00:00Z"): MemoryFact => ({
   id: `m_${key}_${updated_at}`,

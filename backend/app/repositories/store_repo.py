@@ -1,4 +1,4 @@
-"""SQLite repository for REVA coin wallet, owned wardrobe, and equipped wearables."""
+"""SQLite repository for REBOT coin wallet, owned wardrobe, and equipped wearables."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""End-to-end evaluation runner for REVA's AI Agents.
+"""End-to-end evaluation runner for REBOT's AI Agents.
 
 Measures schema compliance, adversarial retry recovery, Socratic tutoring, Surprise rotation,
 memory recall, Store / Streak reward reactions, Focus Awareness check-ins, and Quick Quiz Dash
@@ -892,7 +892,7 @@ def _print_summary(report: dict[str, Any]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entrypoint for REVA Agent evaluations."""
+    """CLI entrypoint for REBOT Agent evaluations."""
     parser = argparse.ArgumentParser(description="Run REBOT Agent benchmark evaluations.")
     parser.add_argument(
         "--provider",

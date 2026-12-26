@@ -18,7 +18,7 @@ from app.repositories.memory_repo import MemoryRepository
 @pytest.fixture()
 def temp_db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Configure an isolated temporary SQLite database and mock LLM provider per test."""
-    db_file = tmp_path / "reva_turns_checkin_test.db"
+    db_file = tmp_path / "rebot_turns_checkin_test.db"
     monkeypatch.setenv("SQLITE_DB_PATH", str(db_file))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     return db_file
@@ -33,7 +33,7 @@ def api_client(temp_db_path: Path) -> Iterator[TestClient]:
 
 def test_init_db_migrates_legacy_focus_sessions_idempotently(tmp_path: Path) -> None:
     """Verify init_db safely adds check-in columns to pre-existing focus_sessions tables."""
-    legacy_db = tmp_path / "legacy_reva.db"
+    legacy_db = tmp_path / "legacy_rebot.db"
     with sqlite3.connect(legacy_db) as conn:
         conn.executescript(
             """

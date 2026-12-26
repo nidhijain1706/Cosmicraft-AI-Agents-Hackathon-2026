@@ -3,7 +3,7 @@
 /**
  * Simon Says mini-game (PRD FR-12).
  *
- * REVA shows each sequence on the robot (expression + aura color) and with a
+ * REBOT shows each sequence on the robot (expression + aura color) and with a
  * Web Audio tone per pad; the matching pad lights up here too. The student
  * repeats it with the pad buttons (mouse, touch or keyboard). The finished
  * game is logged with `POST /v1/games/simon/result`, which updates the
@@ -19,7 +19,7 @@
 
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { useRevaSession } from "@/components/RevaSession";
+import { useRebotSession } from "@/components/RebotSession";
 import { recordSimonResult } from "@/lib/api";
 import type { RobotPose } from "@/lib/keyframePlayer";
 import { SIMON_LOSS_BEHAVIOR, SIMON_WIN_BEHAVIOR } from "@/lib/sampleBehaviors";
@@ -47,9 +47,9 @@ const MIN_POSE_MS = 250;
 /** Wall-clock time; only ever read from event handlers and timers. */
 const now = () => Date.now();
 
-/** REVA between flashes while showing a sequence: dim and neutral. */
+/** REBOT between flashes while showing a sequence: dim and neutral. */
 const GAP_POSE: RobotPose = Object.freeze({ eyes: "neutral", tiltDeg: 0, color: "#64748B", transitionMs: 150 });
-/** REVA while waiting for the student's answer. */
+/** REBOT while waiting for the student's answer. */
 const LISTEN_POSE: RobotPose = Object.freeze({ eyes: "thinking", tiltDeg: -6, color: "#64748B", transitionMs: 300 });
 
 function padPose(id: SimonPadId): RobotPose {
@@ -63,7 +63,7 @@ const BUTTON =
 /** Toy Box tones for the 4 pads, in pad order: a soft tint at rest, the full colour when lit. */
 // Each pad's colour matches the name it is announced with (simonSays.ts):
 // green, blue, amber, pink. Pink isn't a Toy Box colour, so Wink uses
-// the pad's own pink (#F472B6, the colour REVA glows for it).
+// the pad's own pink (#F472B6, the colour REBOT glows for it).
 const PAD_TONES: Record<string, { rest: string; lit: string }> = {
   happy: { rest: "bg-tb-mint-tint text-tb-ink", lit: "bg-tb-mint text-tb-ink" },
   curious: { rest: "bg-tb-cobalt-tint text-tb-ink", lit: "bg-tb-cobalt text-white" },
@@ -95,7 +95,7 @@ export function SimonSaysGame({
   onProgress,
   random = Math.random,
 }: SimonSaysGameProps) {
-  const { sessionId, playBehavior, stopBehavior, setRestingPose, holdRobot, notifyMemoryChanged } = useRevaSession();
+  const { sessionId, playBehavior, stopBehavior, setRestingPose, holdRobot, notifyMemoryChanged } = useRebotSession();
   const blockedId = useId();
   const keysHintId = useId();
 
@@ -166,7 +166,7 @@ export function SimonSaysGame({
     poseRobot(GAP_POSE);
   });
 
-  // REVA shows the sequence: lead-in, then flash and gap for every pad.
+  // REBOT shows the sequence: lead-in, then flash and gap for every pad.
   const { phase, sequence } = game;
   useEffect(() => {
     if (phase !== "showing") return;

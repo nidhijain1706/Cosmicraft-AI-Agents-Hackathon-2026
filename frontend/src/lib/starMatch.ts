@@ -2,7 +2,7 @@
  * Star Match: a memory game with face-down space cards. Flip two at a time;
  * a pair stays open, two different cards turn back over. Find every pair.
  *
- * Pure state and scoring (the component owns timers, sound and REVA), so the
+ * Pure state and scoring (the component owns timers, sound and REBOT), so the
  * rules can be tested without a browser.
  */
 

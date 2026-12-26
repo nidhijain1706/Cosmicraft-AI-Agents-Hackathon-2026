@@ -10,16 +10,16 @@
  * - The Weekly Rest Day: one per 7 days, asked for with a confirmation since
  *   it can't be undone.
  *
- * The numbers come from `useRevaStreaks()`. A compact `StreakPill` sums them up
+ * The numbers come from `useRebotStreaks()`. A compact `StreakPill` sums them up
  * on the Focus page.
  */
 
 import { useEffect, useId, useRef, useState } from "react";
 
-import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
+import { useRebotSession, useRebotStore, useRebotStreaks } from "@/components/RebotSession";
 import { ApiError } from "@/lib/api";
 import { DAILY_GOAL_MINUTES, STREAK_MILESTONES } from "@/lib/useStreaks";
-import type { StreakStatusResponse } from "@/types/reva";
+import type { StreakStatusResponse } from "@/types/rebot";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 const BUTTON =
@@ -42,7 +42,7 @@ export function isRestDayToday(streak: StreakStatusResponse): boolean {
   return streak.last_rest_date !== null && streak.last_rest_date === streak.today_date;
 }
 
-/** REVA's nudge under the daily bar, with the exact minutes left. */
+/** REBOT's nudge under the daily bar, with the exact minutes left. */
 export function dailyNudge(streak: StreakStatusResponse): string {
   const goal = streak.daily_goal_minutes;
   const left = Math.max(0, goal - streak.today_minutes);
@@ -81,8 +81,8 @@ function describeRestDayError(error: unknown): string {
 
 /** Streak, today's minutes and coins on one line, for the top of the Focus tab. */
 export function StreakPill({ className = "" }: { className?: string }) {
-  const { status, streak } = useRevaStreaks();
-  const { coins, status: storeStatus } = useRevaStore();
+  const { status, streak } = useRebotStreaks();
+  const { coins, status: storeStatus } = useRebotStore();
   if (status !== "ready" || !streak) return null;
   return (
     <p
@@ -116,8 +116,8 @@ interface Notice {
 export function StreakWidget({ className = "" }: { className?: string }) {
   const titleId = useId();
   const confirmId = useId();
-  const { playBehavior } = useRevaSession();
-  const { status, streak, restDayPending, refreshStreaks, takeRestDay } = useRevaStreaks();
+  const { playBehavior } = useRebotSession();
+  const { status, streak, restDayPending, refreshStreaks, takeRestDay } = useRebotStreaks();
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const restButtonRef = useRef<HTMLButtonElement>(null);

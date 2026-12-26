@@ -1,14 +1,14 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
-import { RevaSessionProvider } from "@/components/RevaSession";
+import { RebotSessionProvider } from "@/components/RebotSession";
 import { formatCountdown } from "@/components/app/BreakWindow";
 import { HYPE_MESSAGE, StudyBuddy, quizMessage, type StudyBuddyActions } from "@/components/app/StudyBuddy";
 import * as api from "@/lib/api";
 import { soundSynth } from "@/lib/soundSynth";
 import { render } from "@/test/render";
 import { streakStatus } from "@/test/streaks";
-import type { ChatStreamEvent, MemoryListResponse, ProactiveResponse } from "@/types/reva";
+import type { ChatStreamEvent, MemoryListResponse, ProactiveResponse } from "@/types/rebot";
 
 /**
  * The Break window's <audio>: happy-dom doesn't play sound, so play() and pause()
@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const robot = () => byTestId("study-reva")!;
+const robot = () => byTestId("study-rebot")!;
 const click = async (id: string) => {
   await act(async () => byTestId(id)!.click());
 };
@@ -74,9 +74,9 @@ async function* pending(): AsyncGenerator<ChatStreamEvent, void, undefined> {
 async function mount(topic: string | null = null) {
   const actions: StudyBuddyActions = { startSprint: vi.fn() };
   render(
-    <RevaSessionProvider>
+    <RebotSessionProvider>
       <StudyBuddy actions={actions} topic={topic} />
-    </RevaSessionProvider>,
+    </RebotSessionProvider>,
   );
   await act(async () => {});
   return actions;
@@ -134,7 +134,7 @@ describe("StudyBuddy", () => {
     // A pep talk is not a Socratic study turn.
     expect(sentMessages()[0].context?.study_mode).toBeUndefined();
 
-    // While REVA answers, the other chips wait.
+    // While REBOT answers, the other chips wait.
     expect(byTestId("buddy-quiz")!.getAttribute("aria-disabled")).toBe("true");
     await click("buddy-quiz");
     expect(sentMessages()).toHaveLength(1);
@@ -151,7 +151,7 @@ describe("StudyBuddy", () => {
 
   it("keeps the Voice and Sound buttons clickable on short windows", async () => {
     // On a short window (a laptop at 125-150% display scaling) the strip
-    // reaches up into the bottom of REVA's see-through stage. It must sit above
+    // reaches up into the bottom of REBOT's see-through stage. It must sit above
     // the stage, or the stage takes the buttons' clicks.
     await mount();
     const controls = byTestId("buddy-controls")!;
@@ -261,7 +261,7 @@ describe("the Break window", () => {
 
     await click("break-back");
     await finishBreak(5);
-    // Paused by the keyboard's media keys, say: REVA stops and Play brings it back.
+    // Paused by the keyboard's media keys, say: REBOT stops and Play brings it back.
     act(() => player()!.dispatchEvent(new Event("pause")));
     expect(dancing()).toBe("false");
     await click("break-play");

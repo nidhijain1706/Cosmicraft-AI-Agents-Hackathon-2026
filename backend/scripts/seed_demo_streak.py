@@ -1,6 +1,6 @@
-"""Seed a fresh REVA session so the next finished sprint hits a streak milestone on stage.
+"""Seed a fresh REBOT session so the next finished sprint hits a streak milestone on stage.
 
-Demo mode (REVA_ALLOW_DEMO_FAST_COINS=true) credits a sprint's scheduled length, so this
+Demo mode (REBOT_ALLOW_DEMO_FAST_COINS=true) credits a sprint's scheduled length, so this
 script can log real sprints through the public API instead of writing to the database:
 
 - two earlier local days with the full daily goal (60 minutes), giving a 2-day streak;
@@ -80,7 +80,7 @@ def _expect(status: int, body: Any, expected: int, action: str) -> Any:
         if status == 422 and "local_date" in json.dumps(body):
             hint = (
                 "\nThe backend rejected an earlier local date. Set "
-                "REVA_MAX_LOCAL_DATE_SKEW_DAYS=off in .env for rehearsal, restart, and retry."
+                "REBOT_MAX_LOCAL_DATE_SKEW_DAYS=off in .env for rehearsal, restart, and retry."
             )
         raise SeedError(f"{action} failed with HTTP {status}: {body}{hint}")
     return body
@@ -160,7 +160,7 @@ def seed_demo_streak(
         if credited != goal:
             raise SeedError(
                 f"The backend credited {credited} minutes instead of {goal}. "
-                "Set REVA_ALLOW_DEMO_FAST_COINS=true in .env, restart the backend, and retry."
+                "Set REBOT_ALLOW_DEMO_FAST_COINS=true in .env, restart the backend, and retry."
             )
     if goal > 1:  # with a 1-minute goal, "one minute short" is simply nothing logged today
         _log_sprint(

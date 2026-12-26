@@ -1,4 +1,4 @@
-"""Centralized economy, milestone, and Store catalog configuration for REVA."""
+"""Centralized economy, milestone, and Store catalog configuration for REBOT."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from enum import StrEnum
 
 
 class WearableSlot(StrEnum):
-    """Supported dress-up and stage slots for REVA (1 equipped item per slot)."""
+    """Supported dress-up and stage slots for REBOT (1 equipped item per slot)."""
 
     HEAD = "head"
     FACE = "face"
@@ -51,7 +51,7 @@ class CatalogItemDef:
     color_hex: str | None = None
     badge: StoreBadge = StoreBadge.STARTER
     theme: str | None = None
-    # True for the Paint Studio: once owned, REVA can be painted any colour.
+    # True for the Paint Studio: once owned, REBOT can be painted any colour.
     customizable: bool = False
 
 
@@ -92,12 +92,12 @@ DROWSY_THRESHOLD_SEC: int = 60
 PHONE_THRESHOLD_SEC: int = 60
 HEAD_TURNED_THRESHOLD_SEC: int = 60
 AWAY_THRESHOLD_SEC: int = 60
-# Screen Watch: about 3 minutes on a distracting or unknown site, or away from REVA's tab.
+# Screen Watch: about 3 minutes on a distracting or unknown site, or away from REBOT's tab.
 SITE_THRESHOLD_SEC: int = 180
 YAWN_COUNT_THRESHOLD: int = 3
 YAWN_WINDOW_SEC: int = 600
 WINDOW_PRESENCE_RATIO: float = 0.8
-# At least 5 minutes from one check-in to the next (counted from when REVA asked).
+# At least 5 minutes from one check-in to the next (counted from when REBOT asked).
 SIGNAL_COOLDOWN_SEC: int = 300
 STUDYING_SILENCE_SEC: int = 1500
 
@@ -207,7 +207,7 @@ _BODY, _HAND = WearableSlot.BODY, WearableSlot.HAND
 _RARE, _LEGEND = StoreBadge.RARE, StoreBadge.LEGENDARY
 
 # The first 11 items keep their original IDs, asset keys and prices (students
-# may own them); names and descriptions now match how they look on 3D REVA.
+# may own them); names and descriptions now match how they look on 3D REBOT.
 STORE_CATALOG: tuple[CatalogItemDef, ...] = (
     CatalogItemDef(
         id="face_focus_glasses",
@@ -708,14 +708,14 @@ def get_catalog_item(item_id: str) -> CatalogItemDef | None:
 
 
 def allow_demo_fast_coins() -> bool:
-    """Return True when REVA_ALLOW_DEMO_FAST_COINS enables instant/short-sprint demo rewards."""
-    raw = os.getenv("REVA_ALLOW_DEMO_FAST_COINS", "").strip().lower()
+    """Return True when REBOT_ALLOW_DEMO_FAST_COINS enables instant/short-sprint demo rewards."""
+    raw = os.getenv("REBOT_ALLOW_DEMO_FAST_COINS", "").strip().lower()
     return raw in {"1", "true", "yes", "on"}
 
 
 def get_daily_goal_minutes() -> int:
     """Return configured daily study target in minutes (default 60)."""
-    raw = os.getenv("REVA_DAILY_GOAL_MINUTES", "").strip()
+    raw = os.getenv("REBOT_DAILY_GOAL_MINUTES", "").strip()
     if raw:
         try:
             parsed = int(raw)
@@ -728,7 +728,7 @@ def get_daily_goal_minutes() -> int:
 
 def get_coins_per_25m() -> int:
     """Return configured coins earned per 25-minute completed sprint (default 20)."""
-    raw = os.getenv("REVA_COINS_PER_25M", "").strip()
+    raw = os.getenv("REBOT_COINS_PER_25M", "").strip()
     if raw:
         try:
             parsed = int(raw)
@@ -771,9 +771,9 @@ def get_max_local_date_skew_days() -> int | None:
     On by default: one far-future local_date would otherwise become the stored "today" and
     freeze the student's streak, because later (real) dates then look like the past.
     Real timezones are within ~14h of UTC, so 2 days never blocks a genuine student.
-    Set REVA_MAX_LOCAL_DATE_SKEW_DAYS=off to disable (e.g. tests pinned to fixed dates).
+    Set REBOT_MAX_LOCAL_DATE_SKEW_DAYS=off to disable (e.g. tests pinned to fixed dates).
     """
-    raw = os.getenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "").strip().lower()
+    raw = os.getenv("REBOT_MAX_LOCAL_DATE_SKEW_DAYS", "").strip().lower()
     if raw in {"off", "none", "disabled"}:
         return None
     if raw:

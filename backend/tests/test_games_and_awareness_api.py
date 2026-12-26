@@ -38,11 +38,11 @@ from app.repositories.activities_repo import ActivitiesRepository
 @pytest.fixture()
 def temp_db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Configure an isolated temporary SQLite database with mock LLM and pinned-date support."""
-    db_file = tmp_path / "reva_games_awareness_test.db"
+    db_file = tmp_path / "rebot_games_awareness_test.db"
     monkeypatch.setenv("SQLITE_DB_PATH", str(db_file))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    monkeypatch.delenv("REVA_ALLOW_DEMO_FAST_COINS", raising=False)
-    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "off")
+    monkeypatch.delenv("REBOT_ALLOW_DEMO_FAST_COINS", raising=False)
+    monkeypatch.setenv("REBOT_MAX_LOCAL_DATE_SKEW_DAYS", "off")
     return db_file
 
 
@@ -763,7 +763,7 @@ def test_legacy_db_migration_adds_game_scores_metadata_and_awareness_table(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """init_db idempotently migrates an older DB lacking game_scores.metadata_json."""
-    monkeypatch.setenv("REVA_MAX_LOCAL_DATE_SKEW_DAYS", "off")
+    monkeypatch.setenv("REBOT_MAX_LOCAL_DATE_SKEW_DAYS", "off")
     legacy_db = tmp_path / "legacy.db"
     with sqlite3.connect(legacy_db) as conn:
         conn.execute(

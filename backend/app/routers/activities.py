@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.repositories.activities_repo import ActivitiesRepository
 from app.repositories.streaks_repo import LocalDateOutOfRangeError
-from app.routers.chat import RevaServiceDep
+from app.routers.chat import RebotServiceDep
 from app.routers.streaks import _validate_query_local_date
 from app.schemas.activities import (
     FocusAwarenessCheckinRequest,
@@ -86,7 +86,7 @@ def start_focus(
 async def complete_focus(
     payload: FocusCompleteRequest,
     repo: ActivitiesRepoDep,
-    service: RevaServiceDep,
+    service: RebotServiceDep,
 ) -> FocusCompleteResponse:
     """Mark a focus sprint completed or cancelled and update focus_stat memories."""
     try:
@@ -276,7 +276,7 @@ def log_focus_awareness_checkin(
 )
 async def focus_awareness_checkin(
     payload: FocusAwarenessCheckinRequest,
-    service: RevaServiceDep,
+    service: RebotServiceDep,
 ) -> FocusAwarenessCheckinResponse:
     """Orchestrate a warm, non-judgmental Focus Awareness check-in with zero penalties."""
     try:
@@ -307,7 +307,7 @@ async def focus_awareness_checkin(
 )
 async def generate_quiz_questions(
     payload: QuizGenerateRequest,
-    service: RevaServiceDep,
+    service: RebotServiceDep,
 ) -> QuizGenerateResponse:
     """Generate Quick Quiz Dash trivia questions with deterministic offline fallback."""
     return await service.generate_quiz_questions(

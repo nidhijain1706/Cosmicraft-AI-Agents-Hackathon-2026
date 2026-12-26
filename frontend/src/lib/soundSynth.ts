@@ -1,5 +1,5 @@
 /**
- * Zero-dependency Web Audio synth for REVA's sound presets (PRD FR-04).
+ * Zero-dependency Web Audio synth for REBOT's sound presets (PRD FR-04).
  *
  * Browser autoplay rules (PRD 11.2):
  * - No `AudioContext` is created until the first user gesture, so the browser
@@ -16,7 +16,7 @@
  * plays while audio is unlocked and unmuted, and it fades in and out.
  */
 
-import { SOUND_PRESETS, type SoundPreset } from "@/types/reva";
+import { SOUND_PRESETS, type SoundPreset } from "@/types/rebot";
 
 /**
  * - `locked`: waiting for the first user gesture.
@@ -40,11 +40,11 @@ export interface SoundSynthOptions {
   getAudioContextClass?: () => (new () => AudioContext) | undefined;
   /** Where the mute preference is persisted. `null` disables persistence. */
   storage?: MuteStorage | null;
-  /** Master volume in [0, 1]. Kept low: REVA should never be intrusive. */
+  /** Master volume in [0, 1]. Kept low: REBOT should never be intrusive. */
   volume?: number;
 }
 
-export const MUTE_STORAGE_KEY = "reva:sound-muted";
+export const MUTE_STORAGE_KEY = "rebot:sound-muted";
 
 /** Events browsers accept as user activation for starting audio. */
 const UNLOCK_EVENTS = ["pointerdown", "pointerup", "keydown", "touchend", "click"] as const;
@@ -64,7 +64,7 @@ const AMBIENT_LOOP_S = 4;
 const AMBIENT_FADE_IN_S = 1.5;
 const AMBIENT_FADE_OUT_S = 0.4;
 /**
- * Ambient level before the master volume. Still a soft bed under REVA's sounds
+ * Ambient level before the master volume. Still a soft bed under REBOT's sounds
  * (it peaks near her chime), but loud enough to hear on laptop speakers: at
  * 0.25 it measured about -43 dBFS above 200 Hz, where those speakers start.
  */

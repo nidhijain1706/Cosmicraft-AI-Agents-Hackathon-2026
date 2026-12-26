@@ -1,4 +1,4 @@
-"""Pydantic v2 schemas and safe fallback preset for REVA behavior generation."""
+"""Pydantic v2 schemas and safe fallback preset for REBOT behavior generation."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ AgentName = Literal["memory", "personality", "author", "tester", "orchestrator"]
 
 
 class EyePreset(StrEnum):
-    """Supported parametric SVG eye expressions for REVA."""
+    """Supported parametric SVG eye expressions for REBOT."""
 
     NEUTRAL = "neutral"
     HAPPY = "happy"
@@ -27,7 +27,7 @@ class EyePreset(StrEnum):
 
 
 class SoundPreset(StrEnum):
-    """Supported Web Audio API sound cues for REVA."""
+    """Supported Web Audio API sound cues for REBOT."""
 
     NONE = "none"
     CHIME = "chime"
@@ -39,7 +39,7 @@ class SoundPreset(StrEnum):
 
 
 class TriggerType(StrEnum):
-    """Events that can trigger a REVA behavior."""
+    """Events that can trigger a REBOT behavior."""
 
     USER_CHAT = "user_chat"
     MOOD_CHANGE = "mood_change"
@@ -60,7 +60,7 @@ class TriggerSpec(BaseModel):
 
 
 class Keyframe(BaseModel):
-    """Single hardware-portable animation frame for REVA.
+    """Single hardware-portable animation frame for REBOT.
 
     Unknown fields are rejected so drafts cannot smuggle browser-specific
     (CSS/DOM) instructions past the Tester (PRD Section 9, Hardware Portability).
@@ -76,7 +76,7 @@ class Keyframe(BaseModel):
 
 
 class BehaviorJSON(BaseModel):
-    """Hardware-portable behavior script executed by REVA's simulator."""
+    """Hardware-portable behavior script executed by REBOT's simulator."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -103,7 +103,7 @@ class MemoryFact(BaseModel):
 
 
 class PersonalityState(BaseModel):
-    """REVA's current mood, energy, and persona directives.
+    """REBOT's current mood, energy, and persona directives.
 
     Trait meters are integers in [0, 100] per docs/API_CONTRACTS.md.
     """

@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🤖 REVA: the study buddy that sits on your desk
+# 🤖 REBOT: the study buddy that sits on your desk
 
 **Remembers your exam. Sits with you for 60 minutes a day. Notices when you drift, and asks kindly.**
 
@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/nidhijain1706/Cosmicraft-AI-Agents-Hackathon-2026/actions/workflows/ci.yml/badge.svg)](https://github.com/nidhijain1706/Cosmicraft-AI-Agents-Hackathon-2026/actions/workflows/ci.yml) ![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs) ![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black) ![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.11-009688?logo=fastapi&logoColor=white) ![Gemini](https://img.shields.io/badge/Gemini-2.5%20Flash-4285F4?logo=googlegemini&logoColor=white) ![MediaPipe](https://img.shields.io/badge/MediaPipe-on--device-0097A7?logo=google&logoColor=white) ![three.js](https://img.shields.io/badge/three.js-3D-000000?logo=threedotjs)
 
-<img src="docs/media/landing-scroll.gif" alt="Scrolling through REVA's landing page: a 3D isometric desk that changes scene as you scroll, from the hero desk to a notebook showing what REVA remembers about the student, a focus timer and Simon Says pads, and REVA trying on a beanie in the wardrobe" width="880">
+<img src="docs/media/landing-scroll.gif" alt="Scrolling through REBOT's landing page: a 3D isometric desk that changes scene as you scroll, from the hero desk to a notebook showing what REBOT remembers about the student, a focus timer and Simon Says pads, and REBOT trying on a beanie in the wardrobe" width="880">
 
 <sub>The landing page: one 3D desk that changes scene as you scroll. Every object on it is a link, and the notebook shows the student's own facts from the backend.</sub>
 
@@ -21,7 +21,7 @@
 - [The problem](#-the-problem)
 - [Our solution](#-our-solution)
 - [Spotlight: Focus Mode, Focus Cam, Screen Watch and Streaks](#-spotlight-focus-mode-focus-cam-screen-watch-and-daily-streaks)
-- [Everything else REVA does](#-everything-else-reva-does)
+- [Everything else REBOT does](#-everything-else-rebot-does)
 - [How it's built](#-how-its-built)
 - [Built with AI: Google AI Pro (Antigravity) and Claude (Opus)](#-built-with-ai-google-ai-pro-antigravity-and-claude-opus)
 - [Quick start](#-quick-start)
@@ -43,40 +43,40 @@ Studying alone is hard, and most study tools don't help with the hard part.
 
 ## 💡 Our solution
 
-**REVA** is an AI study companion with a face: a small robot who lives on your desk, remembers you, and studies *with* you.
+**REBOT** is an AI study companion with a face: a small robot who lives on your desk, remembers you, and studies *with* you.
 
 | | Pillar | What it means for the student |
 | :---: | :--- | :--- |
-| ⏱️ | **Focus Mode** | Pomodoro sprints with REVA beside you, holding focused eyes, and gentle check-ins when you need one |
+| ⏱️ | **Focus Mode** | Pomodoro sprints with REBOT beside you, holding focused eyes, and gentle check-ins when you need one |
 | 📷 | **Focus Cam** *(opt-in)* | Notices when you're away, sleepy, turned away or on your phone, **entirely on your device** |
 | 🖥️ | **Screen Watch** *(opt-in)* | Notices when a distracting site or another tab has held you too long, and only ever sees site names |
 | 🔥 | **Daily Streaks** | 60 minutes a day keeps the streak. Milestones, freezes and a weekly rest day make it a habit, not a punishment |
 | 🧠 | **Memory** | Your name, subject, exam date, weak topics and preferences carry across sessions, and you can see and edit all of it |
-| 🎮 | **Breaks and rewards** | Simon Says, Star Match and Quick Quiz Dash on breaks; coins buy outfits for REVA in the Wardrobe |
+| 🎮 | **Breaks and rewards** | Simon Says, Star Match and Quick Quiz Dash on breaks; coins buy outfits for REBOT in the Wardrobe |
 
-The rule behind every feature: **REVA never punishes.** Nothing takes away coins, breaks a streak or shames you. Every check-in asks warmly and has an easy way out.
+The rule behind every feature: **REBOT never punishes.** Nothing takes away coins, breaks a streak or shames you. Every check-in asks warmly and has an easy way out.
 
 ---
 
 ## ⭐ Spotlight: Focus Mode, Focus Cam, Screen Watch and Daily Streaks
 
 <div align="center">
-<img src="docs/media/focus-mode.gif" alt="The Focus page: the student starts a 25-minute sprint on Eigenvalues, turns on Focus Cam and reads its privacy consent, turns on Screen Watch, scrolls to the Daily Streak card showing a 2-day streak and 59 of 60 minutes today, and then REVA checks in gently with I'm fine, Short rest, Not now and That's not right buttons" width="880">
+<img src="docs/media/focus-mode.gif" alt="The Focus page: the student starts a 25-minute sprint on Eigenvalues, turns on Focus Cam and reads its privacy consent, turns on Screen Watch, scrolls to the Daily Streak card showing a 2-day streak and 59 of 60 minutes today, and then REBOT checks in gently with I'm fine, Short rest, Not now and That's not right buttons" width="880">
 
-<sub>A real run, with a test camera that shows no face. Focus Cam notices nobody is at the desk and REVA checks in after a minute. The wait is sped up in the GIF.</sub>
+<sub>A real run, with a test camera that shows no face. Focus Cam notices nobody is at the desk and REBOT checks in after a minute. The wait is sped up in the GIF.</sub>
 </div>
 
 ### ⏱️ Focus Mode: a study partner, not just a timer
 - **Pick a sprint:** 25/5 Pomodoro, 45/5 Deep work, 50/10 Long or 90/15 Flow, with an optional topic ("Eigenvalues") and brown-noise ambient sound.
-- **REVA focuses with you:** her eyes switch to *focused* while the timer runs, and she celebrates when you finish.
-- **A check-in at the end:** "Did you finish Eigenvalues?" *Yes* is saved as progress; *Still working on it* saves it as a weak topic and offers **Ask REVA for help**, which opens Study Mode.
-- **Breaks that pull you back:** a break offers Simon Says. When it ends, REVA asks *"ready for round 2?"* so a break doesn't turn into doomscrolling.
+- **REBOT focuses with you:** her eyes switch to *focused* while the timer runs, and she celebrates when you finish.
+- **A check-in at the end:** "Did you finish Eigenvalues?" *Yes* is saved as progress; *Still working on it* saves it as a weak topic and offers **Ask REBOT for help**, which opens Study Mode.
+- **Breaks that pull you back:** a break offers Simon Says. When it ends, REBOT asks *"ready for round 2?"* so a break doesn't turn into doomscrolling.
 - **Every completed sprint pays +20 coins** per 25 minutes of real study.
 
 ### 📷 Focus Cam: notices, never records
 Runs Google's **MediaPipe** (Face Landmarker and Object Detector) **inside the browser**, a few times a second. It looks for five things:
 
-| Signal | How it's detected | REVA checks in after |
+| Signal | How it's detected | REBOT checks in after |
 | :--- | :--- | :---: |
 | 🚶 Away from the desk | no face in view | 1 minute |
 | 😴 Sleepy / eyes closed | eye aspect ratio and blink blendshapes, plus a drooping head | 1 minute |
@@ -88,15 +88,15 @@ Runs Google's **MediaPipe** (Face Landmarker and Object Detector) **inside the b
   - a signal must hold for 80% of its window, so blinks and glare don't count;
   - looking down at paper is ignored for the first 2 minutes;
   - a dozing face the tracker briefly loses still counts as asleep, so naps are caught.
-- **Spaced out:** at least **5 minutes between check-ins**. If you're still on your phone, REVA asks again 5 minutes later, never sooner.
-- **Easy outs:** **I'm fine**, **Short rest**, **Not now**, and **That's not right**, which apologises and saves a hint so REVA learns (for example "often reads with head down").
+- **Spaced out:** at least **5 minutes between check-ins**. If you're still on your phone, REBOT asks again 5 minutes later, never sooner.
+- **Easy outs:** **I'm fine**, **Short rest**, **Not now**, and **That's not right**, which apologises and saves a hint so REBOT learns (for example "often reads with head down").
 
 > 🔒 **Your video never leaves your device.** No frames, snapshots or recordings are stored or uploaded; only a tiny text signal like `"drowsy"` is sent. It's **off by default**, needs a plain-language consent, shows a **"Camera on"** light, pauses itself during breaks and games, and turns off in one click. The models only download after you say yes.
 
 ### 🖥️ Screen Watch: knows site names, nothing more
 Two ways to run it:
-- **Tab only** (any browser, nothing to install): REVA only knows when *her* tab is hidden. She checks in if you've been away from it for about 3 minutes.
-- **Chrome extension** ([`extensions/reva-screen-watch`](./extensions/reva-screen-watch/README.md)): sends only the active tab's **site name** (like `youtube.com`), so REVA can tell study sites from distractions. It never sends pages, titles, search queries or screenshots.
+- **Tab only** (any browser, nothing to install): REBOT only knows when *her* tab is hidden. She checks in if you've been away from it for about 3 minutes.
+- **Chrome extension** ([`extensions/rebot-screen-watch`](./extensions/rebot-screen-watch/README.md)): sends only the active tab's **site name** (like `youtube.com`), so REBOT can tell study sites from distractions. It never sends pages, titles, search queries or screenshots.
 - **Your own site lists:** mark sites as study or distraction. Full URLs are rejected, with a suggestion to use just the site name.
 
 ### 🔥 Daily Streaks: a habit you want to keep
@@ -107,23 +107,23 @@ Two ways to run it:
 
 ---
 
-## 🧩 Everything else REVA does
+## 🧩 Everything else REBOT does
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/today.png" alt="Today page: Linear Algebra, exam on Friday, 59 of 60 minutes, Start a 25-minute sprint, 2-day streak, and REVA in a yellow outfit"></td>
-<td width="50%"><img src="docs/media/study.png" alt="Study page: REVA welcomes Maya back, mentions her Simon Says score, offers a 60-second recall quiz on Eigenvalues and notes the Friday exam and the streak"></td>
+<td width="50%"><img src="docs/media/today.png" alt="Today page: Linear Algebra, exam on Friday, 59 of 60 minutes, Start a 25-minute sprint, 2-day streak, and REBOT in a yellow outfit"></td>
+<td width="50%"><img src="docs/media/study.png" alt="Study page: REBOT welcomes Maya back, mentions her Simon Says score, offers a 60-second recall quiz on Eigenvalues and notes the Friday exam and the streak"></td>
 </tr>
 <tr>
 <td><b>Today:</b> your goal for the day, your subject and exam, and what's up next.</td>
 <td><b>Study:</b> a tutor that remembers you. Study Mode explains step by step and ends with a check-in question. Voice in and out, "Quiz me", "Hype me" and dance breaks.</td>
 </tr>
 <tr>
-<td><img src="docs/media/wardrobe.png" alt="Wardrobe page: a turnable 3D REVA with the store of themes, headwear, outfits, accessories, body colors and world items"></td>
+<td><img src="docs/media/wardrobe.png" alt="Wardrobe page: a turnable 3D REBOT with the store of themes, headwear, outfits, accessories, body colors and world items"></td>
 <td>
-<b>Wardrobe:</b> 57 items in 7 slots (head, face, back, body, hand, colour, world), a Paint Studio, free previews of whole outfits before buying, and a 3D REVA you can turn round.<br><br>
-<b>Games:</b> Simon Says played on REVA's own face, Star Match (memory) and Quick Quiz Dash. +5 coins each, up to 25 a day.<br><br>
-<b>Memory:</b> every fact REVA keeps about you, grouped and editable, with REVA's live mood. Delete anything, or reset everything.
+<b>Wardrobe:</b> 57 items in 7 slots (head, face, back, body, hand, colour, world), a Paint Studio, free previews of whole outfits before buying, and a 3D REBOT you can turn round.<br><br>
+<b>Games:</b> Simon Says played on REBOT's own face, Star Match (memory) and Quick Quiz Dash. +5 coins each, up to 25 a day.<br><br>
+<b>Memory:</b> every fact REBOT keeps about you, grouped and editable, with REBOT's live mood. Delete anything, or reset everything.
 </td>
 </tr>
 </table>
@@ -154,11 +154,11 @@ flowchart LR
 ```
 
 ### The agent pipeline
-Every chat reply goes through four agents, and REVA's reactions to sprints, check-ins, purchases and streak milestones go through the same Author → Tester check:
+Every chat reply goes through four agents, and REBOT's reactions to sprints, check-ins, purchases and streak milestones go through the same Author → Tester check:
 1. **Memory agent:** pulls out facts worth keeping (subject, exam date, weak topic, preferences) and saves them.
-2. **Personality agent:** sets REVA's mood and tone from what she knows and what just happened.
-3. **Author agent:** writes the reply *and* REVA's animation as structured `BehaviorJSON` (eyes, colours, moves, sounds).
-4. **Tester agent:** checks the draft against a schema and **eye-safety rules**, for example no flashing faster than 250 ms. Unsafe drafts go back to the Author until they pass; if they never do, REVA plays a pre-checked safe animation.
+2. **Personality agent:** sets REBOT's mood and tone from what she knows and what just happened.
+3. **Author agent:** writes the reply *and* REBOT's animation as structured `BehaviorJSON` (eyes, colours, moves, sounds).
+4. **Tester agent:** checks the draft against a schema and **eye-safety rules**, for example no flashing faster than 250 ms. Unsafe drafts go back to the Author until they pass; if they never do, REBOT plays a pre-checked safe animation.
 
 ### Tech stack
 
@@ -191,12 +191,12 @@ More detail: [Architecture](./docs/ARCHITECTURE.md) · [API contracts](./docs/AP
 
 ## 🤝 Built with AI: Google AI Pro (Antigravity) and Claude (Opus)
 
-We built REVA as a four-person team working alongside AI coding assistants:
+We built REBOT as a four-person team working alongside AI coding assistants:
 
 - **Google AI Pro, with the Antigravity agentic IDE:** used for building features, prototyping UI and working across the codebase from the editor.
 - **Claude (Opus), via Claude Code:** used for implementing and reviewing changes, finding bugs, writing tests, testing the app end to end in a real browser, and polishing documentation (including this README and its GIFs).
 
-Every AI-assisted change went through the same process as ours: a pull request, the full test suite, CI and a human review before merging. Inside the app, REVA's own replies come from **Google Gemini 2.5 Flash**, the provider set in `.env.example`.
+Every AI-assisted change went through the same process as ours: a pull request, the full test suite, CI and a human review before merging. Inside the app, REBOT's own replies come from **Google Gemini 2.5 Flash**, the provider set in `.env.example`.
 
 ---
 
@@ -205,11 +205,11 @@ Every AI-assisted change went through the same process as ours: a pull request, 
 ### Option A: Docker (one command)
 ```bash
 # Optional: cp .env.example .env, then set LLM_PROVIDER and its API key (or LLM_PROVIDER=mock).
-# With no .env, REVA uses the offline mock LLM.
+# With no .env, REBOT uses the offline mock LLM.
 docker compose -f infra/docker-compose.yml up --build
 ```
 Open http://localhost:3000 (the API is on http://localhost:8000). Memories are stored in SQLite on the
-`reva_data` volume and survive restarts; `docker compose -f infra/docker-compose.yml down -v`
+`rebot_data` volume and survive restarts; `docker compose -f infra/docker-compose.yml down -v`
 erases them. Details: [infra/README.md](./infra/README.md).
 
 ### Option B: Local dev servers
@@ -255,11 +255,11 @@ agent eval suite (offline mock LLM, no report files written). CI also runs `npm 
 | Study | `/app/study` | Chat with memory, Study Mode, voice, quizzes, breaks |
 | Focus | `/app/focus` | Sprint timer, Focus Cam, Screen Watch, Daily Streak |
 | Games | `/app/games` | Simon Says, Star Match, Quick Quiz Dash |
-| Wardrobe | `/app/wardrobe` | Store, Paint Studio, turnable 3D REVA |
-| Memory | `/app/memory` | Everything REVA remembers, editable |
+| Wardrobe | `/app/wardrobe` | Store, Paint Studio, turnable 3D REBOT |
+| Memory | `/app/memory` | Everything REBOT remembers, editable |
 | Privacy | `/privacy` | What Focus Cam and Screen Watch can and can't see |
 
-Want to show REVA live? Step-by-step scripts are in [docs/DEMO_SCRIPTS.md](./docs/DEMO_SCRIPTS.md).
+Want to show REBOT live? Step-by-step scripts are in [docs/DEMO_SCRIPTS.md](./docs/DEMO_SCRIPTS.md).
 
 ---
 
@@ -270,7 +270,7 @@ Cosmicraft-AI-Agents-Hackathon-2026/
 ├── agents/       # Agent pipeline (Memory, Personality, Author, Tester), prompts, LLM client
 ├── backend/      # FastAPI service, SQLite repositories, schemas and tests
 ├── frontend/     # Next.js app, 3D landing desk, Focus Cam, games, wardrobe
-├── extensions/   # REVA Screen Watch Chrome extension (MV3)
+├── extensions/   # REBOT Screen Watch Chrome extension (MV3)
 ├── evals/        # Agent eval datasets and scoring
 ├── infra/        # Docker Compose
 └── docs/         # Architecture, API contracts, privacy decisions, demo scripts, media

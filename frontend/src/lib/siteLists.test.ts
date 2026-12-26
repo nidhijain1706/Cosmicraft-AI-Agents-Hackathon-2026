@@ -80,7 +80,7 @@ describe("siteLists: sorting a site", () => {
 
   it("counts a site on both lists as study, and REBOT's own site as study", () => {
     expect(categorizeHost("both.com", { allowlist: ["both.com"], blocklist: ["both.com"] })).toBe("study");
-    expect(categorizeHost("reva.example.org", lists, "reva.example.org")).toBe("study");
+    expect(categorizeHost("rebot.example.org", lists, "rebot.example.org")).toBe("study");
   });
 
   it("adds a confirmed study site to the allowlist and takes it off the blocklist", () => {

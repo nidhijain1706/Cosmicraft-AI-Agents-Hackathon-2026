@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Memory Dashboard (PRD FR-17, AC-5): what REVA remembers and how REVA feels.
+ * Memory Dashboard (PRD FR-17, AC-5): what REBOT remembers and how REBOT feels.
  *
  * - Loads `GET /v1/memory` and reloads whenever the session reports a memory
  *   change (chat extractions, focus sprints, Simon Says), so it stays live.
@@ -12,9 +12,9 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { useRevaSession, useRevaStore, useRevaStreaks } from "@/components/RevaSession";
+import { useRebotSession, useRebotStore, useRebotStreaks } from "@/components/RebotSession";
 import { ApiError, deleteMemory, listMemories, resetMemories, updateMemory } from "@/lib/api";
-import { MEMORY_CATEGORIES, type MemoryCategory, type MemoryFact, type PersonalityState } from "@/types/reva";
+import { MEMORY_CATEGORIES, type MemoryCategory, type MemoryFact, type PersonalityState } from "@/types/rebot";
 
 export const CATEGORY_LABELS: Readonly<Record<MemoryCategory, string>> = {
   profile: "About you",
@@ -64,9 +64,9 @@ function loadError(error: unknown): string {
 }
 
 export function MemoryDashboard() {
-  const { sessionId, memoryVersion, clearTranscript, busy } = useRevaSession();
-  const { refreshStoreState, clearPreview } = useRevaStore();
-  const { refreshStreaks } = useRevaStreaks();
+  const { sessionId, memoryVersion, clearTranscript, busy } = useRebotSession();
+  const { refreshStoreState, clearPreview } = useRebotStore();
+  const { refreshStreaks } = useRebotStreaks();
   const titleId = useId();
   const editLabelId = useId();
 
@@ -250,7 +250,7 @@ export function MemoryDashboard() {
       setRefreshCount((n) => n + 1);
       // The stored chat history is gone too, so the transcript starts empty.
       clearTranscript();
-      // So are the coins, wardrobe and streak: REVA takes off what she was wearing.
+      // So are the coins, wardrobe and streak: REBOT takes off what she was wearing.
       clearPreview();
       void refreshStoreState();
       void refreshStreaks();
