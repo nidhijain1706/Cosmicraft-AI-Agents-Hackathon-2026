@@ -15,10 +15,11 @@ import { ActivityLockProvider, useActivityLock } from "@/components/activityLock
 import { ChatPanel } from "@/components/ChatPanel";
 import { FocusAwarenessProvider } from "@/components/FocusAwareness";
 import { RevaSessionProvider } from "@/components/RevaSession";
-import { ScreenWatchControl } from "@/components/ScreenWatchControl";
+import { ScreenWatchControl, thresholdWords } from "@/components/ScreenWatchControl";
 import type { AwarenessSignalEvent } from "@/lib/checkInEngine";
 import { createScreenWatcher, DEFAULT_REVA_EXTENSION_ID, type ExtensionPort, type ScreenWatchMode } from "@/lib/screenWatcher";
 import { defaultSiteLists, normalizeHostname, type SiteCategory, type SiteLists } from "@/lib/siteLists";
+import { AWARENESS_THRESHOLDS_STORAGE_KEY, DEFAULT_AWARENESS_THRESHOLDS } from "@/lib/awarenessConfig";
 import { SCREEN_WATCH_CONSENT_KEY } from "@/lib/useFocusAwareness";
 import { installFakeSpeech } from "@/test/fakeSpeech";
 import { installMemoryStorage } from "@/test/memoryStorage";
@@ -94,7 +95,7 @@ const SITE_REPLIES = (host?: string) => [
   { id: "false_alarm", label: "That's not right", action: "false_alarm" },
 ];
 
-let server: { lists: SiteLists; screenWatchEnabled: boolean };
+let server: { lists: SiteLists; screenWatchEnabled: boolean; siteThresholdSec: number };
 
 function backendReply(body: AwarenessCheckinRequest) {
   const host = body.host ?? undefined;
@@ -169,7 +170,7 @@ function settingsBody() {
       phone_threshold_sec: 180,
       head_turned_threshold_sec: 180,
       away_threshold_sec: 180,
-      site_threshold_sec: 180,
+      site_threshold_sec: server.siteThresholdSec,
       yawn_count_threshold: 3,
       yawn_window_sec: 600,
       window_presence_ratio: 0.8,
@@ -344,7 +345,7 @@ let storage: ReturnType<typeof installMemoryStorage>;
 beforeEach(() => {
   storage = installMemoryStorage();
   installFakeSpeech();
-  server = { lists: defaultSiteLists(), screenWatchEnabled: false };
+  server = { lists: defaultSiteLists(), screenWatchEnabled: false, siteThresholdSec: 180 };
   backendDown = false;
   checkinGate = null;
   extension.installed = true;
@@ -443,6 +444,22 @@ describe("ScreenWatchControl: consent, the light and Pause/Off", () => {
     expect(byTestId("screen-watch-indicator")?.textContent).toBe("Screen watch on· Extension connected");
     expect(storage.store.get(SCREEN_WATCH_CONSENT_KEY)).toBe("v1");
     expect(requests("/v1/focus/awareness/settings").map((r) => r.body?.screen_watch_enabled)).toEqual([undefined, true]);
+  });
+
+  it("says the real check-in time: the saved setting while off, the backend's once on", async () => {
+    expect([60, 120, 180, 90].map(thresholdWords)).toEqual(["1 minute", "2 minutes", "3 minutes", "90 seconds"]);
+    storage.store.set(
+      AWARENESS_THRESHOLDS_STORAGE_KEY,
+      JSON.stringify({ ...DEFAULT_AWARENESS_THRESHOLDS, site_threshold_sec: 60 }),
+    );
+    server.siteThresholdSec = 120;
+    render(<Harness />);
+    await flush();
+    expect(byTestId("screen-watch-status")?.textContent).toMatch(/has held you for 1 minute, and check in kindly/);
+    await click("screen-watch-on");
+    await click("screen-watch-consent-accept");
+    await flush();
+    expect(byTestId("screen-watch-status")?.textContent).toMatch(/holds you for 2 minutes\./);
   });
 
   it("without the extension it uses tab visibility, and says so", async () => {

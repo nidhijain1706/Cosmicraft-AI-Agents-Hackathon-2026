@@ -35,7 +35,7 @@ describe("REBOT Screen Watch manifest: minimum permissions", () => {
 
   it("lets only REBOT on this computer connect (localhost), never every site", () => {
     expect(manifest.externally_connectable).toEqual({
-      matches: ["http://localhost:3000/*", "http://127.0.0.1:3000/*"],
+      matches: ["http://localhost:3000/*", "http://127.0.0.1:3000/*", "http://localhost:3010/*", "http://127.0.0.1:3010/*"],
     });
   });
 
@@ -206,7 +206,7 @@ describe("REBOT Screen Watch worker: hostnames only", () => {
 
   it("refuses REBOT look-alikes on other localhost ports (another local app can't listen in)", async () => {
     const w = loadWorker();
-    const others = ["http://localhost:5173", "http://127.0.0.1:8080", "http://localhost", "https://localhost:3000"].map(
+    const others = ["http://localhost:5173", "http://127.0.0.1:8080", "http://localhost", "https://localhost:3000", "http://localhost:3011", "http://localhost:30100"].map(
       (origin) => w.connect(origin),
     );
     await w.settle();
@@ -215,6 +215,7 @@ describe("REBOT Screen Watch worker: hostnames only", () => {
       expect(other.sent).toEqual([]);
     }
     expect(w.connect("http://127.0.0.1:3000").port.disconnected).toBe(false);
+    expect(w.connect("http://localhost:3010").port.disconnected).toBe(false);
   });
 
   it("after a reconnect, still says when the student comes back to REBOT (per-connection memory)", async () => {

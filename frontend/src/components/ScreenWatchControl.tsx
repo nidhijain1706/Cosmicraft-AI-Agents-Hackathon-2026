@@ -35,7 +35,7 @@ export function ScreenWatchControl() {
   const headingId = useId();
   const listsId = useId();
   if (!awareness) return null;
-  const { screenState, screenMode, pausedFor } = awareness;
+  const { screenState, screenMode, pausedFor, siteThresholdSec } = awareness;
 
   function handleTurnOn() {
     if (!awareness) return;
@@ -86,7 +86,7 @@ export function ScreenWatchControl() {
 
       {/* Always in the page, so screen readers announce it when Screen Watch turns on, pauses or stops. */}
       <p role="status" className="text-[16.5px] leading-relaxed text-tb-ink" data-testid="screen-watch-status">
-        {statusText(screenState, screenMode, pausedFor)}
+        {statusText(screenState, screenMode, pausedFor, siteThresholdSec)}
       </p>
 
       <div className="flex flex-wrap gap-3">
@@ -161,12 +161,25 @@ export function ScreenWatchControl() {
   );
 }
 
-function statusText(state: ScreenWatchState, mode: ScreenWatchMode | null, pausedFor: "break" | "game" | null): string {
+/** A check-in threshold in words: "1 minute", "2 minutes", "90 seconds". */
+export function thresholdWords(seconds: number): string {
+  if (seconds % 60 !== 0) return `${seconds} seconds`;
+  const minutes = seconds / 60;
+  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+}
+
+function statusText(
+  state: ScreenWatchState,
+  mode: ScreenWatchMode | null,
+  pausedFor: "break" | "game" | null,
+  thresholdSec: number,
+): string {
+  const after = thresholdWords(thresholdSec);
   switch (state) {
     case "on":
       return mode === "extension"
-        ? "REBOT sees the site you're on (just its name). She'll ask kindly if a distracting or unfamiliar site holds you for about 3 minutes."
-        : "REBOT only knows when you leave this tab, and checks in if you're away from it for about 3 minutes. Add the REBOT Screen Watch extension (Chrome) so she can tell study sites from distractions.";
+        ? `REBOT sees the site you're on (just its name). She'll ask kindly if a distracting or unfamiliar site holds you for ${after}.`
+        : `REBOT only knows when you leave this tab, and checks in if you're away from it for ${after}. Add the REBOT Screen Watch extension (Chrome) so she can tell study sites from distractions.`;
     case "paused":
       return "Screen Watch is paused. REBOT isn't looking until you resume.";
     case "auto_paused":
@@ -174,7 +187,7 @@ function statusText(state: ScreenWatchState, mode: ScreenWatchMode | null, pause
         ? "Paused while you play. It comes back after your game."
         : "Paused for your break: watch anything you like. It comes back when the break ends.";
     default:
-      return "Off. Turn it on and REBOT can notice when a distracting site or another tab has held you for a while, and check in kindly.";
+      return `Off. Turn it on and REBOT can notice when a distracting site or another tab has held you for ${after}, and check in kindly.`;
   }
 }
 
