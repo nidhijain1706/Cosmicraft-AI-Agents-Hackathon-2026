@@ -17,7 +17,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en" className={`h-full antialiased ${fontVariables}`}>
-      <body className="min-h-full bg-[#f3f5fa] font-sans text-[#121a33]">{children}</body>
+      {/* Browser extensions (Grammarly, translators, password managers) add attributes to <body>
+          before React hydrates; this only silences that one element's attribute mismatch. */}
+      <body suppressHydrationWarning className="min-h-full bg-[#f3f5fa] font-sans text-[#121a33]">
+        {children}
+      </body>
     </html>
   );
 }

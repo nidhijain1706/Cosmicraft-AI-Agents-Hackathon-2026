@@ -32,6 +32,7 @@ import { logAwarenessCheckin, requestAwarenessCheckin, updateAwarenessSettings, 
 import {
   AWARENESS_TIMING,
   cacheThresholds,
+  DEFAULT_AWARENESS_THRESHOLDS,
   engineConfigFor,
   readCachedThresholds,
   sanitizeThresholds,
@@ -270,6 +271,8 @@ export interface FocusAwarenessValue {
   screenState: ScreenWatchState;
   /** How Screen Watch sees the screen while on: the extension, or only whether REVA's tab is hidden. */
   screenMode: ScreenWatchMode | null;
+  /** How long a distracting site (or time away from the tab) lasts before a check-in: the saved setting. */
+  siteThresholdSec: number;
   hasScreenConsent: () => boolean;
   giveScreenConsent: () => void;
   turnOnScreen: () => Promise<void>;
@@ -369,6 +372,12 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
   const [screenRunning, setScreenRunning] = useState(false);
   const [screenMode, setScreenMode] = useState<ScreenWatchMode | null>(null);
   const [siteLists, setSiteListsState] = useState<SiteLists | null>(null);
+  const [siteThresholdSec, setSiteThresholdSec] = useState(DEFAULT_AWARENESS_THRESHOLDS.site_threshold_sec);
+  // The setting saved on an earlier visit, read after hydration (the server renders the default).
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one read of localStorage after mount
+    setSiteThresholdSec(readCachedThresholds().site_threshold_sec);
+  }, []);
   const siteListsRef = useRef<SiteLists | null>(null);
   /** "Studying" answers per site, this visit only (never saved: it would be browsing history). */
   const studyCountsRef = useRef(new Map<string, number>());
@@ -647,13 +656,16 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
       const thresholds = sanitizeThresholds(settings.thresholds);
       cacheThresholds(thresholds);
       engine.setConfig(engineConfigFor(thresholds));
+      setSiteThresholdSec(thresholds.site_threshold_sec);
       checkinsTodayRef.current = settings.checkins_today ?? 0;
       const lists = { allowlist: sanitizeSiteList(settings.allowlist), blocklist: sanitizeSiteList(settings.blocklist) };
       cacheSiteLists(lists);
       applySiteLists(lists);
       settingsLoadedRef.current = true;
     } catch {
-      engine.setConfig(engineConfigFor(readCachedThresholds()));
+      const cached = readCachedThresholds();
+      engine.setConfig(engineConfigFor(cached));
+      setSiteThresholdSec(cached.site_threshold_sec);
       applySiteLists(siteListsRef.current ?? readCachedSiteLists());
     }
   }, [applySiteLists, engine, sessionId]);
@@ -975,6 +987,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
       respond,
       screenState,
       screenMode: screenState === "on" ? screenMode : null,
+      siteThresholdSec,
       hasScreenConsent: hasScreenWatchConsent,
       giveScreenConsent,
       turnOnScreen,
@@ -998,6 +1011,7 @@ export function useFocusAwarenessController(deps: FocusAwarenessDeps): FocusAwar
       respond,
       screenState,
       screenMode,
+      siteThresholdSec,
       giveScreenConsent,
       turnOnScreen,
       pauseScreen,

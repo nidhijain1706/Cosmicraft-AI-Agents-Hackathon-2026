@@ -388,22 +388,75 @@ describe("Today", () => {
     expect(viewOf("games-panel").querySelector('[data-testid="simon-says"]')).toBeNull();
   });
 
-  it("'Start a 25-minute sprint' opens Focus with the weak topic filled in", async () => {
+  const mockSprintStart = () =>
+    vi.mocked(api.startFocus).mockResolvedValue({
+      focus_id: "foc_1",
+      session_id: "student_default",
+      status: "in_progress",
+      duration_sec: 1500,
+      topic: "Eigenvalues",
+      started_at: "2026-12-20T10:00:00Z",
+    });
+
+  it("'Start a 25-minute sprint' starts the 25-minute sprint on Focus, on the weak topic", async () => {
     withMemories();
+    mockSprintStart();
     render(<Harness />);
     await act(async () => {});
     await act(async () => byTestId("today-start-sprint")!.click());
     expect(navLink("Focus").getAttribute("aria-current")).toBe("page");
     expect((byTestId("focus-topic") as HTMLInputElement).value).toBe("Eigenvalues");
     expect(byTestId("focus-preset-25-5")!.getAttribute("aria-pressed")).toBe("true");
+    expect(byTestId("focus-clock")!.textContent).toBe("25:00");
+    expect(byTestId("focus-pause")).not.toBeNull();
+    expect(api.startFocus).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.startFocus).mock.calls[0][0]).toMatchObject({ duration_sec: 1500, topic: "Eigenvalues" });
+    // Focus lands on the running sprint's Pause, not <body>.
+    expect(document.activeElement).toBe(byTestId("focus-pause"));
   });
 
-  it("focus lands on Start once Focus is showing, even when the URL changes later", async () => {
+  it("Today's 'Start' row and the Study card's sprint button start it too", async () => {
     withMemories();
+    mockSprintStart();
     render(<Harness />);
     await act(async () => {});
+    await act(async () => byTestId("today-next-sprint")!.click());
+    expect(api.startFocus).toHaveBeenCalledTimes(1);
+    await act(async () => byTestId("focus-reset")!.click());
+    await act(async () => navLink("Study").click());
+    await act(async () => byTestId("buddy-start-focus")!.click());
+    expect(navLink("Focus").getAttribute("aria-current")).toBe("page");
+    expect(api.startFocus).toHaveBeenCalledTimes(2);
+    expect(byTestId("focus-pause")).not.toBeNull();
+  });
+
+  it("never replaces a sprint that is already running", async () => {
+    withMemories();
+    mockSprintStart();
+    render(<Harness />);
+    await act(async () => {});
+    await act(async () => navLink("Focus").click());
+    await act(async () => byTestId("focus-preset-45-5")!.click());
+    await act(async () => byTestId("focus-start")!.click());
+    await act(async () => navLink("Today").click());
     await act(async () => byTestId("today-start-sprint")!.click());
-    expect(document.activeElement).toBe(byTestId("focus-start"));
+    expect(api.startFocus).toHaveBeenCalledTimes(1);
+    expect(byTestId("focus-preset-45-5")!.getAttribute("aria-pressed")).toBe("true");
+    expect(byTestId("focus-status")!.textContent).toMatch(/still going/);
+  });
+
+  it("never starts a sprint over a game: Focus says to finish the game first", async () => {
+    withMemories();
+    mockSprintStart();
+    render(<Harness />);
+    await act(async () => {});
+    await act(async () => byTestId("today-next-simon")!.click());
+    await act(async () => byTestId("simon-start")!.click());
+    await act(async () => navLink("Today").click());
+    await act(async () => byTestId("today-start-sprint")!.click());
+    expect(navLink("Focus").getAttribute("aria-current")).toBe("page");
+    expect(api.startFocus).not.toHaveBeenCalled();
+    expect(viewOf("focus-panel").textContent).toContain("Finish or stop your game first.");
   });
 
   it("REBOT's bubble says only hello and welcome back, with the name", async () => {
@@ -424,9 +477,9 @@ describe("Today", () => {
     vi.mocked(api.getWelcome).mockRejectedValueOnce(new Error("offline"));
     render(<Harness />);
     await act(async () => {});
-    expect(byTestId("today-bubble")!.textContent).toBe("Hello there, Welcome back!");
+    expect(byTestId("today-bubble")!.textContent).toBe("Hi there! I'm REBOT.");
     // On narrower cards (most Windows laptops) the same welcome sits inside the card.
-    expect(byTestId("today-bubble-inline")!.textContent).toBe("Hello there, Welcome back!");
+    expect(byTestId("today-bubble-inline")!.textContent).toBe("Hi there! I'm REBOT.");
   });
 
   it("with Voice on, coming back into the app says only the welcome, never the memory recap", async () => {

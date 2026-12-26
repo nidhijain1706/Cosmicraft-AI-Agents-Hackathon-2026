@@ -19,11 +19,12 @@
 "use strict";
 
 /**
- * Pages that may connect: REVA on this computer, on its usual port 3000 only, so another
+ * Pages that may connect: REBOT on this computer, on its usual port 3000 or the preview port
+ * 3010 only, so another
  * local app or dev server can't listen in. (Chrome enforces the same through
  * externally_connectable; keep the two in step if REVA runs elsewhere.)
  */
-const ALLOWED_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1):3000$/;
+const ALLOWED_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1):(3000|3010)$/;
 
 /** Connected REVA tabs: port -> { tabId, windowId, asking, last }; `last` = hostname last sent. */
 const revaPorts = new Map();

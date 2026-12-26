@@ -489,7 +489,7 @@ The Today page's one-line welcome under REVA. Uses the newest memory whose key i
   "text": "Hello Nidhi, Welcome back!"
 }
 ```
-With no remembered name, `name` is `null` and `text` is `"Hello there, Welcome back!"`. The memory-grounded greeting (`GET /v1/proactive`) is unchanged and still opens the Study chat.
+With no remembered name, `name` is `null` and `text` is `"Hi there! I'm REBOT."` (a first visit: nobody to welcome back yet). The memory-grounded greeting (`GET /v1/proactive`) is unchanged and still opens the Study chat.
 
 
 ### `POST /v1/memory`

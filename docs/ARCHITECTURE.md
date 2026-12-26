@@ -53,7 +53,7 @@ Endpoints: `GET /v1/store/catalog`, `GET /v1/store/state`, `POST /v1/store/{buy,
 | :--- | :--- | :--- | :--- |
 | Daily goal | 60 minutes | `REVA_DAILY_GOAL_MINUTES` | Minutes from every completed sprint on the same local day add up. |
 | Focus coins | +20 per 25 minutes | `REVA_COINS_PER_25M` | Paid on whole credited minutes. Credited time is the real elapsed time, capped at the scheduled length (5-second grace). Cancelled sprints earn nothing. |
-| Demo fast coins | off | `REVA_ALLOW_DEMO_FAST_COINS=true` | Credits a sprint's scheduled length so short demo presets earn minutes: a 15-second sprint gives 1 minute and 5 coins. Live demos only. |
+| Demo fast coins | off | `REVA_ALLOW_DEMO_FAST_COINS=true` | Credits a finished sprint's scheduled length without waiting for it, so the demo seed script can log earlier study days through the API. Live demos only. |
 | Local-date guard | ±2 days | `REVA_MAX_LOCAL_DATE_SKEW_DAYS` (`off` disables) | Rejects a client `local_date` too far from the server's UTC date. |
 | Comeback bonus | +15 coins | — | Once per broken streak, on the first goal day after the break. |
 | Weekly rest day | 1 per 7 days | — | `POST /v1/streaks/rest-day`; a second claim within 7 days returns `409`. |

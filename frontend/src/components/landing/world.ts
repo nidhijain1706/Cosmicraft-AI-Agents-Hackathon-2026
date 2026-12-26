@@ -179,7 +179,7 @@ const MONITOR = ["monitor", "monitor-neck", "monitor-base"];
 export const SCENES: readonly SceneDef[] = [
   {
     id: "hero",
-    camera: { at: [8, 5, 0], scale: 43, frame: [0.7, 0.62] },
+    camera: { at: [8, 5, 0], scale: 42, frame: [0.72, 0.62] },
     mobile: { at: [9, 4.4, 1], scale: 21, frame: [0.5, 0.5] },
     reva: { src: "/landing/reva-happy.webp", x: REVA_SPOT.x, y: REVA_SPOT.y, height: 6.2 },
     hide: ["note"],
@@ -187,15 +187,17 @@ export const SCENES: readonly SceneDef[] = [
   },
   {
     id: "memory",
-    camera: { at: [6.5, 3, 0.3], scale: 92, frame: [0.6, 0.7] },
-    mobile: { at: [6.9, 3.2, 0.3], scale: 40, frame: [0.5, 0.45] },
-    reva: { src: "/landing/reva-happy.webp", x: 11.4, y: 4.1, height: 6.2 },
+    camera: { at: [6.5, 3, 0.3], scale: 74, frame: [0.55, 0.64] },
+    mobile: { at: [8.2, 2.6, 0.3], scale: 32, frame: [0.49, 0.5] },
+    // Beside the notebook (to the right of its right edge on screen, x - y > 10.2), not in
+    // front of its "Weak topic" line.
+    reva: { src: "/landing/reva-happy.webp", x: 12.4, y: 2.1, height: 6.2 },
     hide: ["calendar", ...PADS, "chest", "drawer", ...MONITOR, "note", "tomato", "coins", "star"],
     copy: "top",
   },
   {
     id: "focus",
-    camera: { at: [6, 7.2, 0.5], scale: 72, frame: [0.62, 0.56] },
+    camera: { at: [6, 7.2, 0.5], scale: 64, frame: [0.67, 0.56] },
     mobile: { at: [6.3, 7.4, 0.5], scale: 30, frame: [0.5, 0.5] },
     reva: null,
     hide: ["chest", "drawer", ...MONITOR, "coins", "star", "pencil", "block"],
@@ -203,7 +205,7 @@ export const SCENES: readonly SceneDef[] = [
   },
   {
     id: "wardrobe",
-    camera: { at: [12.4, 6, 1.6], scale: 80, frame: [0.62, 0.5] },
+    camera: { at: [12.4, 6, 1.6], scale: 76, frame: [0.68, 0.56] },
     mobile: { at: [12.6, 6.2, 1.6], scale: 31, frame: [0.5, 0.5] },
     reva: { src: "/landing/reva-dressed.webp", x: 10.3, y: 6.4, height: 6.2 },
     hide: ["notebook", "pencil", "calendar", ...PADS, ...MONITOR, "note", "tomato", "coins", "star"],
@@ -232,27 +234,46 @@ export function narrowness(width: number): number {
 }
 
 /**
+ * How a scene sits in a `width` x `height` window, for the 3D desk and the flat pictures
+ * alike (one rule, so they can't drift apart). The scene was drawn for DESKTOP_VIEW; it
+ * scales to fit that box into the window both ways (never cropped by a wide, short window
+ * or blown up by a wide, tall one), and the box sits centred in the window, so the spare
+ * width or height goes to the margins. Narrow desktop windows then shrink it a little more
+ * and slide it out from under the copy (`narrowness`): down, and in landscape windows right
+ * as well (in portrait ones the copy is above the desk, and a step right would crop it).
+ *
+ * Returns `scale`, screen pixels per design pixel, and `at`, where on screen the scene's
+ * frame point (its camera target) lands.
+ */
+export function deskFit(camera: SceneCamera, width: number, height: number) {
+  const [vw, vh] = DESKTOP_VIEW;
+  const n = narrowness(width);
+  const fit = Math.min(width / vw, height / vh);
+  const at: [number, number] = [
+    (width - vw * fit) / 2 + camera.frame[0] * vw * fit + (width > height ? NARROW_SHIFT[0] * n * width : 0),
+    (height - vh * fit) / 2 + camera.frame[1] * vh * fit + NARROW_SHIFT[1] * n * height,
+  ];
+  return { scale: fit * (1 - NARROW_SHRINK * n), at };
+}
+
+/**
  * Where a flat desk picture (an SVG of DESKTOP_VIEW, `xMidYMid slice` over the whole
  * window) must move to match the 3D desk in a `width` x `height` window: a CSS
- * transform about the scene's frame point. The 3D desk scales with the window's width
- * only, so this is the identity only at the 1440 x 900 the scenes were drawn for.
+ * transform about the scene's frame point (`deskFit`). It is the identity only at the
+ * 1440 x 900 the scenes were drawn for.
  */
 export function stillFit(camera: SceneCamera, width: number, height: number) {
   const [vw, vh] = DESKTOP_VIEW;
-  const n = narrowness(width);
   const slice = Math.max(width / vw, height / vh);
   // Where the frame point is drawn now, and how big the desk is.
   const at: [number, number] = [
     (width - vw * slice) / 2 + camera.frame[0] * vw * slice,
     (height - vh * slice) / 2 + camera.frame[1] * vh * slice,
   ];
-  // Where the 3D desk puts it, and how big: plain scaling to the width, less the shrink.
-  const goal: [number, number] = [
-    (camera.frame[0] + NARROW_SHIFT[0] * n) * width,
-    (camera.frame[1] + NARROW_SHIFT[1] * n) * height,
-  ];
-  const scale = ((width / vw) * (1 - NARROW_SHRINK * n)) / slice;
-  const translate: [number, number] = [goal[0] - at[0], goal[1] - at[1]];
+  // Where the 3D desk puts it, and how big.
+  const goal = deskFit(camera, width, height);
+  const scale = goal.scale / slice;
+  const translate: [number, number] = [goal.at[0] - at[0], goal.at[1] - at[1]];
   return { origin: at, translate, scale };
 }
 export const MOBILE_VIEW = [390, 440] as const;

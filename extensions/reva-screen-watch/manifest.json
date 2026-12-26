@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "REVA Screen Watch (hostname only)",
+  "name": "REBOT Screen Watch (hostname only)",
   "version": "1.0.0",
-  "description": "Optional helper for REVA's Screen Watch. Tells your REVA tab the active tab's site name (like youtube.com). Never URLs, paths, titles or screenshots.",
+  "description": "Optional helper for REBOT's Screen Watch. Tells your REBOT tab the active tab's site name (like youtube.com). Never URLs, paths, titles or screenshots.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkhzWkIJKUJU+reoxyNS6NAjPbqM9LzVZVAvvX0zH+dgSyt31uPXbEk5HRngLgqGhQohvjSNM0yqr4BJuECn8/2mIOtAowd7y+l6Jr16Rly/z3299IBKBZX1/YmVS8M4swqha5IPo4ealD4Kq6/lGPvo4hFtsYnVFH69h7k0FjMFsvsNeXOYchoymTqa6pNDvnzpcSJmV0cecINeykcWPE6PY3KIYI1CAGZ8aRlqFZAQ5kSPzItldEHtt7fAOmDUoj9YRamFkgzDHgap/Wmx5qt4cYJ/4+darrLyz7OOVLfSyRMBzXNpUpGCGR7ygeAVMhj7P2YeCy6uuodNQF8Ho+QIDAQAB",
   "minimum_chrome_version": "116",
   "permissions": ["tabs"],
@@ -10,9 +10,9 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "REVA Screen Watch: click to go back to REVA"
+    "default_title": "REBOT Screen Watch: click to go back to REBOT"
   },
   "externally_connectable": {
-    "matches": ["http://localhost:3000/*", "http://127.0.0.1:3000/*"]
+    "matches": ["http://localhost:3000/*", "http://127.0.0.1:3000/*", "http://localhost:3010/*", "http://127.0.0.1:3010/*"]
   }
 }

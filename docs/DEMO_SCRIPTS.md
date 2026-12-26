@@ -29,8 +29,8 @@ unreachable, REVA answers with a canned line instead of failing.
 ## Hackathon Demo Script: Store Dress-Up & 60-Minute Streak (about 2 minutes)
 
 **Before you go on stage**
-- In `.env`, set `REVA_ALLOW_DEMO_FAST_COINS=true` so the 15-second demo sprint earns study
-  minutes and coins. The mock LLM is fine for this demo.
+- In `.env`, set `REVA_ALLOW_DEMO_FAST_COINS=true` so the seed script below can log its
+  earlier study days through the API. The mock LLM is fine for this demo.
 - Start from a fresh database (`docker compose -f infra/docker-compose.yml down -v`, then
   `up --build -d`, or click **Reset All** on the **Memory** page), then seed two earlier
   study days and 59 minutes today:

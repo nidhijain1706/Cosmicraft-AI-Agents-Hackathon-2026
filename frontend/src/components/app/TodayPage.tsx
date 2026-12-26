@@ -35,7 +35,7 @@ export interface TodayActions {
 }
 
 /** Shown until the server answers, and if it can't. */
-export const WELCOME_FALLBACK = "Hello there, Welcome back!";
+export const WELCOME_FALLBACK = "Hi there! I'm REBOT.";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tb-cobalt";
 
