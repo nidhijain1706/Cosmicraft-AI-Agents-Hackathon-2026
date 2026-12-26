@@ -39,10 +39,10 @@ def _requester(client: TestClient):
 
 
 def _complete_live_demo_sprint(client: TestClient) -> dict[str, Any]:
-    """What the UI does for one '15s Quick demo' sprint."""
+    """What the UI does for one finished 25-minute sprint."""
     start = client.post(
         "/v1/focus/start",
-        json={"session_id": "student_default", "duration_sec": 15, "topic": "Eigenvalues"},
+        json={"session_id": "student_default", "duration_sec": 1500, "topic": "Eigenvalues"},
     )
     assert start.status_code == 201
     done = client.post(
@@ -68,8 +68,8 @@ def test_seed_then_one_live_sprint_reaches_the_day_3_milestone(demo_client: Test
     assert status["next_milestone"]["days"] == 3
 
     reward = _complete_live_demo_sprint(demo_client)
-    assert reward["minutes_added"] == 1
-    assert reward["today_minutes"] == 60
+    assert reward["minutes_added"] == 25
+    assert reward["today_minutes"] == 84
     assert reward["daily_goal_just_completed"] is True
     assert reward["streak"] == 3
     assert reward["milestone_reached"] == 3

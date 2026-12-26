@@ -1,4 +1,4 @@
-"""Seed a fresh REVA session so one live 15-second sprint hits a streak milestone on stage.
+"""Seed a fresh REVA session so the next finished sprint hits a streak milestone on stage.
 
 Demo mode (REVA_ALLOW_DEMO_FAST_COINS=true) credits a sprint's scheduled length, so this
 script can log real sprints through the public API instead of writing to the database:
@@ -6,8 +6,8 @@ script can log real sprints through the public API instead of writing to the dat
 - two earlier local days with the full daily goal (60 minutes), giving a 2-day streak;
 - today with one minute short of the goal (59 of 60).
 
-The next "15s Quick demo" sprint then adds 1 minute: today's goal completes, the streak
-reaches Day 3 and the one-time 3-day milestone pays its bonus coins with confetti.
+The next finished 25-minute sprint then completes today's goal: the streak reaches Day 3
+and the one-time 3-day milestone pays its bonus coins with confetti.
 
 Uses only the standard library and runs on Python 3.9+ (the macOS system python3):
 
@@ -198,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"Seeded '{args.session_id}': Day {status['current_streak']} streak, "
         f"{status['today_minutes']} of {status['daily_goal_minutes']} minutes today, "
-        f"{status['coins']} coins. One 15s Quick demo sprint now reaches the Day "
+        f"{status['coins']} coins. The next finished sprint reaches the Day "
         f"{status['current_streak'] + 1} milestone."
     )
     return 0
