@@ -451,7 +451,7 @@ def test_welcome_says_hello_with_the_remembered_name(api_client: TestClient) -> 
     assert empty.json() == {
         "session_id": session,
         "name": None,
-        "text": "Hello there, Welcome back!",
+        "text": "Hi there! I'm REBOT.",
     }
 
     for key, value in [("weak_topic", "photosynthesis"), ("name", "  Nidhi  ")]:
@@ -466,7 +466,7 @@ def test_welcome_says_hello_with_the_remembered_name(api_client: TestClient) -> 
 
     # Other sessions don't share the name.
     other = api_client.get("/v1/memory/welcome", params={"session_id": "someone_else"}).json()
-    assert other["text"] == "Hello there, Welcome back!"
+    assert other["text"] == "Hi there! I'm REBOT."
 
 
 def test_welcome_rejects_a_blank_session(api_client: TestClient) -> None:

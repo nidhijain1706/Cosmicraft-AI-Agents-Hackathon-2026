@@ -327,7 +327,7 @@ export interface TurnsListResponse {
 /** Request body for `POST /v1/focus/start`. */
 export interface FocusStartRequest {
   session_id: string;
-  /** Must be >= 1, e.g. 15 for quick demo, 1500 for a 25m Pomodoro. */
+  /** Must be >= 1, e.g. 1500 for a 25m Pomodoro. */
   duration_sec: number;
   topic?: string | null;
 }
@@ -779,7 +779,7 @@ export interface WelcomeResponse {
   session_id: string;
   /** The remembered name, or null if REVA doesn't know it yet. */
   name: string | null;
-  /** "Hello <name>, Welcome back!" ("Hello there, ..." without a name). */
+  /** "Hello <name>, Welcome back!", or "Hi there! I'm REBOT." on a first visit (no name yet). */
   text: string;
 }
 

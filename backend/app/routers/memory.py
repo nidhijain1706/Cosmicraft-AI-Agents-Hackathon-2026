@@ -29,13 +29,13 @@ def get_memory_repo() -> MemoryRepository:
 MemoryRepoDep = Annotated[MemoryRepository, Depends(get_memory_repo)]
 
 
-WELCOME_FALLBACK_NAME = "there"
+WELCOME_FIRST_VISIT = "Hi there! I'm REBOT."
 WELCOME_NAME_MAX_CHARS = 40
 
 
 def welcome_text(name: str | None) -> str:
-    """The Today page's greeting: just a hello, with the student's name when REVA knows it."""
-    return f"Hello {name or WELCOME_FALLBACK_NAME}, Welcome back!"
+    """The Today page's greeting: a welcome back by name, or an introduction on a first visit."""
+    return f"Hello {name}, Welcome back!" if name else WELCOME_FIRST_VISIT
 
 
 def remembered_name(repo: MemoryRepository, session_id: str) -> str | None:

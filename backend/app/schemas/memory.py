@@ -123,7 +123,10 @@ class TurnsListResponse(BaseModel):
 
 
 class WelcomeResponse(BaseModel):
-    """The Today page's one-line welcome: "Hello <name>, Welcome back!"."""
+    """The Today page's one-line welcome.
+
+    "Hello <name>, Welcome back!", or "Hi there! I'm REBOT." on a first visit (no name yet).
+    """
 
     session_id: str
     name: str | None = None
