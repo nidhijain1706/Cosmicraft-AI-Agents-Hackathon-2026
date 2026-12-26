@@ -148,10 +148,13 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
     <div
       data-testid="games-panel"
       data-open={openId ?? undefined}
-      className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(300px,420px)] xl:gap-10"
+      className={`grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(300px,420px)] xl:gap-10 ${
+        // Picking a game, on wide screens: the list fills the page's height beside REBOT.
+        open ? "items-start" : "items-start xl:min-h-[calc(100dvh-13rem)] xl:items-stretch"
+      }`}
     >
       {/* On phones REVA comes first, so it's on screen while you play. */}
-      <div className="flex flex-col gap-4 max-xl:order-2">
+      <div className="flex flex-col gap-4 max-xl:order-2 xl:min-h-0">
         {open && Game ? (
           <>
             <div className="flex flex-wrap items-center gap-2">
@@ -189,14 +192,15 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
             </div>
           </>
         ) : (
-          <section aria-labelledby="games-grid-title" data-testid="games-grid" className="flex flex-col gap-5">
+          <section aria-labelledby="games-grid-title" data-testid="games-grid" className="flex flex-col gap-5 xl:flex-1">
             <div>
               <h2 id="games-grid-title" className="font-display text-[28px] leading-tight tracking-[-0.02em] text-tb-ink">
                 Pick a game
               </h2>
               <p className="text-[16.5px] text-tb-muted">Quick brain breaks to play with REBOT. Each finished game earns coins.</p>
             </div>
-            <ul ref={cardsRef} className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+            {/* Wide screens: one row per game, sharing the height; narrower: cards in two columns. */}
+            <ul ref={cardsRef} className="grid gap-4 sm:grid-cols-2 xl:flex-1 xl:auto-rows-fr xl:grid-cols-1">
               {GAMES_REGISTRY.map((game) => {
                 const best = mergeBest(bestFromServer(serverBests[game.id]), localBests[game.id] ?? null);
                 const Icon = game.icon;
@@ -204,11 +208,14 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
                   <li
                     key={game.id}
                     data-testid={`games-card-${game.id}`}
-                    className="flex flex-col gap-3 rounded-[28px] bg-white p-5 shadow-[inset_0_0_0_2px_var(--tb-cloud-floor)]"
+                    className="flex flex-col gap-3 rounded-[28px] bg-white p-5 shadow-[inset_0_0_0_2px_var(--tb-cloud-floor)] xl:flex-row xl:items-center xl:gap-6 xl:px-7"
                   >
-                    <div className="flex items-center gap-3">
-                      <span aria-hidden="true" className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] ${game.tint}`}>
-                        <Icon className="h-10 w-10" />
+                    <div className="flex items-center gap-3 xl:w-[17rem] xl:shrink-0 xl:gap-5">
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] xl:h-24 xl:w-24 xl:rounded-[26px] ${game.tint}`}
+                      >
+                        <Icon className="h-10 w-10 xl:h-16 xl:w-16" />
                       </span>
                       <div className="min-w-0">
                         <h3 className="font-display text-[20px] leading-tight text-tb-ink">{game.name}</h3>
@@ -217,7 +224,7 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
                         </p>
                       </div>
                     </div>
-                    <p className="text-[15.5px] leading-snug text-tb-ink" title={game.howToPlay}>
+                    <p className="text-[15.5px] leading-snug text-tb-ink xl:flex-1 xl:text-[16.5px]" title={game.howToPlay}>
                       {game.description}
                     </p>
                     <button
@@ -226,7 +233,7 @@ export function GamesPanel({ shown = true, subject = null, launch = null, onRetu
                       aria-label={`Play ${game.name}`}
                       aria-describedby={`games-how-${game.id}`}
                       data-testid={`games-play-${game.id}`}
-                      className={`${BUTTON} mt-auto self-start bg-tb-ink text-white hover:bg-tb-ink/90 ${FOCUS_RING}`}
+                      className={`${BUTTON} mt-auto self-start bg-tb-ink text-white hover:bg-tb-ink/90 xl:mt-0 xl:self-center ${FOCUS_RING}`}
                     >
                       Play
                     </button>

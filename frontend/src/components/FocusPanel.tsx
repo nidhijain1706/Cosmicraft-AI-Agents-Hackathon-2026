@@ -30,7 +30,7 @@ import { useFocusAwareness } from "@/lib/useFocusAwareness";
 
 export interface FocusPanelProps {
   /** Prefill the sprint topic (see `FocusTimer`). */
-  initialTopic?: { text: string; nonce: number } | null;
+  initialTopic?: { text: string; nonce: number; start?: boolean } | null;
   /** The break's "Play Simon Says" shortcut (in the app it opens the Games page). */
   onPlaySimon?: () => void;
 }
@@ -82,7 +82,8 @@ export function FocusPanel({ initialTopic = null, onPlaySimon = focusSimonStart 
 
   return (
     <div data-testid="focus-panel" className="flex flex-col gap-12">
-      <div className="grid items-start gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(300px,420px)]">
+      {/* The clock's column stops at the clock's own width, so REBOT sits beside it, not across the page. */}
+      <div className="grid items-start gap-10 xl:grid-cols-[minmax(0,40rem)_minmax(300px,420px)] xl:gap-16">
         <FocusTimer
           blockedReason={gameActive ? FOCUS_BLOCKED_BY_GAME : null}
           onActiveChange={setFocusActive}
